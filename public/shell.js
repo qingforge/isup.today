@@ -176,6 +176,8 @@ function toggleMenu(key) {
 }
 function renderNav() {
   const active = section();
+  // Each top-level section has its own color (theme.css).
+  document.documentElement.dataset.section = active || 'status';
   const {parts, params} = route();
   const [page, sub] = parts;
   const target = page==='tools' && !sub ? '#tools/ip' : page==='mine' && !sub ? '#mine/exit' :

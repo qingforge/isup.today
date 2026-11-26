@@ -2,6 +2,7 @@ import {address} from './ip-address.js';
 import {route} from './routes.js';
 import {formatTime,t} from './shell.js';
 import {setToolShare} from './sharing.js';
+import {networkVerdict} from './network-verdict.js';
 
 const $=id=>document.getElementById(id);
 function node(tag,text,className) {
@@ -47,7 +48,9 @@ function renderResult(ip,data,formatLocation) {
   const heading=node('div',null,'ip-ownership-heading');
   heading.append(node('h2',ip,'mono'),node('span',ip.includes(':')?'IPv6':'IPv4','service-status'));
   if (network?.cloud) heading.append(node('span',t('ipPublishedRange',{name:network.cloud}),'service-status ip-range-badge'));
-  article.append(heading,factRows([
+  article.append(heading);
+  if (data.profile) article.append(networkVerdict(data.profile));
+  article.append(factRows([
     ['ptrHostLabel',ptr?.length?ptr.join(' · '):ptr?t('ptrHostUnavailable'):null,factSource.reverse,'confirmed'],
     ['ipOriginAsn',asns.map(asn=>'AS'+asn).join(' · '),factSource.routing,'confirmed'],
     ['ipAsnOperator',operators.join(' · '),factSource.operator,'confirmed'],
@@ -59,10 +62,7 @@ function renderResult(ip,data,formatLocation) {
     ['ipRegistryCountry',registration.get('country'),registry,'confirmed'],
     ['ipRegistryAllocation',registration.get('nettype') || registration.get('status'),registry,'confirmed'],
     ['ipGeoTitleSummary',location?formatLocation(location):null,factSource.geo,'estimate'],
-    ['ipNetworkClues',network?.kind && network.kind!=='scoreUnknown' ? t(network.kind):null,
-      network?.cloud || factSource.type,'clue'],
   ]));
-  if (network) article.append(node('p',t(network.evidence),'tool-result-note'));
   if (data.lists?.length) {
     article.append(node('h3',t('exitSecurity'),'ip-ownership-list-heading'),factRows(data.lists.map(({label,match,date,availability,range})=>{
       const checked=Date.parse(date);

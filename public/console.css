@@ -559,7 +559,7 @@ kbd { background:var(--soft); border-radius:4px; color:var(--muted); padding:0 4
 #ipLookup label { flex:1; min-width:0; }
 .ip-input-label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 #ipLookup input { width:100%; min-width:0; border:0; background:transparent; }
-#ipLookup .primary { margin:0; color:var(--page); background:var(--ink); min-width:74px; }
+#ipLookup .primary { margin:0; min-width:74px; }
 .ip-ownership-result { padding-top:12px; min-width:0; }
 .ip-ownership-heading { display:flex; flex-wrap:wrap; align-items:center; gap:8px 11px; }
 .ip-ownership-heading h2 { margin:0; min-width:0; overflow-wrap:anywhere; font-size:clamp(1.45rem,3vw,2.15rem); letter-spacing:-.025em; }
@@ -699,7 +699,6 @@ kbd { background:var(--soft); border-radius:4px; color:var(--muted); padding:0 4
 
 #probeQuotaStatus:not([hidden]) { display:flex; justify-content:space-between; flex-wrap:wrap; gap:5px 14px; }
 #probeQuotaStatus a { color:inherit; font-size:.85rem; }
-#toolsView.registry-view #measureSubmit { background:var(--ink); color:var(--page); }
 .probe-result-label { display:inline-flex; align-items:baseline; flex-wrap:wrap; gap:6px; }
 .probe-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(155px,1fr)); gap:10px; margin:16px 0; }
 .probe-stats > div { display:flex; flex-direction:column-reverse; justify-content:space-between; gap:4px; padding:10px 12px; background:var(--soft); border:1px solid var(--line); border-radius:12px; }

@@ -1,0 +1,151 @@
+/* Color system and analysis components. Loaded last so it can refine the base stylesheets.
+ *
+ * 1. Palette: hue tokens for light and dark themes.
+ * 2. Section identity: each top-level section (status, checks, my network, tools, watch) has its own color,
+ *    used for the active navigation pill, primary actions, eyebrows and card heading marks.
+ * 3. Network categories: one color per network type (residential, mobile, relay, VPN, cloud, …).
+ * 4. Components: network verdict, confidence meter, fact labels with source tags, factor pills, list summary.
+ */
+
+/* 1. Palette */
+:root {
+  --blue:#2563eb; --indigo:#4f46e5; --violet:#7c3aed; --teal:#0f8a7e; --cyan:#0884a3; --rose:#d61f4f; --orange:#d9590b;
+  --accent:#2f5bd3;
+}
+:root[data-theme="dark"] {
+  --blue:#60a5fa; --indigo:#a5b4fc; --violet:#c4b5fd; --teal:#2dd4bf; --cyan:#67e8f9; --rose:#fb7185; --orange:#fdba74;
+  --accent:#93c5fd;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] {
+    --blue:#60a5fa; --indigo:#a5b4fc; --violet:#c4b5fd; --teal:#2dd4bf; --cyan:#67e8f9; --rose:#fb7185; --orange:#fdba74;
+    --accent:#93c5fd;
+  }
+}
+
+/* 2. Section identity */
+:root { --section:var(--accent); }
+:root[data-section="status"] { --section:var(--blue); }
+:root[data-section="checks"] { --section:var(--teal); }
+:root[data-section="mine"] { --section:var(--violet); }
+:root[data-section="tools"] { --section:var(--indigo); }
+:root[data-section="watch"] { --section:var(--orange); }
+
+body {
+  background:
+    radial-gradient(ellipse 1100px 460px at 12% -12%, color-mix(in srgb,var(--section) 13%,transparent), transparent 62%),
+    radial-gradient(ellipse 900px 480px at 96% -6%, color-mix(in srgb,var(--teal) 9%,transparent), transparent 60%),
+    var(--page);
+}
+.nav-group:has([aria-current]) {
+  background:linear-gradient(135deg,var(--section),color-mix(in srgb,var(--section) 70%,var(--violet)));
+  color:#fff;
+  box-shadow:0 2px 10px color-mix(in srgb,var(--section) 30%,transparent);
+}
+.shell-sub a[aria-current] { background:color-mix(in srgb,var(--section) 13%,var(--panel)); color:var(--section); font-weight:650; }
+#bottomNav a[aria-current] { color:var(--section); }
+.eyebrow { color:var(--section); letter-spacing:.01em; }
+main .section-intro h1 { background:linear-gradient(90deg,var(--ink) 55%,color-mix(in srgb,var(--section) 75%,var(--ink)));
+  -webkit-background-clip:text; background-clip:text; color:transparent; }
+.primary, #networkView .primary {
+  background:linear-gradient(135deg,var(--section),color-mix(in srgb,var(--section) 72%,var(--violet)));
+  color:#fff; border-color:transparent; box-shadow:0 1px 2px color-mix(in srgb,var(--section) 30%,transparent);
+}
+.primary:hover:enabled, #networkView .primary:hover:enabled {
+  background:linear-gradient(135deg,color-mix(in srgb,var(--section) 85%,#000),color-mix(in srgb,var(--section) 60%,var(--violet)));
+  color:#fff;
+}
+:root[data-theme="dark"] .primary, :root[data-theme="dark"] #networkView .primary { color:#0b1020; }
+@media (prefers-color-scheme: dark) { :root[data-theme="system"] :is(.primary, #networkView .primary) { color:#0b1020; } }
+/* Card headings across every view get a colored mark (the status view already varies it per card). */
+main :is(.reading-head h2, .reading-head h3) { display:flex; align-items:center; gap:7px; }
+main :not(#cloudView) :is(.reading-head h2, .reading-head h3)::before {
+  content:""; flex:none; width:3px; height:12px; border-radius:2px; background:var(--card-color,var(--section));
+}
+.reading { border-top:2px solid color-mix(in srgb,var(--card-color,var(--section)) 22%,var(--line)); }
+#cloudView .reading { border-top-color:color-mix(in srgb,var(--cloud-section-color,var(--section)) 30%,var(--line)); }
+.score-card { --card-color:var(--green); }
+.assessment-grid .reading:nth-child(2) { --card-color:var(--blue); }
+.assessment-grid .reading:nth-child(3) { --card-color:var(--rose); }
+.connection-card { --card-color:var(--cyan); }
+
+/* 3. Network categories */
+[data-category] { --cat:var(--muted); }
+[data-category="residential"] { --cat:var(--green); }
+[data-category="isp"] { --cat:var(--teal); }
+[data-category="mobile"] { --cat:var(--cyan); }
+[data-category="cdn"] { --cat:var(--blue); }
+[data-category="relay"] { --cat:var(--indigo); }
+[data-category="vpn"] { --cat:var(--violet); }
+[data-category="tor"] { --cat:var(--rose); }
+[data-category="cloud"] { --cat:var(--orange); }
+[data-category="hosting"] { --cat:var(--amber); }
+[data-category="crawler"] { --cat:var(--orange); }
+[data-category="education"], [data-category="enterprise"] { --cat:var(--blue); }
+
+/* 4a. Network verdict */
+.network-verdict {
+  grid-column:1 / -1; margin:6px 0 10px; padding:11px 13px 10px; border-radius:10px;
+  border:1px solid color-mix(in srgb,var(--cat) 28%,var(--line)); border-inline-start:4px solid var(--cat);
+  background:color-mix(in srgb,var(--cat) 7%,var(--panel));
+}
+.verdict-pending { color:var(--muted); font-size:.82rem; }
+.network-verdict[data-category="pending"] { --cat:var(--line); }
+.network-verdict[data-category="pending"] .verdict-pending::before {
+  content:""; display:inline-block; width:8px; height:8px; margin-inline-end:7px; border-radius:50%;
+  background:var(--muted); animation:pending-pulse 1s ease-in-out infinite alternate;
+}
+.verdict-head { display:flex; flex-wrap:wrap; align-items:center; gap:6px 9px; }
+.category-chip {
+  display:inline-flex; align-items:center; gap:5px; padding:2px 9px; border-radius:999px; font-size:.76rem; font-weight:700;
+  color:var(--cat); background:color-mix(in srgb,var(--cat) 15%,var(--panel)); border:1px solid color-mix(in srgb,var(--cat) 30%,transparent);
+}
+.category-chip::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--cat); }
+.verdict-name { font-size:.95rem; color:var(--ink); }
+.confidence { display:inline-flex; align-items:center; gap:3px; margin-inline-start:auto; color:var(--muted); }
+.confidence i { width:6px; height:6px; border-radius:50%; background:color-mix(in srgb,var(--cat) 22%,var(--line)); }
+.confidence i.on { background:var(--cat); }
+.confidence small { margin-inline-start:4px; font-size:.72rem; font-weight:600; }
+.verdict-analysis { margin:7px 0 0; color:var(--ink); font-size:.86rem; line-height:1.55; }
+.verdict-impact { margin:5px 0 0; color:var(--muted); font-size:.8rem; line-height:1.5; }
+.verdict-impact::before { content:"→ "; color:var(--cat); font-weight:700; }
+.verdict-evidence { margin-top:6px; font-size:.78rem; color:var(--muted); }
+.verdict-evidence summary { cursor:pointer; color:var(--cat); font-weight:600; width:fit-content; }
+.verdict-evidence ul { margin:5px 0 0; padding-inline-start:18px; }
+.verdict-evidence li { margin:2px 0; overflow-wrap:anywhere; }
+
+/* 4b. Facts: quiet labels with the source as a tag; strong values */
+:is(.detail-metrics, .egress-metadata) dt { color:var(--muted); font-size:.74rem; font-weight:500; display:flex; flex-wrap:wrap; align-items:center; gap:3px 6px; }
+.source-tag {
+  font-size:.66rem; font-weight:600; line-height:1.5; padding:0 5px; border-radius:4px; letter-spacing:.01em;
+  color:color-mix(in srgb,var(--muted) 85%,var(--ink)); background:var(--soft); border:1px solid var(--line);
+}
+:is(.detail-metrics, .egress-metadata) dd { color:var(--ink); font-weight:600; font-size:.9rem; }
+:is(.detail-metrics, .egress-metadata) dd.mono, :is(.detail-metrics, .egress-metadata) dd .mono { font-family:var(--mono); font-weight:560; font-size:.84rem; }
+:is(.detail-metrics, .egress-metadata) dd.fact-missing { color:var(--muted); font-weight:400; }
+.egress-profile { grid-column:1 / -1; }
+.egress-metadata > div { padding:6px 0; border-top:1px dashed color-mix(in srgb,var(--line) 80%,transparent); }
+
+/* 4c. Score factors */
+.factor-pill { display:inline-block; padding:1px 8px; border-radius:999px; font-size:.76rem; font-weight:650; white-space:nowrap; }
+.factor-pill.pass { color:var(--green); background:color-mix(in srgb,var(--green) 12%,var(--panel)); }
+.factor-pill.fail { color:var(--red); background:color-mix(in srgb,var(--red) 12%,var(--panel)); }
+.factor-pill.skip { color:var(--muted); background:var(--soft); font-weight:500; }
+.score-card .detail-metrics > div { align-items:center; padding:5px 0; border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent); }
+.score-card .detail-metrics > div:last-child { border-bottom:0; }
+
+/* 4d. Public list summary */
+.list-summary { margin-top:10px; display:grid; gap:7px; }
+.list-summary-line { margin:0; padding:9px 11px; border-radius:9px; font-weight:650; font-size:.86rem; }
+.list-summary-line.pass { color:var(--green); background:color-mix(in srgb,var(--green) 10%,var(--panel)); }
+.list-summary-line.fail { color:var(--red); background:color-mix(in srgb,var(--red) 10%,var(--panel)); }
+.list-summary-line.skip { color:var(--muted); background:var(--soft); font-weight:500; }
+.list-summary details summary { cursor:pointer; color:var(--muted); font-size:.8rem; width:fit-content; }
+.list-summary details .detail-metrics { margin-top:6px; }
+.list-summary-note { margin:0; color:var(--muted); font-size:.78rem; }
+
+/* Metric tiles pick up the section color instead of plain gray. */
+#overviewPane .egress-metrics > div, .probe-stats > div {
+  background:color-mix(in srgb,var(--section) 6%,var(--panel)); border-color:color-mix(in srgb,var(--section) 20%,var(--line));
+}
+#overviewPane .egress-metrics dd, .probe-stats strong { color:color-mix(in srgb,var(--section) 70%,var(--ink)); }
