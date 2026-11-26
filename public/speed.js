@@ -94,6 +94,7 @@ function render() {
     group.append(node('dt',t(label)),node('dd',format(current[field])),node('small',unit));
     return group;
   }));
+  $('speedWarning').hidden=!current.uploadSuspect;
   $('startSpeed').disabled=Boolean(controller);
   $('startSpeed').textContent=t(controller?'speedRunning':current.phase==='idle'?'speedRun':'speedRepeat');
   $('cancelSpeed').hidden=!controller;
@@ -121,6 +122,8 @@ async function start() {
     current={...result,phase:number===metrics.length?'complete':number?'partial':'failed',progress:number?1:0};
     if (number) {
       const reading={time:Date.now(),...Object.fromEntries(metrics.map(([field])=>[field,result[field]]))};
+      // Keep an implausible upload out of the history so it does not skew later comparisons.
+      if (result.uploadSuspect) reading.upload=null;
       await updateHistory(previous=>[reading,...previous].slice(0,12));
     }
   } catch {

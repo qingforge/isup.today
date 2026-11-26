@@ -6,7 +6,8 @@
 <meta name="description" content="全球主流云服务状态、事件与浏览器出口检测。">
 <title>全球云服务状态 · isup.today</title><link rel="icon" href="/media/activity.svg">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/media/app-192.png"><link rel="alternate" type="application/rss+xml" title="isup.today incidents" href="/feed.xml"><script type="module" src="/watch.js"></script><script type="module" src="/observe.js"></script><script type="module" src="/region-detail.js"></script><script type="module" src="/provider-votes.js"></script>
-<link rel="stylesheet" href="/style.css"><script type="module" src="/app.js"></script><link rel="stylesheet" href="/dashboard.css"><link rel="stylesheet" href="/network.css"><link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/console.css"><script type="module" src="/shell.js"></script><script type="module" src="/dashboard.js"></script><script type="module" src="/ai-status.js"></script><script type="module" src="/maintenance.js"></script><script type="module" src="/speed.js"></script></head>
+<link rel="stylesheet" href="/style.css"><script type="module" src="/app.js"></script><link rel="stylesheet" href="/dashboard.css"><link rel="stylesheet" href="/network.css"><link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/console.css"><script type="module" src="/shell.js"></script><script type="module" src="/dashboard.js"></script><script type="module" src="/ai-status.js"></script><script type="module" src="/maintenance.js"></script><script type="module" src="/speed.js"></script><!-- modulepreload:start --><link rel="modulepreload" href="/about.js"><link rel="modulepreload" href="/catalog.js"><link rel="modulepreload" href="/console-state.js"><link rel="modulepreload" href="/device-info.js"><link rel="modulepreload" href="/discovery.js"><link rel="modulepreload" href="/dns-compare.js"><link rel="modulepreload" href="/egress-assessment.js"><link rel="modulepreload" href="/egress-pools.js"><link rel="modulepreload" href="/http-results.js"><link rel="modulepreload" href="/http-target.js"><link rel="modulepreload" href="/incident-path.js"><link rel="modulepreload" href="/incident-tiers.js"><link rel="modulepreload" href="/incident-trends.js"><link rel="modulepreload" href="/ip-address.js"><link rel="modulepreload" href="/ip-lists.js"><link rel="modulepreload" href="/ip-ownership.js"><link rel="modulepreload" href="/map-paths.js"><link rel="modulepreload" href="/port-groups.js"><link rel="modulepreload" href="/probe-results.js"><link rel="modulepreload" href="/probes.js"><link rel="modulepreload" href="/provider-candidates.js"><link rel="modulepreload" href="/region-classification.js"><link rel="modulepreload" href="/region-history.js"><link rel="modulepreload" href="/registry-results.js"><link rel="modulepreload" href="/routes.js"><link rel="modulepreload" href="/rule-export.js"><link rel="modulepreload" href="/scan-results.js"><link rel="modulepreload" href="/service-profiles.js"><link rel="modulepreload" href="/share-model.js"><link rel="modulepreload" href="/sharing.js"><link rel="modulepreload" href="/speed-measure.js"><link rel="modulepreload" href="/split.js"><link rel="modulepreload" href="/toolbox.js"><link rel="modulepreload" href="/watch-alerts.js"><link rel="modulepreload" href="/watch-targets.js"><!-- modulepreload:end -->
+</head>
 <body>
 <svg class="shell-icon-definitions" xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" focusable="false">
   <symbol id="shell-brand" viewBox="0 0 26 26"><rect width="26" height="26" rx="8" fill="currentColor"></rect><path d="M6 14h3.5l2.5-6 3 11 2.5-5H20" fill="none" class="brand-mark-pulse" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></symbol>
@@ -15,7 +16,7 @@
   <symbol id="shell-watch" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"></path></symbol>
   <symbol id="shell-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" fill="none" stroke="currentColor" stroke-width="1.6"></path></symbol>
   <symbol id="shell-status" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-  <symbol id="shell-checks" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 5v4l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="shell-checks" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm-4 9.2 2.8 2.8L16.2 9.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="shell-mine" viewBox="0 0 24 24"><path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0M12 20h.01" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="shell-tools" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </svg>
@@ -44,7 +45,7 @@
   <nav class="wrap" aria-label="栏目菜单" data-copy-aria-label="sectionMenu"></nav>
 </div>
 </header>
-<div class="wrap shell-banner" id="sourceBanner" role="status" hidden></div>
+<div class="wrap shell-banner" id="sourceBanner" role="status" hidden><span id="sourceBannerText"></span><button type="button" id="sourceRetry" class="quiet-action" data-copy="retry">重试</button></div>
 <div class="wrap shell-banner" id="probeQuotaStatus" data-signal="warn" role="status" hidden><span id="probeQuotaMessage"></span><a href="#about/health" data-copy="probeQuotaHelp"></a></div>
 <main class="wrap">
 <section id="cloudView" aria-labelledby="cloudTitle">
@@ -77,6 +78,7 @@
   <section class="reading active-box" aria-labelledby="activeHeading">
     <div class="reading-head"><h2 id="activeHeading" data-copy="ongoing">正在进行</h2><a id="activeEventsLink" href="#incidents?scope=active&amp;kind=incident" data-copy="allEvents">查看事件 →</a></div>
     <p class="active-total"><strong id="activeOutages">—</strong> <span id="activeOutageLabel">起故障正在通报</span></p>
+    <a id="chronicOutages" class="chronic-outages" hidden></a>
     <div id="liveEvents"></div>
     <dl class="live-stats"><div><dt data-copy="newEvents">24 小时内新开始</dt><dd id="newOutages">—</dd></div><div><dt data-copy="vendors">涉及厂商</dt><dd id="activeVendors">—</dd></div><div><dt data-copy="regions">涉及区域</dt><dd id="activeRegions">—</dd></div></dl>
   </section>
@@ -124,8 +126,13 @@
   <div class="incident-browser">
     <aside class="incident-facets" data-copy-aria-label="incidentFilters">
       <div><h2 data-copy="incidentTimeScope"></h2><div id="incidentTimeFilters" class="incident-time-filters"></div></div>
-      <div><h2 data-copy="vendor"></h2><div id="incidentVendorFilters" class="incident-facet-list"></div></div>
-      <div><h2 data-copy="region"></h2><div id="incidentRegionFilters" class="incident-facet-list"></div><button type="button" class="quiet-action" id="clearIncidentFacets" data-copy="incidentClearFilters" hidden>清除筛选</button></div>
+      <details id="incidentMoreFilters" class="incident-more-filters" open>
+        <summary><span data-copy="incidentMoreFilters">厂商与区域</span><small id="incidentFilterSummary"></small></summary>
+        <div class="incident-more-grid">
+          <div><h2 data-copy="vendor"></h2><div id="incidentVendorFilters" class="incident-facet-list"></div></div>
+          <div><h2 data-copy="region"></h2><div id="incidentRegionFilters" class="incident-facet-list"></div><button type="button" class="quiet-action" id="clearIncidentFacets" data-copy="incidentClearFilters" hidden>清除筛选</button></div>
+        </div>
+      </details>
     </aside>
     <div class="incident-results">
       <section class="reading incident-trend"><div class="reading-head"><h2 data-copy="incidentTrendTitle"></h2><small id="incidentTrendCaption"></small></div><div id="incidentTrend" class="incident-trend-grid" role="group" data-copy-aria-label="incidentTrendTitle"></div></section>
@@ -239,6 +246,7 @@
       <section class="reading speed-result" aria-label="测速结果" data-copy-aria-label="speedResultsLabel">
         <div class="reading-head"><h2 id="speedState" role="status"></h2><small id="speedNode"></small></div>
         <dl id="speedMetrics" class="speed-metrics"></dl>
+        <p id="speedWarning" class="speed-warning" role="note" data-copy="speedUploadSuspect" hidden></p>
         <progress id="speedProgress" value="0" max="1" aria-label="测速进度" data-copy-aria-label="speedProgressLabel"></progress>
         <div id="speedChart" class="speed-chart" aria-hidden="true"></div>
         <p class="speed-note" id="speedChartCaption" tabindex="0"></p>
@@ -283,7 +291,7 @@
     <section class="reading service-run-panel" aria-labelledby="overviewRunTitle">
       <h2 id="overviewRunTitle" data-copy="thisCheck">本次检测</h2>
       <p id="serviceSelectionCount"></p><p id="serviceSelectionHosts"></p>
-      <button class="primary" id="runSelected" data-copy="selectedChecks" data-online-action>检测已选服务</button>
+      <button class="quiet-action" id="runSelected" data-copy="selectedChecks" data-online-action>检测已选服务</button>
       <button class="quiet-action" id="runQuick" data-copy="quickChecks" data-online-action>快速检测</button>
       <button class="quiet-action" id="stopOverview" hidden data-copy="stopServices">停止后续请求</button>
     </section>
@@ -455,6 +463,10 @@
     </form>
     <p id="probeSourceHelp" class="tool-result-note" data-copy="probeWorkerSource" hidden></p><div class="measure-result-status"><p id="measureStatus" role="status"></p><div class="measure-status-actions"><button type="button" id="toolCancel" class="quiet-action" data-copy="probeCancel" hidden>取消</button><button type="button" id="toolShare" class="quiet-action" data-copy="shareResult" hidden></button></div></div><div id="measureResult"></div>
   </section></div>
+</section>
+<section id="notfoundView" hidden aria-labelledby="notfoundTitle">
+  <div class="section-intro"><div class="eyebrow">404</div><h1 id="notfoundTitle" data-copy="notFoundTitle">页面不存在</h1><p data-copy="notFoundBody">链接可能已失效或输入有误。</p></div>
+  <div class="scan-controls"><a class="primary" href="/" data-copy="notFoundHome">返回云状态总览</a><a class="quiet-action" href="#tools" data-copy="tools">网络工具</a></div>
 </section>
 <section id="sharedView" hidden aria-labelledby="sharedTitle">
   <div class="section-intro"><div class="eyebrow" data-copy="shareSnapshot"></div><h1 id="sharedTitle" data-copy="shareResult"></h1><p id="sharedDetails"></p></div>

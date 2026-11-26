@@ -10,7 +10,7 @@ const conditions=['new','change','resolved','region','observe','quiet'];
 const preferencesKey='isup-alert-options-v1';
 const feedUrlLimit=7000;
 const defaultPreferences={new:true,change:true,resolved:true,region:false,observe:false,quiet:false,start:'23:00',end:'08:00'};
-let preferences={...defaultPreferences};
+const preferences={...defaultPreferences};
 try { Object.assign(preferences,JSON.parse(localStorage.getItem(preferencesKey) || '{}')); } catch {}
 let cloud=[];
 let ai=[];

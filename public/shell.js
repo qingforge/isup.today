@@ -1,5 +1,6 @@
 import {route} from './routes.js';
 import {serviceProfiles} from './service-profiles.js';
+import {areas} from './region-classification.js';
 
 const $ = id => document.getElementById(id);
 const settingsKey = 'isup-settings';
@@ -18,12 +19,29 @@ function readFollowed(fallback=[]) {
   return new Set(Array.isArray(saved)?saved.filter(key=>typeof key==='string'):fallback);
 }
 let followed=readFollowed();
-const dictionaries = await Promise.all(['zh', 'en'].map(async lang => {
-  const response = await fetch('/i18n/' + lang + '.json');
-  return response.json();
-}));
+// Only the active language blocks start-up; the other one loads when the browser is idle (search matches
+// names in both languages, and switching language needs it).
+const dictionaries = [null, null];
+const dictionaryIndex = lang => lang === 'en' ? 1 : 0;
+const loadingDictionaries = new Map();
+function loadDictionary(lang) {
+  const index = dictionaryIndex(lang);
+  if (dictionaries[index]) return Promise.resolve(dictionaries[index]);
+  if (!loadingDictionaries.has(index)) {
+    loadingDictionaries.set(index, fetch('/i18n/' + (index ? 'en' : 'zh') + '.json').then(response => response.json())
+      .then(dictionary => (dictionaries[index] = dictionary))
+      .finally(() => loadingDictionaries.delete(index)));
+  }
+  return loadingDictionaries.get(index);
+}
+function preferredLanguage() {
+  return languageQuery() || (settings.language === 'system' ? (navigator.language.startsWith('en') ? 'en' : 'zh') : settings.language);
+}
+await loadDictionary(preferredLanguage());
+const idle = window.requestIdleCallback || (callback => setTimeout(callback, 2500));
+idle(() => void loadDictionary(preferredLanguage() === 'en' ? 'zh' : 'en').catch(() => {}));
 export function t(key, values = {}) {
-  const dictionary = dictionaries[document.documentElement.lang === 'en' ? 1 : 0];
+  const dictionary = dictionaries[dictionaryIndex(document.documentElement.lang)] || dictionaries.find(Boolean);
   const template = (values.n === 1 && dictionary[key + '_one']) || dictionary[key] || key;
   return template.replace(/\{(\w+)\}/g, (match, name) => values[name] ?? match);
 }
@@ -42,7 +60,16 @@ const providers = [
   ['AWS','aws','#f59e0b'],['Azure','azure','#3b82f6'],['GCP','gcp','#22c55e'],
   ['Cloudflare','cloudflare','#f97316'],['navAlibaba','alibaba','#a855f7'],['navTencent','tencent','#06b6d4'],
 ].map(([name,id,color])=>[name,'#incidents?vendor='+id,null,null,color]);
-const regions = ['na','sa','eu','mea','asia','oc'].map(id=>['navRegion_'+id,'#region/'+id]);
+// Place names people type in Chinese; English names and cloud region codes are matched by region-classification.js.
+const regionAliases = {
+  na:'美国 美东 美西 加拿大 墨西哥 弗吉尼亚 俄勒冈 俄亥俄 加州 硅谷 纽约 芝加哥 达拉斯 西雅图 洛杉矶 多伦多 蒙特利尔',
+  sa:'巴西 圣保罗 智利 圣地亚哥 阿根廷 哥伦比亚 拉美',
+  eu:'英国 伦敦 德国 法兰克福 法国 巴黎 荷兰 阿姆斯特丹 爱尔兰 都柏林 瑞典 斯德哥尔摩 意大利 米兰 西班牙 马德里 瑞士 苏黎世 波兰 华沙',
+  mea:'中东 阿联酋 迪拜 阿布扎比 巴林 卡塔尔 多哈 以色列 特拉维夫 沙特 利雅得 南非 开普敦 约翰内斯堡 非洲',
+  asia:'中国 北京 上海 广州 深圳 杭州 张家口 成都 香港 台湾 台北 日本 东京 大阪 韩国 首尔 新加坡 印度 孟买 海得拉巴 印尼 雅加达 泰国 曼谷 越南 马来西亚 吉隆坡 菲律宾',
+  oc:'澳大利亚 澳洲 悉尼 墨尔本 新西兰 奥克兰',
+};
+const regions = ['na','sa','eu','mea','asia','oc'].map(id=>['navRegion_'+id,'#region/'+id,null,null,null,null,regionAliases[id]]);
 const statusLinks = [['cloudHeading','#cloud'],['incidents','#incidents'],['maintNav','#maint'],
   ['aiOfficial','#ai'],['observeNav','#observe'],['region','#region/asia']];
 const overview = ['checkOverview','#network'];
@@ -90,7 +117,7 @@ function anchor([key, href, , , color]) {
 }
 function matches(item, query, group) {
   const [name,url,description,,,,hosts] = item;
-  return [typeof url === 'string' ? url : '', description, hosts, ...dictionaries.flatMap(words=>[
+  return [typeof url === 'string' ? url : '', description, hosts, ...dictionaries.filter(Boolean).flatMap(words=>[
     words[name] || name, words[description], words[group],
   ])].some(value=>value?.toLowerCase().includes(query));
 }
@@ -173,6 +200,13 @@ function renderNav() {
     }
     return group;
   }));
+  // On narrow screens the sub-navigation scrolls sideways; keep the current page's link in view.
+  const nav = $('subNav');
+  const current = nav.querySelector('[aria-current]');
+  if (current && nav.scrollWidth > nav.clientWidth) {
+    const offset = current.getBoundingClientRect().left - nav.getBoundingClientRect().left;
+    nav.scrollLeft += offset - 16;
+  }
   const bottom = [
     ['status','mobileStatus','#cloud'], ['checks','mobileChecks','#network'], ['mine','mine','#mine/exit'],
     ['tools','mobileTools','#tools'], ['watch','mobileWatch','#watch'],
@@ -265,7 +299,9 @@ function renderSearch() {
   searchItems = [];
   const sections = [];
   for (const [group, items] of groups) {
-    const options = items.filter(item=>!query || item[5] || matches(item,query.toLowerCase(),group));
+    const placeRegions = group==='region' && query.length>=3 ? areas([query]).regions : [];
+    const options = items.filter(item=>!query || item[5] || matches(item,query.toLowerCase(),group) ||
+      placeRegions.some(id=>item[1]==='#region/'+id));
     if (!options.length) continue;
     const section = document.createElement('div');
     section.setAttribute('role','group');
@@ -386,7 +422,12 @@ function openServiceRequest() {
 }
 function applySettings() {
   const initial = languageQuery();
-  const language = initial || (settings.language === 'system' ? (navigator.language.startsWith('en') ? 'en' : 'zh') : settings.language);
+  const language = preferredLanguage();
+  if (!dictionaries[dictionaryIndex(language)]) {
+    // Switching to a language that has not loaded yet: apply once it arrives.
+    void loadDictionary(language).then(applySettings, () => {});
+    return;
+  }
   document.documentElement.lang = language === 'en' ? 'en' : 'zh-CN';
   document.documentElement.dataset.theme = settings.theme;
   for (const input of $('settings').querySelectorAll('input[type=radio]')) {
@@ -470,8 +511,13 @@ $('paletteQuery').onkeydown = event=>{
     searchItems[choice].click();
   }
 };
-window.addEventListener('hashchange',renderNav);
-window.addEventListener('popstate',renderNav);
+// A modal left open across a route change would cover the new view and swallow its clicks.
+function closeDialogsOnNavigate() {
+  for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+  if (shownMenu) toggleMenu(shownMenu);
+}
+window.addEventListener('hashchange',()=>{closeDialogsOnNavigate();renderNav();});
+window.addEventListener('popstate',()=>{closeDialogsOnNavigate();renderNav();});
 const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K';
 for (const label of document.querySelectorAll('[data-shortcut]')) label.textContent = shortcut;
 applySettings();

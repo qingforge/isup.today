@@ -40,7 +40,9 @@ export function measurementTarget(input,domainOnly=false) {
   return host;
 }
 
-function measurementBody(input) {
+const continents=new Set(['AF','AS','EU','NA','OC','SA']);
+// "Automatic" single-probe tools use a probe on the visitor's continent rather than a random one anywhere.
+export function measurementBody(input,visitorContinent) {
   if (!input || !kinds.has(input.kind)) return null;
   const {kind}=input;
   const url=kind==='http'?httpTarget(input.target):null;
@@ -73,6 +75,7 @@ function measurementBody(input) {
     body.locations=[{magic:input.previous,limit:1}];
   } else if (global) body.locations=kind==='gping'?requested:requested.map(location=>({...location,limit:1}));
   else if (input.scope) body.locations=[{country:input.scope,limit:1}];
+  else if (continents.has(visitorContinent)) body.locations=[{continent:visitorContinent,limit:1}];
   else body.limit=1;
   return body;
 }
@@ -128,7 +131,7 @@ export async function runGlobalping(request,env,id) {
         }
         raw+=decoder.decode(value,{stream:true});
       }
-      try { body=measurementBody(JSON.parse(raw+decoder.decode())); } catch {}
+      try { body=measurementBody(JSON.parse(raw+decoder.decode()),request.cf?.continent); } catch {}
       if (!body) return reply({error:'probeInvalid'},400);
     }
     return await globalpingFetch(body,id,request.signal);

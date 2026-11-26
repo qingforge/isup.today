@@ -4,9 +4,12 @@
 
 ## 本地运行
 
+需要 Node.js 22 或更高版本。
+
 ```sh
-npx wrangler d1 migrations apply OBSERVATIONS --local
-npx wrangler dev --local --port 8787
+npm ci
+npm run db:migrate:local
+npm run dev
 ```
 
 打开 http://localhost:8787/。Worker 从 `public/` 提供页面并聚合六家官方公开来源。仅静态托管 `public/` 时，页面可提供出口检测，云状态需要 Worker 端点。
@@ -43,6 +46,37 @@ node -e 'const {generateKeyPairSync}=require("node:crypto"); const {x,y,d}=gener
 ```
 
 服务添加申请使用同一个本地 D1。应用迁移后，服务检测菜单、总览和页脚的表单会将服务名称、官网、说明及可选联系邮箱存入 `service_suggestions`。
+
+## 开发流程
+
+| 命令 | 作用 |
+|---|---|
+| `npm run lint` | ESLint（正确性规则，不强制格式） |
+| `npm run check:assets` | 校验模块导入、Service Worker 预缓存清单与按内容哈希生成的缓存名、`modulepreload` 列表、中英文案键一致 |
+| `npm run check:assets -- --fix` | 改动 `public/` 后重新生成缓存名与 `modulepreload` 列表 |
+| `npm test` | `node:test` 单元测试（`test/unit/`） |
+| `npm run test:e2e` | Playwright 端到端测试，自动启动 `wrangler dev`；状态接口使用 `test/fixtures/` 中的生产快照，浏览器时钟固定在快照时间 |
+| `npm run check` | lint + 资源校验 + 单元测试，CI 与 `npm run deploy` 都会先执行 |
+
+设 `E2E_BASE_URL=https://isup.today npm run test:e2e` 可对预览或线上部署跑同一套端到端测试。
+
+### 持续集成与部署
+
+- `.github/workflows/ci.yml`：拉取请求时运行 lint、资源校验、单元测试和端到端测试。
+- `.github/workflows/deploy.yml`：推送到 `main` 时先复用上述全部检查，通过后用锁定版本的 Wrangler 部署到 Cloudflare Workers，并对线上做冒烟测试（关键页面 200、未知路径 404）。需要仓库机密 `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`、`CLOUDFLARE_D1_ID`、`CLOUDFLARE_KV_ID`。
+- D1 迁移不会自动执行（部分迁移不是幂等的）。需要时手动运行 Deploy 工作流并勾选 `apply_migrations`。
+
+### 路由
+
+页面导航先经过 Worker（`worker/pages.mjs`），静态资源（`*.js`、`*.css`、`/media/`、`/data/`、`/i18n/`）直接由 Static Assets 返回。已知路由返回带专属 `<title>`、描述、canonical、Open Graph 与 hreflang 的页面；未知路由返回 404 和站内的未找到视图；未知 `/api/*` 返回 JSON 404。`robots.txt` 与 `sitemap.xml` 由 Worker 生成。新增页面路由时，同时更新 `public/routes.js`（客户端）和 `worker/pages.mjs`（服务端与站点地图），`test/unit/routing.test.mjs` 会检查站点地图中的每条路径都能解析。
+
+事件永久链接为 `/incidents/<厂商>/<编号>`；编号含冒号、斜杠等字符时使用 `/incidents/<厂商>/~<base64url>`，避免边缘 URL 规范化把 `%3A`、`%2F` 改写造成重定向循环。旧的 `/incidents/<厂商>%3A<编号>` 链接会 301 到新格式。
+
+### 数据口径
+
+- 仍未结束且已持续超过 14 天的事件计为“长期事件”（`public/incident-tiers.js`），不计入首页“起故障正在通报”和地图高亮，单独显示。
+- 出口一致性按地址池判断（IPv4 /24、IPv6 /48，`public/egress-pools.js`）：同一地址池内轮换的多个 IP 视为同一出口，IPv4 与 IPv6 各一个出口视为双栈，同一地址族出现多个地址池才判定为不同出口。
+- 事件页总数包含厂商当前列出的事件与本站 30 天存档，页头会分别列出两部分。
 
 ## 状态数据
 

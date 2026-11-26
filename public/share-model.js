@@ -52,7 +52,7 @@ function addressEncodedInHost(host) {
 }
 function prepareTarget(input,masked) {
   if (masked && input.targetRedacted===true && input.target==='') return {target:'',targetRedacted:true};
-  let target=input.target;
+  const target=input.target;
   if (input.tool==='http') {
     const maskedAddress=masked && (v4Mask.test(target) || v6Mask.test(target)) && reducedIp(target,true);
     if (maskedAddress) return {target:maskedAddress};

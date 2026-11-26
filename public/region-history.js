@@ -1,4 +1,3 @@
-const day=86400000;
 const maxGap=45*60000;
 export const regionIds=['na','sa','eu','mea','asia','oc','global','unspecified'];
 export function regionalEvent(event,id) {

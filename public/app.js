@@ -1,3 +1,4 @@
+import {egressConsistency} from './egress-pools.js';
 import './toolbox.js';
 import {mountDnsComparison} from './dns-compare.js';
 import {mountRuleExport} from './rule-export.js';
@@ -151,9 +152,14 @@ function directoryGroup(group) {
   return t(discovery.groupLabels[group] || group);
 }
 function comparison(results, total) {
-  const addresses = new Set(results.map(result=>result.ip));
-  if (!addresses.size) return t('noValidEcho');
-  if (addresses.size > 1) return t('differentEgress');
+  const consistency = egressConsistency(results.map(result=>result.ip));
+  if (consistency.state === 'none') return t('noValidEcho');
+  if (consistency.state === 'different') return t('differentEgress');
+  if (consistency.state === 'pool') {
+    const [pool] = consistency.pools.keys();
+    return t('egressPoolMatch',{n:consistency.addresses,pool});
+  }
+  if (consistency.state === 'dualStack') return t('egressDualStack');
   if (results.length === total) return t('allEgressMatch');
   if (results.length === 1) return t('oneEgressResponse');
   return t('partialEgressMatch');
@@ -242,6 +248,8 @@ function updateServiceCards(busy) {
   $('serviceSelectionCount').textContent=t('serviceSelectedCount',{n:selected.length,total:serviceCards.size});
   $('serviceSelectionHosts').textContent=t('serviceSelectedHosts',{n:selected.reduce((n,card)=>n+card.hosts.length,0)});
   $('runSelected').disabled = busy || !navigator.onLine || !selected.length;
+  // With every service selected this would repeat the page's main "check all services" action.
+  $('runSelected').hidden = selected.length === serviceCards.size;
   $('runQuick').disabled = busy || !navigator.onLine;
   for (const card of serviceCards.values()) {
     const records = card.hosts.map(host => states.get(host.host)).filter(Boolean);
@@ -345,7 +353,9 @@ function renderServiceAssessment() {
   $('serviceCrumbs').hidden = !current;
   $('serviceEyebrow').hidden = !(current || exporting);
   $('serviceEyebrow').textContent=t(exporting?'ruleExportEyebrow':'singleCheck');
-  $('runOverview').hidden = $('overviewRuleLink').hidden = $('overviewRequestService').hidden = !overview;
+  $('runOverview').hidden = $('overviewRequestService').hidden = !overview;
+  // Rule export is already a tab and a sub-navigation link; a third link in the header only adds noise.
+  $('overviewRuleLink').hidden = true;
   if (current) $('serviceCrumbName').textContent = profiles[service].name;
   $('networkIntroText').textContent = exporting?t('ruleExportIntro'):current
     ? profiles[service].core.join(' · ') + ' · ' + t('serviceHostCount',{n:hosts.filter(host=>host.profile===service).length})
@@ -363,8 +373,11 @@ function renderServiceAssessment() {
     groups.get(record.ip).push(record);
   }
   const count = records.length;
-  const multi = groups.size > 1;
-  const summary = t(multi ? 'serviceMultiple' : count ? 'serviceOne' : 'serviceWaiting',{name:profiles[service].name,n:groups.size,ip:records[0]?.ip});
+  const consistency = egressConsistency(records.map(record=>record.ip));
+  const multi = consistency.state === 'different';
+  const pooled = consistency.state === 'pool' || consistency.state === 'dualStack';
+  const summary = t(multi ? 'serviceMultiple' : pooled ? 'serviceOnePool' : count ? 'serviceOne' : 'serviceWaiting',
+    {name:profiles[service].name,n:multi?consistency.pools.size:groups.size,ip:records[0]?.ip,pool:[...consistency.pools.keys()].join(' · ')});
   $('assessmentTitle').textContent = summary;
   const verdict = $('assessmentVerdict');
   verdict.dataset.state = multi ? 'different' : 'partial';
@@ -706,7 +719,7 @@ function renderOverview(busy) {
   const detected = [...states.entries()].filter(([, result]) => !result.busy);
   const groups = observedGroups();
   let direct = 0, manual = 0, matched = 0, missing = 0;
-  for (const [host, result] of detected) {
+  for (const [, result] of detected) {
     if (!result.ip) { missing++; continue; }
     if (result.source === '浏览器直测') direct++;
     else manual++;
@@ -719,12 +732,13 @@ function renderOverview(busy) {
   const verified = [...groups.values()].flatMap(entries=>entries.map(([,result])=>result));
   const verdict = $('egressVerdict');
   verdict.textContent = !states.size ? t('egressPending') : !verified.length && busy ? t('egressRunning') : comparison(verified,hosts.length);
-  verdict.dataset.state = groups.size > 1 ? 'different' : verified.length === hosts.length ? 'same' : 'partial';
+  const consistency = egressConsistency(verified.map(result=>result.ip));
+  verdict.dataset.state = consistency.state === 'different' ? 'different' : verified.length === hosts.length ? 'same' : 'partial';
   const ipv4 = verified.filter(result=>!result.ip.includes(':'));
   const ipv6 = verified.filter(result=>result.ip.includes(':'));
   const metrics=[
     [t('validResponses'),direct+manual],
-    [t('distinctEgressIps'),groups.size],
+    [t('egressPools'),consistency.pools.size],
     [t('hostsNoResponse'),missing],
     [t('unchecked'),hosts.length-states.size],
   ];
@@ -733,9 +747,13 @@ function renderOverview(busy) {
     item.append(element('dt',label),element('dd',String(value)));
     return item;
   }));
-  $('egressLegend').replaceChildren(...[...groups].map(([ip,entries])=>{
-    const item=element('li',ip+' · '+t('serviceHostCount',{n:entries.length}));
-    item.style.setProperty('--exit-color',exitColor(ip));
+  // One legend line per pool; a rotating pool is one exit, not dozens.
+  $('egressLegend').replaceChildren(...[...consistency.pools].map(([pool,addresses])=>{
+    const list=[...addresses];
+    const hostCount=list.reduce((sum,ip)=>sum+(groups.get(ip)?.length || 0),0);
+    const label=list.length===1 ? list[0] : pool+' · '+t('egressPoolAddresses',{n:list.length});
+    const item=element('li',label+' · '+t('serviceHostCount',{n:hostCount}));
+    item.style.setProperty('--exit-color',exitColor(list[0]));
     return item;
   }));
   const counts=[t('directChecksCount',{n:direct}),t('manualChecksCount',{n:manual})];
@@ -1297,7 +1315,7 @@ async function registrationData(ip,signal) {
 }
 async function lookupIpOwnership(ip,signal) {
   const [routing,whois,geo,network,reverse,lists]=await Promise.allSettled([
-    routingInfo(ip),registrationData(ip,signal),geoInfo(ip),networkEvidence(ip),reverseDns(ip),loadRelayLists(),
+    routingInfo(ip),registrationData(ip,signal),geoInfo(ip),networkEvidence(ip),reverseDns(ip),listFindings(ip,signal),
   ]);
   signal.throwIfAborted();
   const data=valueOf(routing);
@@ -1310,7 +1328,21 @@ async function lookupIpOwnership(ip,signal) {
   return {available,partial:[routing,geo,network,reverse].some(result=>result.status==='rejected') || !whois.value?.fields.size,
     prefix:data?.prefix,asns,operators,registration:whois.value?.fields || new Map(),registrationSource:whois.value?.source,
     location:geo.value,ptr:reverse.value,network:network.value,responses,
-    lists:relayFindings(ip,lists.value)};
+    lists:lists.value || relayFindings(ip,null)};
+}
+// A looked-up address is matched against the public lists on the server (one small request) rather than
+// downloading every list; the full download remains a fallback if that endpoint is unavailable.
+async function listFindings(ip,signal) {
+  try {
+    const data=await json('/api/ip-lists?'+new URLSearchParams({ip}));
+    if (data?.ip===ip && Array.isArray(data.findings)) {
+      return Object.entries(ipListSources).map(([kind,{label}])=>{
+        const finding=data.findings.find(item=>item.kind===kind);
+        return {label,date:finding?.checkedAt,availability:finding?.availability,match:finding?.match ?? null,range:finding?.range ?? null};
+      });
+    }
+  } catch { signal?.throwIfAborted(); }
+  return relayFindings(ip,await loadRelayLists());
 }
 function openDetails(ip, host, trace={}) {
   const body=$('ipDetailsBody');

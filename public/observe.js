@@ -1,3 +1,4 @@
+import {incidentPath} from './incident-path.js';
 import {formatTime,t} from './shell.js';
 import {route} from './routes.js';
 import {vendors,watchRegions} from './watch-targets.js';
@@ -30,7 +31,7 @@ function placedBadge(clue) {
   const {state,eventId}=clue.official || {state:'unknown'};
   const label=t('observeOfficial_'+state);
   const badge=node(eventId?'a':'span',label,'service-status '+(state==='unreported'?'observe-unreported':'unknown'));
-  if (eventId) badge.href='/incidents/'+encodeURIComponent(eventId);
+  if (eventId) badge.href=incidentPath(eventId);
   return badge;
 }
 function clueRow(clue,compact=false) {
@@ -86,6 +87,9 @@ async function refresh() {
     if (!Array.isArray(payload?.samples) || !Array.isArray(payload?.clues)) throw Error('Invalid observation data');
     if (request!==controller || !navigator.onLine) return;
     snapshot=payload;
+    // Until scheduled collection is configured there is nothing to show; hide the entry points instead of
+    // advertising an empty feature.
+    document.documentElement.toggleAttribute('data-observe-off',payload.state==='unconfigured');
   } catch {
     if (request===controller) retainSnapshot();
   } finally {

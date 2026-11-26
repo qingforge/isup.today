@@ -1,0 +1,79 @@
+import {expect, test} from '@playwright/test';
+import {mockApis} from './helpers.js';
+
+test('incident filter counts stay pending until the official feed arrives', async ({page}) => {
+  await mockApis(page, {'/api/status': {delay: 2500}});
+  await page.goto('/status/incidents');
+  const active = page.locator('[data-filter=scope][data-value=active]');
+  await expect(active.locator('.count-pending')).toBeVisible();
+  await expect(active.locator('small')).toHaveText('3', {timeout: 8000});
+  await expect(page.locator('[data-filter=vendor][data-value=azure] small')).toHaveText('2');
+});
+
+test('incident filters narrow the list', async ({page}) => {
+  await mockApis(page);
+  await page.goto('/status/incidents');
+  await page.click('[data-filter=scope][data-value=active]');
+  await expect(page.locator('#incidentsTitle')).toContainText('3');
+  // On phones provider and region filters sit in a collapsed drawer.
+  if (!await page.locator('[data-filter=vendor][data-value=aws]').isVisible()) await page.click('#incidentMoreFilters > summary');
+  await page.click('[data-filter=vendor][data-value=aws]');
+  await expect(page.locator('#incidentsTitle')).toContainText('2');
+  await expect(page).toHaveURL(/scope=active&vendor=aws/);
+});
+
+test('open dialogs close when the route changes', async ({page}) => {
+  await mockApis(page);
+  await page.goto('/#incidents?scope=active');
+  await page.locator('#incidentsList button:has-text("分享")').first().click();
+  await expect(page.locator('#shareDialog')).toBeVisible();
+  await page.evaluate(() => { location.hash = 'tools/dns'; });
+  await expect(page.locator('#shareDialog')).toBeHidden();
+  await page.fill('#toolTarget', 'example.com');
+  await expect(page.locator('#toolTarget')).toHaveValue('example.com');
+});
+
+test('keyboard focus stays inside an open modal', async ({page}) => {
+  await mockApis(page);
+  await page.goto('/#incidents?scope=active');
+  await page.locator('#incidentsList button:has-text("分享")').first().click();
+  for (let i = 0; i < 8; i++) {
+    await page.keyboard.press('Tab');
+    const inside = await page.evaluate(() => !document.activeElement || document.activeElement === document.body ||
+      Boolean(document.activeElement.closest('#shareDialog')));
+    expect(inside).toBe(true);
+  }
+});
+
+test('long-running incidents are reported separately from acute outages', async ({page}) => {
+  await mockApis(page);
+  await page.goto('/');
+  // Fixture: two AWS regions open since March and a Cloudflare incident open for 16 days - all long-running.
+  await expect(page.locator('#activeOutages')).toHaveText('0');
+  await expect(page.locator('#chronicOutages')).toBeVisible();
+  await expect(page.locator('#chronicOutages')).toContainText('另有 3 起长期事件');
+  await expect(page.locator('#map-shape-mea')).toHaveAttribute('data-active', 'false');
+  await expect(page.locator('#map-shape-mea')).toHaveAttribute('data-chronic', 'true');
+});
+
+test('an unavailable status API is shown as unknown with a working retry', async ({page}) => {
+  let fail = true;
+  await mockApis(page);
+  await page.route('**/api/status', route => fail ? route.fulfill({status: 500, json: {}}) : route.fallback());
+  await page.goto('/');
+  await expect(page.locator('#sourceBanner')).toBeVisible();
+  await expect(page.locator('.active-total')).toHaveAttribute('data-unknown', '');
+  await expect(page.locator('#activeOutages')).toHaveText('—');
+  fail = false;
+  await page.click('#sourceRetry');
+  await expect(page.locator('#sourceBanner')).toBeHidden();
+  await expect(page.locator('#activeOutages')).toHaveText('0');
+});
+
+test('the incident total explains its live and archived parts', async ({page}) => {
+  await mockApis(page);
+  await page.goto('/status/incidents');
+  await expect(page.locator('#eventScope')).toContainText(/官方源当前列出 \d+ 条，另 \d+ 条来自本站 30 天存档/);
+  const [live, archived] = (await page.locator('#eventScope').textContent()).match(/\d+/g).map(Number);
+  await expect(page.locator('#incidentsTitle')).toContainText(String(live + archived));
+});

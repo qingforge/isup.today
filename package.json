@@ -1,0 +1,26 @@
+{
+  "name": "isup-today",
+  "private": true,
+  "type": "module",
+  "description": "Cloud status aggregation, browser egress checks and network tools for isup.today.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "wrangler dev --local --port 8787",
+    "db:migrate:local": "wrangler d1 migrations apply OBSERVATIONS --local",
+    "lint": "eslint .",
+    "check:assets": "node scripts/check-assets.mjs",
+    "test": "node --test --test-reporter=spec \"test/unit/**/*.test.mjs\"",
+    "test:e2e": "playwright test",
+    "check": "npm run lint && npm run check:assets && npm test",
+    "deploy": "npm run check && wrangler deploy"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.63.0",
+    "eslint": "10.15.0",
+    "globals": "17.14.0",
+    "wrangler": "4.168.0"
+  }
+}

@@ -1,3 +1,5 @@
+import {incidentIdFromPath} from './incident-path.js';
+
 const paths = [
   [/^\/(?:status\/)?observe$/, 'observe'],
   [/^\/status\/ai$/, 'ai'],
@@ -26,18 +28,15 @@ export function route() {
   if (report) return {parts:['shared','egress',report[1]],params};
   const measurement=pathname.match(/^\/t\/([^/]+)\/([^/]+)$/);
   if (measurement) return {parts:['shared',measurement[1],measurement[2]],params};
-  const incident=pathname.match(/^\/incidents\/([^/]+)$/);
+  const incident=incidentIdFromPath(pathname);
   if (incident) {
-    try {
-      const id=decodeURIComponent(incident[1]);
-      params.set('event',id);
-      params.set('vendor',id.split(':')[0]);
-    } catch {}
+    params.set('event',incident);
+    params.set('vendor',incident.split(':')[0]);
     return {parts:['incidents'],params};
   }
   for (const [pattern, prefix] of paths) {
     const match = pathname.match(pattern);
     if (match) return {parts: (prefix + (match[1] || '')).replace(/\/$/, '').split('/'), params};
   }
-  return {parts: ['cloud'], params};
+  return {parts: pathname ? ['notfound'] : ['cloud'], params};
 }

@@ -26,7 +26,7 @@
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
-    "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/status", "/api/health", "/api/ip-lists", "/api/incidents", "/api/tools/*", "/api/ai-status", "/api/observe", "/api/region-history", "/api/provider-votes", "/api/services/suggest", "/api/maintenance", "/maintenance.ics", "/api/diagnostics/*", "/feed.xml", "/badge/*", "/api/shares", "/api/shares/*", "/api/alerts/*", "/r/*", "/t/*"]
+    "not_found_handling": "none",
+    "run_worker_first": ["/*", "!/*.js", "!/*.css", "!/media/*", "!/data/*", "!/i18n/*", "!/manifest.webmanifest"]
   }
 }

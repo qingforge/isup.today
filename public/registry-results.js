@@ -124,9 +124,12 @@ function routing(data) {
       if (snapshot) item.append(node('span',t('bgpAnnouncedCount',{family:label,n:counts.format(snapshot.count)})));
     }
   });
+  // Visibility and typical paths describe a prefix; for an ASN query they do not apply, so they are omitted.
+  const asnQuery=/^AS\d+$/.test(data.resource);
   panel.append(title(data.prefix || data.resource,flags),rows([
-    ['bgpTarget',data.resource],[/^AS\d+$/.test(data.resource)?'bgpAsn':'bgpOrigin',origins],['bgpVisibility',visibility.join(' · ')],
-    ['bgpNeighbors',upstreams],['bgpPaths',paths],['bgpAnnounced',announcements],
+    ['bgpTarget',data.resource],[asnQuery?'bgpAsn':'bgpOrigin',origins],
+    ...(asnQuery?[]:[['bgpVisibility',visibility.join(' · ')]]),
+    ['bgpNeighbors',upstreams],...(asnQuery?[]:[['bgpPaths',paths]]),['bgpAnnounced',announcements],
     ...(Number.isFinite(Date.parse(data.observedAt))?[['bgpObservedAt',formatTime(data.observedAt,{dateStyle:'medium',timeStyle:'short'})]]:[]),
   ]),node('p',t('bgpEvidence'),'tool-result-note'),dataLink('RIPEstat ↗','https://stat.ripe.net/'+encodeURIComponent(data.prefix || data.resource)));
   if (data.errors?.length) panel.append(node('p',t('bgpPartial'),'tool-result-note'));

@@ -1,4 +1,5 @@
 import {route} from './routes.js';
+import {address,publicAddress} from './ip-address.js';
 import {formatTime,t} from './shell.js';
 import {lookupRegistry,registryResult} from './registry-results.js';
 import {probeReplied,probeResults} from './probe-results.js';
@@ -389,6 +390,19 @@ async function restoreProbe(kind,target,ids,option) {
   }
 }
 
+function networkTool(raw) {
+  if (/^AS\d{1,10}$/i.test(raw) || /^[\d.:a-f]+\/\d{1,3}$/i.test(raw)) return 'bgp';
+  return address(raw) ? 'ip' : null;
+}
+// Probes run on the public internet; loopback, private and reserved targets can never answer them.
+function privateTargetMessage(raw) {
+  let host=raw;
+  try { if (/^https?:\/\//i.test(raw)) host=new URL(raw).hostname.replace(/^\[|\]$/g,''); } catch { return null; }
+  if (/^localhost\.?$/i.test(host) || /\.(localhost|local|internal|lan|home\.arpa)\.?$/i.test(host)) return t('probeLocalName',{host});
+  const ip=address(host.split('/')[0]);
+  if (!ip || publicAddress(ip)) return null;
+  return t(/^127\.|^::1$/.test(ip)?'probeLoopback':'probePrivateAddress',{host:ip});
+}
 $('toolTarget').addEventListener('input', () => $('toolTarget').setCustomValidity(''));
 async function submitMeasure(event,fromLink=false) {
   event?.preventDefault();
@@ -397,6 +411,21 @@ async function submitMeasure(event,fromLink=false) {
   const registry=registryModes.has(mode);
   const remote=remoteModes.has(mode);
   const raw=field.value.trim();
+  // WHOIS covers domains. An IP, prefix or ASN belongs to the IP or BGP tool, so send it there instead of failing.
+  if (mode==='whois' && !fromLink) {
+    const network=networkTool(raw);
+    if (network) {
+      location.hash='tools/'+network+'?'+new URLSearchParams({target:raw});
+      return;
+    }
+  }
+  const privateTarget=privateTargetMessage(raw);
+  if (privateTarget && (remote || mode==='bgp')) {
+    field.setCustomValidity(privateTarget);
+    field.reportValidity();
+    $('measureStatus').textContent=raw+' · '+privateTarget;
+    return;
+  }
   const target = mode==='http' ? httpTarget(raw)?.href : mode==='bgp' ? raw : normalizedTarget(raw,['dns','gdns'].includes(mode));
   const params=new URLSearchParams({target:target || ''});
   if ((registry || remote || mode==='dns') && target && !fromLink) {
