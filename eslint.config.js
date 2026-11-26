@@ -22,6 +22,11 @@ export default [
     languageOptions: {ecmaVersion: 2025, sourceType: 'module', globals: {...globals.node}},
   },
   {
+    // Playwright specs run in Node but pass callbacks to page.evaluate() that run in the browser.
+    files: ['test/e2e/**/*.js'],
+    languageOptions: {globals: {...globals.node, ...globals.browser}},
+  },
+  {
     rules: {
       'no-unused-vars': ['error', {args: 'none', caughtErrors: 'none', ignoreRestSiblings: true}],
       'no-empty': ['error', {allowEmptyCatch: true}],

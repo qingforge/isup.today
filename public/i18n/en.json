@@ -1344,5 +1344,6 @@
   "probeOneDone": "1 probe returned a result",
   "notFoundTitle": "Page not found",
   "notFoundBody": "The link may be outdated or mistyped.",
-  "notFoundHome": "Back to cloud status"
+  "notFoundHome": "Back to cloud status",
+  "speedUploadSuspect": "Upload is far higher than download, which usually means a proxy or security software acknowledged the data before it reached the test server. This upload reading is not saved to history."
 }

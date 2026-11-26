@@ -97,6 +97,18 @@ async function download(bytes,signal) {
   return {value,elapsed,edge:edge(response),samples:samples.length?samples.map(value=>({value,interval:true})):
     value===null?[]:[{value,interval:false}]};
 }
+// Upload time is request start -> response headers, like Cloudflare's own speed test library.
+// The server-timing value must NOT be subtracted here: on /__up it covers receiving the body, so
+// subtracting it removed most of the transfer and reported multi-Gbps uploads.
+export function uploadDuration(entry,fallback) {
+  const firstByte=entry?.finalResponseHeadersStart || entry?.responseStart;
+  return entry?.requestStart>0 && firstByte>entry.requestStart ? firstByte-entry.requestStart : fallback;
+}
+// Asymmetric links almost always upload slower than they download. A far higher upload usually means
+// a proxy or extension acknowledged the body before it reached the test server.
+export function implausibleUpload({download,upload}) {
+  return download>0 && upload>0 && upload>download*4 && upload>200;
+}
 async function upload(bytes,signal) {
   const url = requestUrl('/__up');
   const payload = new Uint8Array(bytes);
@@ -106,7 +118,7 @@ async function upload(bytes,signal) {
   await response.arrayBuffer();
   const accepted = Number(response.headers.get('cf-meta-upload-bytes'));
   if (accepted!==bytes) throw Error('Upload byte count was not confirmed');
-  const elapsed=firstByteTime(resource(url),ended-started,response);
+  const elapsed=uploadDuration(resource(url),ended-started);
   return {value:elapsed>=minBandwidthDuration ? bandwidth(accepted,elapsed) : null,elapsed,edge:edge(response)};
 }
 
@@ -155,5 +167,6 @@ export async function runSpeedMeasurement(signal,{onUpdate,onSample}) {
     }
   }
   signal.throwIfAborted();
+  result.uploadSuspect=implausibleUpload(result);
   return result;
 }

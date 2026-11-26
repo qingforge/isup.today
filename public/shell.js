@@ -470,8 +470,13 @@ $('paletteQuery').onkeydown = event=>{
     searchItems[choice].click();
   }
 };
-window.addEventListener('hashchange',renderNav);
-window.addEventListener('popstate',renderNav);
+// A modal left open across a route change would cover the new view and swallow its clicks.
+function closeDialogsOnNavigate() {
+  for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+  if (shownMenu) toggleMenu(shownMenu);
+}
+window.addEventListener('hashchange',()=>{closeDialogsOnNavigate();renderNav();});
+window.addEventListener('popstate',()=>{closeDialogsOnNavigate();renderNav();});
 const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K';
 for (const label of document.querySelectorAll('[data-shortcut]')) label.textContent = shortcut;
 applySettings();

@@ -190,7 +190,7 @@ function renderCloudRecent(entries) {
   const live=entry=>outage(entry.event) && countAsActive(entry.provider,entry.event,true);
   const active=entries.filter(live).length;
   const [week]=timedCounts(entries,now);
-  byId('cloudRecentHeading').textContent=t('cloudRecentSummary',{region:regionName(selectedRegion),active,week});
+  byId('cloudRecentHeading').textContent=loading?t('loading'):t('cloudRecentSummary',{region:regionName(selectedRegion),active,week});
   const cards=[...entries].sort((a,b)=>Number(live(b))-Number(live(a)) ||
     (eventTime(b.event) || 0)-(eventTime(a.event) || 0)).slice(0,6).map(({provider,event})=>{
     const link=node('a',null,'cloud-recent-card');
@@ -227,7 +227,10 @@ function incidentFilters(ids,entries) {
     button.dataset.value=value;
     button.setAttribute('aria-pressed',String(ids[key]===value));
     if (color) button.style.setProperty('--facet-color',color);
-    button.append(node('span',label),node('small',String(count)));
+    // Until the official feeds arrive only archived events are known, so a count would be misleadingly low.
+    const counter=node('small',loading?'':String(count),loading?'count-pending':null);
+    if (loading) counter.setAttribute('aria-label',t('loading'));
+    button.append(node('span',label),counter);
     button.onclick=()=>setIncidentFilter(key,ids[key]===value?'':value);
     container.append(button);
   };

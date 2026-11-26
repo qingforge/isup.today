@@ -1336,5 +1336,6 @@
   "probeOneDone": "1 个探针返回结果",
   "notFoundTitle": "页面不存在",
   "notFoundBody": "链接可能已失效或输入有误。",
-  "notFoundHome": "返回云状态总览"
+  "notFoundHome": "返回云状态总览",
+  "speedUploadSuspect": "上传读数明显高于下载，可能是代理或安全软件在数据到达测速节点前就确认了上传。该上传结果不计入历史。"
 }
