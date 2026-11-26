@@ -1,3 +1,5 @@
+import {classifyNetwork} from './network-profile.js';
+import {networkVerdict} from './network-verdict.js';
 import {egressConsistency} from './egress-pools.js';
 import './toolbox.js';
 import {mountDnsComparison} from './dns-compare.js';
@@ -305,6 +307,30 @@ function observedCountry(info,records) {
   return countries.length===1 ? countries[0] : undefined;
 }
 
+// Public list checks: one reassuring line when nothing matches, the matches up front when something does.
+function listSummary(findings) {
+  const hits=findings.filter(item=>item.match===true);
+  const clear=findings.filter(item=>item.match===false);
+  const unknown=findings.filter(item=>item.match==null);
+  const box=element('div',undefined,'list-summary');
+  if (!clear.length && !hits.length) {
+    box.append(element('p',t(relayData?'scoreUnknown':'listsNotChecked'),'list-summary-line skip'));
+    return box;
+  }
+  for (const item of hits) {
+    box.append(element('p','⚠ '+t('listsHit',{list:t(item.label)})+(item.range?.includes('/')?' · '+item.range:''),'list-summary-line fail'));
+  }
+  if (!hits.length) box.append(element('p','✓ '+t('listsAllClear',{n:clear.length}),'list-summary-line pass'));
+  const details=element('details');
+  details.append(element('summary',t('listsDetails',{n:findings.length})));
+  details.append(responseDetails(findings.map(({label,match,availability})=>[t(label),
+    [t(match===true?'publicListHit':match===false?'publicListNoHit':'scoreUnknown'),
+      availability==='stale' || availability==='snapshot'?t('ipList_'+availability):''].filter(Boolean).join(' · ')])));
+  box.append(details);
+  if (unknown.length && !hits.length) box.append(element('p',t('listsPartial',{n:unknown.length}),'list-summary-note'));
+  return box;
+}
+
 function drawAssessment(rows, ip, multi) {
   const evaluated = rows.filter(([, , finding])=>finding != null).length;
   const score = multi ? 0 : evaluated ? Math.max(0,100-rows.reduce((sum,[,points,finding])=>sum+(finding ? points : 0),0)) : null;
@@ -320,17 +346,17 @@ function drawAssessment(rows, ip, multi) {
   meter.setAttribute('aria-label',t('trustScore'));
   gauge.style.setProperty('--score',(score ?? 0)+'%');
   $('scoreCoverage').textContent = multi ? t('scoreOnlyConsistency') : t('scoreCoverage',{n:evaluated,total:rows.length});
-  const details = [[t('exitConsistency'),multi ? t('scoreZero') : t('oneObservedExit')]];
+  const pill=(state,text)=>element('span',text,'factor-pill '+state);
+  const details = [[t('exitConsistency'),multi ? pill('fail',t('scoreZero')) : pill('pass','✓ '+t('oneObservedExit'))]];
   for (const [key,points,finding] of rows) {
-    details.push([t('factor_'+key)+' · '+factorSources[key],finding == null ? t('scoreUnknown') : finding ? '−'+points : '0']);
+    details.push([t('factor_'+key)+' · '+factorSources[key],
+      finding == null ? pill('skip',t('scoreNotEvaluated')) : finding ? pill('fail','−'+points) : pill('pass','✓ '+t('scorePass'))]);
   }
   $('assessmentReasons').replaceChildren(responseDetails(details));
   const fixes = multi ? [t('fix_consistency')] : rows.filter(([, , finding])=>finding).map(([key])=>t('fix_'+key));
   $('assessmentFixes').hidden = !fixes.length;
   $('assessmentFixes').querySelector('div').replaceChildren(...fixes.map(text=>element('p',text)));
-  $('assessmentSecurity').replaceChildren(responseDetails(relayFindings(ip,relayData).map(({label,match,availability})=>
-    [t(label),[t(match===true?'publicListHit':match===false?'publicListNoHit':'scoreUnknown'),
-      availability==='stale' || availability==='snapshot'?t('ipList_'+availability):''].filter(Boolean).join(' · ')])));
+  $('assessmentSecurity').replaceChildren(listSummary(relayFindings(ip,relayData)));
   return score;
 }
 
@@ -438,9 +464,10 @@ function renderServiceAssessment() {
     const dns = dnsObserved ? dnsResolvers.filter(item=>!item.anycast && /^[A-Z]{2}$/.test(item.country)).map(item=>item.country) : undefined;
     if (!multi) report.score=drawAssessment(assessmentRows({...common,country,zones:possibleZones,dns,dnsObserved,
       hosting:info.hosting,languageMatch:listed?.length ? listed.includes(language) : null}),ip,false);
-    $('assessmentProperties').replaceChildren(responseDetails([
-      [t('exitRegion'),country ? countryLabel(country) : countryList(info.countries)], [t('exitCity'),info.city], ['ASN',info.asns],
-      [t('exitOperator'),info.operator],[t('ipRoutingPrefix'),info.prefix],[t('exitNetworkType'),networkLabel(info)],
+    const mono=value=>value ? element('span',value,'mono') : '';
+    $('assessmentProperties').replaceChildren(networkVerdict(info.profile),responseDetails([
+      [t('exitRegion'),country ? countryLabel(country) : countryList(info.countries)], [t('exitCity'),info.city], ['ASN',mono(info.asns)],
+      [t('exitOperator'),info.operator],[t('ipRoutingPrefix'),mono(info.prefix)],
     ]));
   });
 }
@@ -588,27 +615,34 @@ function baselineRow(cell,version,url) {
 }
 
 function egressMetadata(ip,traces=[],leading=[]) {
+  const wrapper=element('div',undefined,'egress-profile');
+  let verdict=networkVerdict(null);
   const metadata=element('dl',undefined,'egress-metadata');
-  const entries=[
-    ...leading,
-    ...['egressAsnLabel','egressOperatorLabel',traces.length?'egressLocationLabel':'egressGeoOnlyLabel','egressNetworkLabel','ipRoutingPrefix']
-      .map(key=>[t(key),t('ipLookupRunning')]),
-  ];
-  const values=entries.map(([label,value])=>{
+  const technical=new Set(['egressAsnLabel','ipRoutingPrefix']);
+  const keys=['egressAsnLabel','egressOperatorLabel',traces.length?'egressLocationLabel':'egressGeoOnlyLabel','ipRoutingPrefix'];
+  const entries=[...leading,...keys.map(key=>[t(key),t('ipLookupRunning'),technical.has(key)])];
+  const values=entries.map(([label,value,mono])=>{
     const row=element('div');
-    const field=element('dd',value || t('scoreUnknown'));
-    row.append(element('dt',label),field);
+    const field=element('dd',value || t('scoreUnknown'),mono?'mono':undefined);
+    row.append(factLabel(label),field);
     metadata.append(row);
     return field;
   }).slice(leading.length);
+  wrapper.append(verdict,metadata);
   void inlineProfile(ip).then(info=>{
     const fallback=countryList([...new Set(traces.map(trace=>trace.country).filter(Boolean))]);
     const recorded=[countryList(info.countries),info.city].filter(Boolean).join(' · ');
     const location=recorded || (fallback ? fallback+t('traceLocationSource') : '');
-    const facts=[info.asns,info.operator,location,networkLabel(info),info.prefix];
-    values.forEach((field,index)=>{field.textContent=facts[index] || t('scoreUnknown');});
+    const facts=[info.asns,info.operator,location,info.prefix];
+    values.forEach((field,index)=>{
+      field.textContent=facts[index] || t('scoreUnknown');
+      field.classList.toggle('fact-missing',!facts[index]);
+    });
+    const next=networkVerdict(info.profile);
+    verdict.replaceWith(next);
+    verdict=next;
   });
-  return metadata;
+  return wrapper;
 }
 
 function renderMineBaselineProfiles() {
@@ -1085,18 +1119,28 @@ window.addEventListener('online',()=>{
   void renderDevice();
 });
 
+// "ASN · RIPEstat" -> <dt>ASN <span class="source-tag">RIPEstat</span></dt>: the source is metadata, not part of the name.
+function factLabel(label) {
+  const term=element('dt');
+  const [name,...source]=String(label).split(' · ');
+  term.append(name);
+  if (source.length) term.append(element('span',source.join(' · '),'source-tag'));
+  return term;
+}
 function responseDetails(rows) {
   const list=element('dl',undefined,'detail-metrics');
   for(const [label,value,badge] of rows) {
     const item=element('div');
-    const detail=element('dd',value || t('fieldUnavailable'));
+    const detail=element('dd');
+    if (value instanceof Node) detail.append(value);
+    else detail.textContent=value || t('fieldUnavailable');
+    if (!value) detail.classList.add('fact-missing');
     if (badge) detail.append(' ',badge);
-    item.append(element('dt',label),detail);
+    item.append(factLabel(label),detail);
     list.append(item);
   }
   return list;
 }
-
 async function json(url, headers, redirect='follow') {
   const response=await fetch(url,{headers,credentials:'omit',referrerPolicy:'no-referrer',redirect,signal:AbortSignal.timeout(9000)});
   if(!response.ok) throw Error(t('lookupRequestFailed'));
@@ -1237,11 +1281,28 @@ async function networkEvidence(ip) {
       }
     } catch {}
   }
-  return {kind,evidence,cloud:matches.map(item=>item.name).join('、'),peeringType,rangesAvailable:ranges.status==='fulfilled',
-    hosting,access,version:snapshot?.version};
+  return {kind,evidence,cloud:matches.map(item=>item.name).join('、'),cloudNames:matches.map(item=>item.name),peeringType,
+    rangesAvailable:ranges.status==='fulfilled',hosting,access,version:snapshot?.version,
+    asnClass:hosting.length && access.length?'mixed':hosting.length?'hosting':access.length?'isp':null};
 }
-function networkLabel({kind,cloud,peeringType}) {
-  return kind ? [t(kind),cloud || peeringType].filter(Boolean).join(' · ') : '';
+// Public lists are matched in the browser so egress addresses are not sent anywhere for this.
+let relayListsCache;
+function cachedRelayLists() {
+  if (!relayListsCache) relayListsCache=loadRelayLists().catch(()=>{relayListsCache=null;return [];});
+  return relayListsCache;
+}
+function matchedListKinds(ip,lists) {
+  return (lists || []).filter(list=>list.entries?.length && listMatch(ip,list)).map(list=>list.kind);
+}
+async function networkProfile(ip,{network,asns,holders,lists}) {
+  const [names,peering]=await Promise.allSettled([
+    reverseDns(ip),
+    !network?.peeringType && !network?.asnClass && asns[0] ? peeringDbType(asns[0]) : Promise.resolve(null),
+  ]);
+  return classifyNetwork({
+    lists,cloud:network?.cloudNames,asns,holders,asnClass:network?.asnClass,
+    peeringdb:network?.peeringType || peering.value?.infoType || '',ptr:names.value || [],
+  });
 }
 function networkRows({kind,evidence,cloud,rangesAvailable,hosting,access,version}) {
   return [
@@ -1256,18 +1317,23 @@ function inlineProfile(ip) {
   if (inlineCache.has(ip)) return inlineCache.get(ip);
   const slot=scheduled++%lookupLanes.length;
   const task=lookupLanes[slot].then(async()=>{
-    const [route,geo,type]=await Promise.allSettled([routingInfo(ip),geoInfo(ip),networkEvidence(ip)]);
+    const [route,geo,type,lists]=await Promise.allSettled([routingInfo(ip),geoInfo(ip),networkEvidence(ip),cachedRelayLists()]);
     const routeInfo=valueOf(route);
     const asns=originAsns(routeInfo);
     const operator=await operatorNames(asns);
     const location=geo.status==='fulfilled' ? geo.value : {};
     const {kind,cloud,peeringType}=type.status==='fulfilled' ? type.value : {};
+    const profile=await networkProfile(ip,{network:type.value,asns,holders:operator,lists:matchedListKinds(ip,lists.value)})
+      .catch(()=>null);
     return {
+      profile,
       asns:asns.map(asn=>'AS'+asn).join('、'), operator:operator.join('、'),
       prefix:routeInfo?.prefix,
       countries:location.countries,city:location.city,
       countryCode:location.countries?.length === 1 ? location.countries[0] : undefined,
-      hosting:(cloud || kind === 'ipNetworkHosting') ? true : kind === 'ipNetworkAccess' ? false : null,
+      hosting:profile ? ['cloud','hosting','cdn','vpn','tor','crawler'].includes(profile.category) ? true :
+        ['residential','mobile','isp','education','enterprise'].includes(profile.category) ? false : null :
+        (cloud || kind === 'ipNetworkHosting') ? true : kind === 'ipNetworkAccess' ? false : null,
       kind,cloud,peeringType,
     };
   }).catch(()=>({}));
@@ -1325,10 +1391,14 @@ async function lookupIpOwnership(ip,signal) {
     whois:whois.value?.whois,rdap:whois.value?.rdap,routing:routing.value,geo:geo.value?.response,
   };
   const available=Boolean(data || whois.value?.whois || geo.value || reverse.value || network.value?.cloud);
-  return {available,partial:[routing,geo,network,reverse].some(result=>result.status==='rejected') || !whois.value?.fields.size,
+  const findings=lists.value || relayFindings(ip,null);
+  const profile=classifyNetwork({lists:findings.filter(item=>item.match===true).map(item=>item.kind),cloud:network.value?.cloudNames,
+    asns,holders:operators,asnClass:network.value?.asnClass,ptr:reverse.value || [],
+    peeringdb:network.value?.peeringType || (!network.value?.asnClass && asns[0] ? (await peeringDbType(asns[0]).catch(()=>null))?.infoType : '') || ''});
+  return {available,profile,partial:[routing,geo,network,reverse].some(result=>result.status==='rejected') || !whois.value?.fields.size,
     prefix:data?.prefix,asns,operators,registration:whois.value?.fields || new Map(),registrationSource:whois.value?.source,
     location:geo.value,ptr:reverse.value,network:network.value,responses,
-    lists:lists.value || relayFindings(ip,null)};
+    lists:findings};
 }
 // A looked-up address is matched against the public lists on the server (one small request) rather than
 // downloading every list; the full download remains a fallback if that endpoint is unavailable.
@@ -1338,7 +1408,7 @@ async function listFindings(ip,signal) {
     if (data?.ip===ip && Array.isArray(data.findings)) {
       return Object.entries(ipListSources).map(([kind,{label}])=>{
         const finding=data.findings.find(item=>item.kind===kind);
-        return {label,date:finding?.checkedAt,availability:finding?.availability,match:finding?.match ?? null,range:finding?.range ?? null};
+        return {kind,label,date:finding?.checkedAt,availability:finding?.availability,match:finding?.match ?? null,range:finding?.range ?? null};
       });
     }
   } catch { signal?.throwIfAborted(); }
@@ -1514,7 +1584,7 @@ function relayFindings(ip, lists) {
   return Object.entries(ipListSources).map(([kind,{label}])=>{
     const list=lists?.find(source=>source.kind===kind);
     const range=listMatch(ip,list);
-    return {label,date:list?.date,availability:list?.availability,match:list?.entries?.length ? Boolean(range) : null,range};
+    return {kind,label,date:list?.date,availability:list?.availability,match:list?.entries?.length ? Boolean(range) : null,range};
   });
 }
 function showRelay() {

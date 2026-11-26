@@ -155,6 +155,7 @@ Unknown `/api/*` paths return `404 {"error":"notFound"}`.
 ## 🛰️ Egress verification
 
 - **Check all services** probes every candidate host from your browser, groups the echoed IPs into pools, and separates automatic, manual and missing answers.
+- **Network type** (`public/network-profile.js`) combines address-level evidence first (public relay/VPN/Tor/crawler lists, published cloud ranges, reverse DNS) with network-level evidence (well-known ASNs, the ASN class snapshot, PeeringDB). Every verdict shows a category, operator, confidence level, what it means in practice and the evidence behind it. For example, a Fastly address on Apple's list is *iCloud Private Relay*, not "hosting", and an AT&T address with `lightspeed…sbcglobal.net` reverse DNS is *residential broadband*.
 - **IP details** come from RIPEstat (ASN, routing, registration, estimated location) and Cloudflare reverse DNS, with network type hints from public cloud ranges and an ASN classification snapshot. An ISP class describes the network, not a single address.
 - **Leak tests:**
   - DNS uses one-time names answered by DNS Leak's authoritative servers.
