@@ -6,6 +6,10 @@ export const ipListSources={
   relay:{label:'relayAppleList',url:'https://mask-api.icloud.com/egress-ip-ranges.csv',prefixes:true},
   googlebot:{label:'relayGoogleCrawlerList',url:'https://developers.google.com/static/crawling/ipranges/common-crawlers.json',prefixes:true,crawler:true},
   bingbot:{label:'relayBingCrawlerList',url:'https://www.bing.com/toolbox/bingbot.json',prefixes:true,crawler:true},
+  // Hijacked or criminal netblocks. Free to use with credit to The Spamhaus Project; fetch at most hourly.
+  drop:{label:'relayDropList',url:'https://www.spamhaus.org/drop/',
+    feeds:['https://www.spamhaus.org/drop/drop_v4.json','https://www.spamhaus.org/drop/drop_v6.json'],
+    prefixes:true,blocklist:true,refreshMinutes:60,credit:'The Spamhaus Project'},
 };
 
 export function normalizeList(kind,entries) {

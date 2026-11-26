@@ -12,7 +12,7 @@
 //   peeringdb  PeeringDB info_type, e.g. 'Content', 'Cable/DSL/ISP', 'NSP', 'Educational/Research'
 //   ptr        reverse DNS names
 
-export const categories = ['tor', 'vpn', 'relay', 'crawler', 'cloud', 'cdn', 'hosting', 'mobile', 'residential', 'education',
+export const categories = ['blocklisted', 'tor', 'vpn', 'relay', 'crawler', 'cloud', 'cdn', 'hosting', 'mobile', 'residential', 'education',
   'enterprise', 'isp', 'unknown'];
 
 // Well-known networks where the ASN alone identifies the operator's role.
@@ -40,7 +40,7 @@ const ptrPatterns = {
 const mobileHolder = /\b(mobile|mobility|wireless|cellular|cellco|telefonica moviles|moviles)\b/i;
 const educationHolder = /\b(university|universit[äa]t|college|academy|research|edu(cation)?net|cernet|jisc|internet2)\b/i;
 
-const relayNames = {relay: 'Apple iCloud Private Relay', vpn: 'Mullvad VPN', tor: 'Tor', googlebot: 'Googlebot', bingbot: 'Bingbot'};
+const relayNames = {relay: 'Apple iCloud Private Relay', vpn: 'Mullvad VPN', tor: 'Tor', googlebot: 'Googlebot', bingbot: 'Bingbot', drop: 'Spamhaus DROP'};
 
 /**
  * @returns {{category:string, name:string|null, confidence:'high'|'medium'|'low', evidence:Array<[string,object]>, source:string|null}}
@@ -62,11 +62,12 @@ export function classifyNetwork(input = {}) {
   const operator = known?.[1].name || holder.replace(/^[A-Z0-9-]+ - /, '') || null;
 
   // 1. Public lists are direct, address-level evidence.
-  for (const kind of ['tor', 'vpn', 'relay', 'googlebot', 'bingbot']) {
+  // Spamhaus DROP (hijacked or criminal netblocks) outranks everything else.
+  for (const kind of ['drop', 'tor', 'vpn', 'relay', 'googlebot', 'bingbot']) {
     if (!lists.includes(kind)) continue;
     add('profileEvidenceList', {list: relayNames[kind]});
     if (known) add('profileEvidenceKnownAsn', {asn: 'AS' + known[0], name: known[1].name});
-    const category = kind === 'googlebot' || kind === 'bingbot' ? 'crawler' : kind;
+    const category = kind === 'googlebot' || kind === 'bingbot' ? 'crawler' : kind === 'drop' ? 'blocklisted' : kind;
     const via = kind === 'relay' && known ? relayNames.relay + ' · ' + known[1].name : relayNames[kind];
     return result(category, via, 'high', relayNames[kind]);
   }

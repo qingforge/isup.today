@@ -144,7 +144,8 @@ Hosting `public/` alone still gives you the egress checks; cloud status needs th
 | `GET /api/maintenance` | Published maintenance windows |
 | `GET /api/region-history?region=asia` | Per-provider 30-day regional history |
 | `GET /api/observe` | Independent observation clues |
-| `GET /api/ip-lists?ip=66.249.66.1` | Matches against Tor, Mullvad, Apple Private Relay, Googlebot and Bingbot lists, with freshness and matched range |
+| `GET /api/ip-lists?ip=66.249.66.1` | Matches against Tor, Mullvad, Apple Private Relay, Googlebot, Bingbot and Spamhaus DROP lists, with freshness and matched range; Apple Private Relay matches include Apple's stated country, region and city |
+| `GET /api/tools/geofeed?ip=104.22.0.1` | Location stated by the network operator (RFC 8805 geofeed), found through the registry's RDAP record (RFC 9877 link or RFC 9092 remark) |
 | `GET /api/health` | Worker Globalping quota snapshot and alert pipeline health (sends nothing, reveals no addresses) |
 | `GET /api/tools/rdap?target=example.com` · `GET /api/tools/bgp?target=AS13335` | Domain registration · routing for an IP, prefix or ASN |
 | `GET /feed.xml` | RSS of all incidents; the Watch page generates filtered `?w=…` subscription URLs |
@@ -155,6 +156,7 @@ Unknown `/api/*` paths return `404 {"error":"notFound"}`.
 ## 🛰️ Egress verification
 
 - **Check all services** probes every candidate host from your browser, groups the echoed IPs into pools, and separates automatic, manual and missing answers.
+- **Operator-stated location** (`worker/geofeed.mjs`): the IP tool follows the registry's RDAP record (walking up to covering networks) to the operator's geofeed, streams it, and accepts only entries inside the referencing network's range (RFC 9092 §5). Results show where the feed came from, or why there is none (not published, not listed, feed unreachable).
 - **Network type** (`public/network-profile.js`) combines address-level evidence first (public relay/VPN/Tor/crawler lists, published cloud ranges, reverse DNS) with network-level evidence (well-known ASNs, the ASN class snapshot, PeeringDB). Every verdict shows a category, operator, confidence level, what it means in practice and the evidence behind it. For example, an address on Apple's Private Relay list is *privacy relay · iCloud Private Relay* (high confidence); a Fastly address on no list is a *CDN edge network* (medium confidence, usually a relay or proxy) rather than "hosting"; an AT&T address with `lightspeed…sbcglobal.net` reverse DNS is *residential broadband*.
 - **IP details** come from RIPEstat (ASN, routing, registration, estimated location) and Cloudflare reverse DNS, with network type hints from public cloud ranges and an ASN classification snapshot. An ISP class describes the network, not a single address.
 - **Leak tests:**
@@ -227,7 +229,7 @@ test/fixtures/     Production API snapshots used by e2e tests
 
 ## 🙏 Data & credits
 
-[AWS Health](https://health.aws.amazon.com/health/status) · [Azure Status](https://azure.status.microsoft/) · [Google Cloud Service Health](https://status.cloud.google.com/) · [Cloudflare Status](https://www.cloudflarestatus.com/) · [RIPEstat](https://stat.ripe.net/) · [IANA RDAP](https://data.iana.org/rdap/) · [Globalping](https://globalping.io/) · [DNS Leak](https://dnsleak.dev/api) · [Cloudflare speed test](https://github.com/cloudflare/speedtest) · [Natural Earth](https://www.naturalearthdata.com/) · bundled data licences in [`public/data/NOTICE.txt`](public/data/NOTICE.txt)
+[AWS Health](https://health.aws.amazon.com/health/status) · [Azure Status](https://azure.status.microsoft/) · [Google Cloud Service Health](https://status.cloud.google.com/) · [Cloudflare Status](https://www.cloudflarestatus.com/) · [RIPEstat](https://stat.ripe.net/) · [IANA RDAP](https://data.iana.org/rdap/) · [Globalping](https://globalping.io/) · [DNS Leak](https://dnsleak.dev/api) · [Cloudflare speed test](https://github.com/cloudflare/speedtest) · DROP data © [The Spamhaus Project](https://www.spamhaus.org/drop/) · [Natural Earth](https://www.naturalearthdata.com/) · bundled data licences in [`public/data/NOTICE.txt`](public/data/NOTICE.txt)
 
 <div align="center">
 

@@ -30,7 +30,9 @@ export function networkVerdict(profile) {
   head.append(chip);
   if (name) head.append(element('strong',name,'verdict-name'));
   head.append(meter);
-  box.append(head,element('p',t('profileAnalysis_'+category,{name:profile.source || name || t('profileThisNetwork')}),'verdict-analysis'),
+  box.append(head);
+  if (profile.location) box.append(element('p',t('profileLocation_'+profile.location.kind,{place:profile.location.place}),'verdict-location'));
+  box.append(element('p',t('profileAnalysis_'+category,{name:profile.source || name || t('profileThisNetwork')}),'verdict-analysis'),
     element('p',t('profileImpact_'+category),'verdict-impact'));
   if (evidence.length) {
     const details=element('details',undefined,'verdict-evidence');

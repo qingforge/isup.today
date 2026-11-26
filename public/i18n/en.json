@@ -1433,5 +1433,17 @@
   "maintLongWindows": "Long-running notices · {n}",
   "splitWaitingHint": "Start a check to see the egress IP each of the {total} sites reports and whether they share one exit.",
   "probeRunAll": "Run all checks",
-  "probeRunAllHint": "The DNS, WebRTC and public list checks are independent and can run together."
+  "probeRunAllHint": "The DNS, WebRTC and public list checks are independent and can run together.",
+  "relayDropList": "Spamhaus DROP blocklist",
+  "profileCat_blocklisted": "High-risk netblock",
+  "profileAnalysis_blocklisted": "This address is in a netblock on {name}, the list of hijacked or criminal-controlled netblocks.",
+  "profileImpact_blocklisted": "Many networks and services drop traffic from these netblocks outright.",
+  "profileLocation_relay": "Relay node location (published by Apple): {place}",
+  "profileLocation_operator": "Location stated by the operator (geofeed): {place}",
+  "ipOperatorGeofeed": "Operator-stated location",
+  "geofeedStatus_none": "No geofeed is published for this network",
+  "geofeedStatus_notListed": "The geofeed does not list this address",
+  "geofeedStatus_feedUnavailable": "The geofeed could not be fetched",
+  "geofeedStatus_noRegistry": "No registry was found for this address",
+  "geofeedStatus_unavailable": "Lookup unavailable right now"
 }

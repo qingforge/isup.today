@@ -1421,5 +1421,17 @@
   "maintLongWindows": "长期公告 · {n}",
   "splitWaitingHint": "开始检测后，这里会汇总 {total} 个站点各自看到的出口 IP，并判断它们是否走同一个出口。",
   "probeRunAll": "全部检测",
-  "probeRunAllHint": "DNS、WebRTC 与公开名单三项检测互不影响，可一次完成。"
+  "probeRunAllHint": "DNS、WebRTC 与公开名单三项检测互不影响，可一次完成。",
+  "relayDropList": "Spamhaus DROP 黑名单",
+  "profileCat_blocklisted": "高风险网段",
+  "profileAnalysis_blocklisted": "该地址所在网段被 {name} 收录，即被劫持或由犯罪团伙控制的网段。",
+  "profileImpact_blocklisted": "许多网络和服务会直接丢弃这类网段的流量。",
+  "profileLocation_relay": "转送节点位置（Apple 公布）：{place}",
+  "profileLocation_operator": "运营商声明位置（geofeed）：{place}",
+  "ipOperatorGeofeed": "运营商声明位置",
+  "geofeedStatus_none": "该网段未发布 geofeed",
+  "geofeedStatus_notListed": "geofeed 未包含该地址",
+  "geofeedStatus_feedUnavailable": "geofeed 地址无法访问",
+  "geofeedStatus_noRegistry": "未找到对应的登记机构",
+  "geofeedStatus_unavailable": "查询暂不可用"
 }
