@@ -1351,5 +1351,11 @@
   "incidentLongRunning": "Long-running",
   "longRunningOnly": "{n} long-running incidents",
   "longRunningOnly_one": "1 long-running incident",
-  "retry": "Retry"
+  "retry": "Retry",
+  "egressPoolMatch": "Consistent: {n} IPs from one pool, {pool} (rotating exit)",
+  "egressDualStack": "Consistent: one IPv4 and one IPv6 exit",
+  "egressPools": "Egress networks",
+  "egressPoolAddresses": "{n} IPs",
+  "egressPoolAddresses_one": "1 IP",
+  "serviceOnePool": "{name} uses one egress network, {pool} ({n} rotating IPs)"
 }

@@ -1341,5 +1341,10 @@
   "chronicCount": "另有 {n} 起长期事件（持续超过 {days} 天）→",
   "incidentLongRunning": "长期事件",
   "longRunningOnly": "{n} 起长期事件",
-  "retry": "重试"
+  "retry": "重试",
+  "egressPoolMatch": "出口一致：{n} 个 IP 同属 {pool} 地址池（轮换出口）",
+  "egressDualStack": "出口一致：IPv4 与 IPv6 各一个出口",
+  "egressPools": "出口网段",
+  "egressPoolAddresses": "{n} 个 IP",
+  "serviceOnePool": "{name} 使用同一出口网络 {pool}（{n} 个轮换 IP）"
 }

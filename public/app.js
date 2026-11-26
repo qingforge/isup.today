@@ -1,3 +1,4 @@
+import {egressConsistency} from './egress-pools.js';
 import './toolbox.js';
 import {mountDnsComparison} from './dns-compare.js';
 import {mountRuleExport} from './rule-export.js';
@@ -151,9 +152,14 @@ function directoryGroup(group) {
   return t(discovery.groupLabels[group] || group);
 }
 function comparison(results, total) {
-  const addresses = new Set(results.map(result=>result.ip));
-  if (!addresses.size) return t('noValidEcho');
-  if (addresses.size > 1) return t('differentEgress');
+  const consistency = egressConsistency(results.map(result=>result.ip));
+  if (consistency.state === 'none') return t('noValidEcho');
+  if (consistency.state === 'different') return t('differentEgress');
+  if (consistency.state === 'pool') {
+    const [pool] = consistency.pools.keys();
+    return t('egressPoolMatch',{n:consistency.addresses,pool});
+  }
+  if (consistency.state === 'dualStack') return t('egressDualStack');
   if (results.length === total) return t('allEgressMatch');
   if (results.length === 1) return t('oneEgressResponse');
   return t('partialEgressMatch');
@@ -363,8 +369,11 @@ function renderServiceAssessment() {
     groups.get(record.ip).push(record);
   }
   const count = records.length;
-  const multi = groups.size > 1;
-  const summary = t(multi ? 'serviceMultiple' : count ? 'serviceOne' : 'serviceWaiting',{name:profiles[service].name,n:groups.size,ip:records[0]?.ip});
+  const consistency = egressConsistency(records.map(record=>record.ip));
+  const multi = consistency.state === 'different';
+  const pooled = consistency.state === 'pool' || consistency.state === 'dualStack';
+  const summary = t(multi ? 'serviceMultiple' : pooled ? 'serviceOnePool' : count ? 'serviceOne' : 'serviceWaiting',
+    {name:profiles[service].name,n:multi?consistency.pools.size:groups.size,ip:records[0]?.ip,pool:[...consistency.pools.keys()].join(' · ')});
   $('assessmentTitle').textContent = summary;
   const verdict = $('assessmentVerdict');
   verdict.dataset.state = multi ? 'different' : 'partial';
@@ -719,12 +728,13 @@ function renderOverview(busy) {
   const verified = [...groups.values()].flatMap(entries=>entries.map(([,result])=>result));
   const verdict = $('egressVerdict');
   verdict.textContent = !states.size ? t('egressPending') : !verified.length && busy ? t('egressRunning') : comparison(verified,hosts.length);
-  verdict.dataset.state = groups.size > 1 ? 'different' : verified.length === hosts.length ? 'same' : 'partial';
+  const consistency = egressConsistency(verified.map(result=>result.ip));
+  verdict.dataset.state = consistency.state === 'different' ? 'different' : verified.length === hosts.length ? 'same' : 'partial';
   const ipv4 = verified.filter(result=>!result.ip.includes(':'));
   const ipv6 = verified.filter(result=>result.ip.includes(':'));
   const metrics=[
     [t('validResponses'),direct+manual],
-    [t('distinctEgressIps'),groups.size],
+    [t('egressPools'),consistency.pools.size],
     [t('hostsNoResponse'),missing],
     [t('unchecked'),hosts.length-states.size],
   ];
@@ -733,9 +743,13 @@ function renderOverview(busy) {
     item.append(element('dt',label),element('dd',String(value)));
     return item;
   }));
-  $('egressLegend').replaceChildren(...[...groups].map(([ip,entries])=>{
-    const item=element('li',ip+' · '+t('serviceHostCount',{n:entries.length}));
-    item.style.setProperty('--exit-color',exitColor(ip));
+  // One legend line per pool; a rotating pool is one exit, not dozens.
+  $('egressLegend').replaceChildren(...[...consistency.pools].map(([pool,addresses])=>{
+    const list=[...addresses];
+    const hostCount=list.reduce((sum,ip)=>sum+(groups.get(ip)?.length || 0),0);
+    const label=list.length===1 ? list[0] : pool+' · '+t('egressPoolAddresses',{n:list.length});
+    const item=element('li',label+' · '+t('serviceHostCount',{n:hostCount}));
+    item.style.setProperty('--exit-color',exitColor(list[0]));
     return item;
   }));
   const counts=[t('directChecksCount',{n:direct}),t('manualChecksCount',{n:manual})];
