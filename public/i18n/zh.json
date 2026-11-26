@@ -1337,5 +1337,9 @@
   "notFoundTitle": "页面不存在",
   "notFoundBody": "链接可能已失效或输入有误。",
   "notFoundHome": "返回云状态总览",
-  "speedUploadSuspect": "上传读数明显高于下载，可能是代理或安全软件在数据到达测速节点前就确认了上传。该上传结果不计入历史。"
+  "speedUploadSuspect": "上传读数明显高于下载，可能是代理或安全软件在数据到达测速节点前就确认了上传。该上传结果不计入历史。",
+  "chronicCount": "另有 {n} 起长期事件（持续超过 {days} 天）→",
+  "incidentLongRunning": "长期事件",
+  "longRunningOnly": "{n} 起长期事件",
+  "retry": "重试"
 }

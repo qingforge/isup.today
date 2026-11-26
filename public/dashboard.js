@@ -1,3 +1,5 @@
+import {chronicDays,isAcute,isChronic} from './incident-tiers.js';
+const chronicDaysLabel=chronicDays;
 import mapPaths from './map-paths.js';
 import {route} from './routes.js';
 import {t, formatTime, isFollowed, timeZonePreference, toggleFollow} from './shell.js';
@@ -51,8 +53,12 @@ function inRegion(event, region) {
 function incidents(provider, region = selectedRegion) {
   return (sources.get(provider.id)?.incidents || []).filter(event => inRegion(event, region));
 }
+// Acute outages drive the headline, map and counts; long-running ones are reported separately.
 function outage(event) {
-  return event.active && event.kind === 'incident';
+  return isAcute(event);
+}
+function chronic(event) {
+  return isChronic(event);
 }
 function countAsActive(provider,event,hasFresh) {
   return event.active && sources.get(provider.id)?.availability===(hasFresh?'fresh':'stale');
@@ -201,7 +207,7 @@ function renderCloudRecent(entries) {
     identity.style.setProperty('--facet-color',vendorColors[provider.id]);
     const stale=sources.get(provider.id)?.availability==='stale';
     header.append(identity,status(event.archivedActive || event.active && stale?t('incidentLastActive'):eventLabel(event),
-      outage(event) && !stale?'degraded':'unknown'),incidentTime(event));
+      (outage(event) || chronic(event)) && !stale?'degraded':'unknown'),incidentTime(event));
     if (stale) header.append(status(t('dataStale'),'unknown'));
     const title=node('strong',event.title);
     title.lang='en';
@@ -272,6 +278,7 @@ function incidentCard(provider,event,open) {
   item.dataset.eventId=event.id;
   const stale=sources.get(provider.id)?.availability==='stale';
   if (outage(event) && !stale) item.dataset.ongoing='true';
+  if (chronic(event) && !stale) item.dataset.chronic='true';
   const details=node('details');
   details.dataset.event=event.id;
   details.open=open;
@@ -279,8 +286,8 @@ function incidentCard(provider,event,open) {
   const heading=node('div',null,'incident-card-top');
   const providerTag=node('span',providerName(provider),'incident-provider');
   providerTag.style.setProperty('--facet-color',vendorColors[provider.id]);
-  const statusText=event.archivedActive || event.active && stale?t('incidentLastActive'):eventLabel(event);
-  heading.append(providerTag,status(statusText,outage(event) && !stale?'degraded':event.active?'unknown':'operational'));
+  const statusText=event.archivedActive || event.active && stale?t('incidentLastActive'):chronic(event)?t('incidentLongRunning'):eventLabel(event);
+  heading.append(providerTag,status(statusText,(outage(event) || chronic(event)) && !stale?'degraded':event.active?'unknown':'operational'));
   const places=event.global ? [specialRegions[0]] : event.unspecified ? [specialRegions[1]] :
     regions.filter(region=>event.regions.includes(region.id));
   for (const place of places) {
@@ -465,9 +472,11 @@ function mapState(region) {
   let stale = 0;
   let fresh = 0;
   let unlocated = 0;
+  let longRunning = 0;
   for (const provider of providers) {
     const source = sources.get(provider.id);
     if (source?.availability === 'fresh') fresh++;
+    if (source?.availability === 'fresh') longRunning += incidents(provider, region).filter(chronic).length;
     const count = incidents(provider, region).filter(outage).length;
     if (source?.availability === 'fresh') active += count;
     if (source?.availability === 'stale') stale += count;
@@ -476,8 +485,9 @@ function mapState(region) {
     }
   }
   const description = loading ? t('getting') : active ? t('countOutages',{n:active}) : stale ? t('staleOutages') :
+    longRunning ? t('longRunningOnly',{n:longRunning}) :
     fresh === 0 ? t('noSources') : fresh < providers.length ? t('incomplete') : region ? t('noLocatedOutage') : t('noPublicOutage');
-  return {active, stale, fresh, unlocated, description};
+  return {active, stale, fresh, unlocated, longRunning, description};
 }
 function scopedEvents(entries) {
   return entries.filter(({event})=>inRegion(event,selectedRegion));
@@ -644,7 +654,9 @@ function showMap() {
   const banner = byId('sourceBanner');
   banner.hidden = !offline && (loading || global.fresh === providers.length);
   banner.dataset.signal = offline || !global.fresh ? 'bad' : 'warn';
-  banner.textContent = offline ? t(last?'offlineSnapshot':'offlineBanner',{time:timeLabel(last)}) :
+  byId('sourceRetry').hidden = offline || global.fresh === providers.length;
+  byId('sourceRetry').disabled = Boolean(statusRequest);
+  byId('sourceBannerText').textContent = offline ? t(last?'offlineSnapshot':'offlineBanner',{time:timeLabel(last)}) :
     global.fresh ? t('staleBanner') : t(last?'downSnapshot':'downBanner',{time:timeLabel(last)});
   const recent = providers.flatMap(provider => incidents(provider).map(event=>({provider,event}))).sort((a,b)=>(b.event.updatedAt || '').localeCompare(a.event.updatedAt || ''));
   const active = recent.filter(({provider,event})=>outage(event) && countAsActive(provider,event,global.fresh));
@@ -655,10 +667,18 @@ function showMap() {
   byId('activeOutages').textContent = hasObservations ? active.length : '—';
   byId('activeOutageLabel').textContent=t(cached?'activeSnapshotCount':'activeCount');
   byId('activeOutages').closest('.active-total').toggleAttribute('data-cached',cached);
+  byId('activeOutages').closest('.active-total').toggleAttribute('data-zero',hasObservations && !active.length);
+  // Unknown is not an outage: without observations the headline is neutral, not red.
+  byId('activeOutages').closest('.active-total').toggleAttribute('data-unknown',!hasObservations);
   byId('newOutages').textContent = hasObservations ? active.filter(({provider,event})=>{
     const reference=cached?Date.parse(sources.get(provider.id)?.fetchedAt):Date.now();
     return Date.parse(event.startedAt)>reference-86400000 && Date.parse(event.startedAt)<=reference;
   }).length : '—';
+  const longRunning=global.fresh ? recent.filter(({provider,event})=>chronic(event) && countAsActive(provider,event,true)) : [];
+  const chronicLine=byId('chronicOutages');
+  chronicLine.hidden=!longRunning.length;
+  chronicLine.textContent=longRunning.length?t('chronicCount',{n:longRunning.length,days:chronicDaysLabel}):'';
+  chronicLine.href=regionFiltersHref(selectedRegion,null,'active','incident');
   byId('activeVendors').textContent = hasObservations ? new Set(active.map(({provider})=>provider.id)).size : '—';
   const impacted=new Set(active.flatMap(({event})=>regions.filter(region=>inRegion(event,region)).map(region=>region.id)));
   byId('activeRegions').textContent = hasObservations ? impacted.size : '—';
@@ -719,6 +739,7 @@ function showMap() {
     const shape = byId('map-shape-' + region.id);
     shape.dataset.active = String(state.active > 0);
     shape.dataset.cached = String(!state.active && state.stale > 0);
+    shape.dataset.chronic = String(!state.active && !state.stale && state.longRunning > 0);
     shape.dataset.selected = String(region === selectedRegion);
     for (const control of document.querySelectorAll('[data-region="' + region.id + '"]')) {
       control.classList.toggle('map-disturbed', state.active > 0);
@@ -861,3 +882,4 @@ async function refresh() {
 refresh();
 setInterval(() => { if (!document.hidden) refresh(); }, 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+byId('sourceRetry').addEventListener('click',()=>{ byId('sourceRetry').disabled=true; void refresh(); });

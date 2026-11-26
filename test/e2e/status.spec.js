@@ -42,3 +42,28 @@ test('keyboard focus stays inside an open modal', async ({page}) => {
     expect(inside).toBe(true);
   }
 });
+
+test('long-running incidents are reported separately from acute outages', async ({page}) => {
+  await mockApis(page);
+  await page.goto('/');
+  // Fixture: two AWS regions open since March and a Cloudflare incident open for 16 days - all long-running.
+  await expect(page.locator('#activeOutages')).toHaveText('0');
+  await expect(page.locator('#chronicOutages')).toBeVisible();
+  await expect(page.locator('#chronicOutages')).toContainText('另有 3 起长期事件');
+  await expect(page.locator('#map-shape-mea')).toHaveAttribute('data-active', 'false');
+  await expect(page.locator('#map-shape-mea')).toHaveAttribute('data-chronic', 'true');
+});
+
+test('an unavailable status API is shown as unknown with a working retry', async ({page}) => {
+  let fail = true;
+  await mockApis(page);
+  await page.route('**/api/status', route => fail ? route.fulfill({status: 500, json: {}}) : route.fallback());
+  await page.goto('/');
+  await expect(page.locator('#sourceBanner')).toBeVisible();
+  await expect(page.locator('.active-total')).toHaveAttribute('data-unknown', '');
+  await expect(page.locator('#activeOutages')).toHaveText('—');
+  fail = false;
+  await page.click('#sourceRetry');
+  await expect(page.locator('#sourceBanner')).toBeHidden();
+  await expect(page.locator('#activeOutages')).toHaveText('0');
+});

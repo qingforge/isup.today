@@ -44,7 +44,7 @@
   <nav class="wrap" aria-label="栏目菜单" data-copy-aria-label="sectionMenu"></nav>
 </div>
 </header>
-<div class="wrap shell-banner" id="sourceBanner" role="status" hidden></div>
+<div class="wrap shell-banner" id="sourceBanner" role="status" hidden><span id="sourceBannerText"></span><button type="button" id="sourceRetry" class="quiet-action" data-copy="retry">重试</button></div>
 <div class="wrap shell-banner" id="probeQuotaStatus" data-signal="warn" role="status" hidden><span id="probeQuotaMessage"></span><a href="#about/health" data-copy="probeQuotaHelp"></a></div>
 <main class="wrap">
 <section id="cloudView" aria-labelledby="cloudTitle">
@@ -77,6 +77,7 @@
   <section class="reading active-box" aria-labelledby="activeHeading">
     <div class="reading-head"><h2 id="activeHeading" data-copy="ongoing">正在进行</h2><a id="activeEventsLink" href="#incidents?scope=active&amp;kind=incident" data-copy="allEvents">查看事件 →</a></div>
     <p class="active-total"><strong id="activeOutages">—</strong> <span id="activeOutageLabel">起故障正在通报</span></p>
+    <a id="chronicOutages" class="chronic-outages" hidden></a>
     <div id="liveEvents"></div>
     <dl class="live-stats"><div><dt data-copy="newEvents">24 小时内新开始</dt><dd id="newOutages">—</dd></div><div><dt data-copy="vendors">涉及厂商</dt><dd id="activeVendors">—</dd></div><div><dt data-copy="regions">涉及区域</dt><dd id="activeRegions">—</dd></div></dl>
   </section>
