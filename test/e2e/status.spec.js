@@ -67,3 +67,11 @@ test('an unavailable status API is shown as unknown with a working retry', async
   await expect(page.locator('#sourceBanner')).toBeHidden();
   await expect(page.locator('#activeOutages')).toHaveText('0');
 });
+
+test('the incident total explains its live and archived parts', async ({page}) => {
+  await mockApis(page);
+  await page.goto('/status/incidents');
+  await expect(page.locator('#eventScope')).toContainText(/官方源当前列出 \d+ 条，另 \d+ 条来自本站 30 天存档/);
+  const [live, archived] = (await page.locator('#eventScope').textContent()).match(/\d+/g).map(Number);
+  await expect(page.locator('#incidentsTitle')).toContainText(String(live + archived));
+});

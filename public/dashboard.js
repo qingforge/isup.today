@@ -359,9 +359,12 @@ function showIncidents() {
   const list=byId('incidentsList');
   const expanded=new Set([...list.querySelectorAll('details[open]')].map(element=>element.dataset.event));
   byId('incidentsTitle').textContent=loading?t('incidentsHeading'):t('eventCount',{n:events.length});
+  // Explain where the total comes from: vendors only list recent events, the rest is this site's archive.
+  const archived=events.filter(({event})=>'archivedActive' in event).length;
   byId('eventScope').textContent=[
     ids.region?regionName([...regions,...specialRegions].find(region=>region.id===ids.region)):'',
     ids.kind?t('activeIncidentsOnly'):'',
+    !loading && archived?t('eventComposition',{live:events.length-archived,archived}):'',
   ].filter(Boolean).join(' · ');
   const signature=JSON.stringify([document.documentElement.lang,timeZonePreference(),loading,direct,
     events.map(({provider,event})=>[sources.get(provider.id)?.availability,event,isFollowed('event:'+event.id)])]);

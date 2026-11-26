@@ -1346,5 +1346,6 @@
   "egressDualStack": "出口一致：IPv4 与 IPv6 各一个出口",
   "egressPools": "出口网段",
   "egressPoolAddresses": "{n} 个 IP",
-  "serviceOnePool": "{name} 使用同一出口网络 {pool}（{n} 个轮换 IP）"
+  "serviceOnePool": "{name} 使用同一出口网络 {pool}（{n} 个轮换 IP）",
+  "eventComposition": "官方源当前列出 {live} 条，另 {archived} 条来自本站 30 天存档"
 }
