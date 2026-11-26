@@ -1,0 +1,83 @@
+#!/usr/bin/env node
+// Static integrity checks for public/:
+//  1. every relative ES module import resolves to a file;
+//  2. the service worker precache list covers every module reachable from index.html and only lists existing files;
+//  3. the service worker cache name equals a content hash of the precached files (run with --fix to update it);
+//  4. both i18n dictionaries have the same keys and contain every key referenced by data-copy* attributes.
+import {createHash} from 'node:crypto';
+import {existsSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
+import {dirname, join, relative} from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
+const fix = process.argv.includes('--fix');
+const errors = [];
+const read = file => readFileSync(join(root, file), 'utf8');
+
+const importPattern = /(?:import|export)\s[^'"`]*?from\s*['"](\.\/[^'"]+)['"]|import\(\s*['"](\.\/[^'"]+)['"]\s*\)|import\s*['"](\.\/[^'"]+)['"]/g;
+function imports(file) {
+  const out = [];
+  for (const match of read(file).matchAll(importPattern)) out.push(join(dirname(file), match[1] || match[2] || match[3]));
+  return out;
+}
+
+// 1 + reachability from index.html
+const html = read('index.html');
+const entries = [...html.matchAll(/<script[^>]*src="\/([^"]+\.js)"/g)].map(match => match[1]);
+const styles = [...html.matchAll(/<link[^>]*rel="stylesheet"[^>]*href="\/([^"]+\.css)"/g)].map(match => match[1]);
+const reachable = new Set();
+const queue = [...entries];
+while (queue.length) {
+  const file = queue.pop();
+  if (reachable.has(file)) continue;
+  if (!existsSync(join(root, file))) {
+    errors.push(`missing module: ${file}`);
+    continue;
+  }
+  reachable.add(file);
+  queue.push(...imports(file));
+}
+for (const file of readdirSync(root).filter(name => name.endsWith('.js') && name !== 'sw.js')) {
+  for (const target of imports(file)) if (!existsSync(join(root, target))) errors.push(`${file}: import ${target} does not exist`);
+}
+
+// 2 + 3
+const swPath = join(root, 'sw.js');
+let sw = readFileSync(swPath, 'utf8');
+const listMatch = /const shell = \[([\s\S]*?)\];/.exec(sw);
+const precached = [...listMatch[1].matchAll(/'([^']+)'/g)].map(match => match[1]);
+for (const path of precached) {
+  if (path !== '/' && !existsSync(join(root, path))) errors.push(`sw.js precaches missing file ${path}`);
+}
+for (const file of [...reachable, ...styles]) {
+  if (!precached.includes('/' + file)) errors.push(`sw.js does not precache /${file} (reachable from index.html)`);
+}
+const hash = createHash('sha256');
+for (const path of precached) hash.update(path).update(readFileSync(join(root, path === '/' ? 'index.html' : path)));
+const version = 'isup-shell-' + hash.digest('hex').slice(0, 12);
+const current = /const shellCache = '([^']+)'/.exec(sw)?.[1];
+if (current !== version) {
+  if (fix) {
+    sw = sw.replace(/const shellCache = '[^']+'/, `const shellCache = '${version}'`);
+    writeFileSync(swPath, sw);
+    console.log(`updated sw.js shellCache ${current} -> ${version}`);
+  } else {
+    errors.push(`sw.js shellCache is ${current}, expected ${version} (run: npm run check:assets -- --fix)`);
+  }
+}
+
+// 4
+const zh = JSON.parse(read('i18n/zh.json'));
+const en = JSON.parse(read('i18n/en.json'));
+for (const key of Object.keys(zh)) if (!Object.hasOwn(en, key)) errors.push(`i18n: en.json missing "${key}"`);
+for (const key of Object.keys(en)) if (!key.endsWith('_one') && !Object.hasOwn(zh, key)) errors.push(`i18n: zh.json missing "${key}"`);
+for (const match of html.matchAll(/data-copy(?:-placeholder|-aria-label)?="([^"]+)"/g)) {
+  if (!Object.hasOwn(zh, match[1])) errors.push(`i18n: index.html uses unknown key "${match[1]}"`);
+}
+
+if (errors.length) {
+  console.error(errors.map(error => '✗ ' + error).join('\n'));
+  console.error(`\n${errors.length} asset problem(s) in ${relative(process.cwd(), root)}`);
+  process.exit(1);
+}
+console.log(`✓ assets ok: ${reachable.size} modules, ${precached.length} precached files, ${Object.keys(zh).length} i18n keys`);

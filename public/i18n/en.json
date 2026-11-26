@@ -1341,5 +1341,8 @@
   "probeMtrRounds": "{n} rounds · Globalping",
   "probeIcmpSpecific": "Loss at hops {hops} was followed by complete replies. Intermediate routers may limit ICMP responses. Check the destination hop as well.",
   "probeRestoring": "Loading the existing measurement…",
-  "probeOneDone": "1 probe returned a result"
+  "probeOneDone": "1 probe returned a result",
+  "notFoundTitle": "Page not found",
+  "notFoundBody": "The link may be outdated or mistyped.",
+  "notFoundHome": "Back to cloud status"
 }

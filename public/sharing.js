@@ -1,3 +1,4 @@
+import {incidentPath} from './incident-path.js';
 import {formatTime,t} from './shell.js';
 import {route} from './routes.js';
 import {prepareShare,serviceNames,shareId,sharedTools} from './share-model.js';
@@ -107,7 +108,7 @@ export function setToolShare(report) {
   trigger.onclick=report?()=>openShare(report):null;
 }
 export function openIncidentShare(event) {
-  if (event?.id && event.title) show({kind:'incident',title:event.title,path:'/incidents/'+encodeURIComponent(event.id)});
+  if (event?.id && event.title) show({kind:'incident',title:event.title,path:incidentPath(event.id)});
 }
 masked.addEventListener('change',()=>{
   readyPath=null;

@@ -18,6 +18,7 @@ import {recordAlertEvents} from './alert-events.mjs';
 import {alertSubscription,telegramUpdate} from './alert-subscriptions.mjs';
 import {consumeAlerts,enqueueAlerts} from './alert-delivery.mjs';
 import {regionIds} from '../public/region-history.js';
+import {apiNotFound,pageResponse,robots,sitemap} from './pages.mjs';
 
 const freshMs = 2 * 60 * 1000;
 const retainSeconds = 24 * 60 * 60;
@@ -145,7 +146,14 @@ export default {
     }
     const badge = url.pathname.startsWith('/badge/');
     const feed = url.pathname === '/feed.xml';
-    if (!badge && !feed && !['/api/status','/api/incidents','/api/ai-status','/api/maintenance','/api/observe','/api/region-history'].includes(url.pathname)) return env.ASSETS.fetch(request);
+    if (!badge && !feed && !['/api/status','/api/incidents','/api/ai-status','/api/maintenance','/api/observe','/api/region-history'].includes(url.pathname)) {
+      if (url.pathname.startsWith('/api/')) return apiNotFound();
+      if (url.pathname==='/robots.txt') return robots();
+      if (url.pathname==='/sitemap.xml') return sitemap();
+      if (/\.[a-z0-9]+$/i.test(url.pathname)) return env.ASSETS.fetch(request);
+      const {cloud}=incidentReaders(globalThis.caches?.default,url.origin);
+      return pageResponse(request,env,{loadCloud:id=>Object.hasOwn(adapters,id)?cloud(id):null});
+    }
     if (request.method !== 'GET') return new Response(null, {status: 405, headers: {Allow: 'GET'}});
     const cache = globalThis.caches?.default;
     if (url.pathname === '/api/region-history') return regionHistoryResponse(request,env.OBSERVATIONS);

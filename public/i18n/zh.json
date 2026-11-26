@@ -1333,5 +1333,8 @@
   "probeMtrRounds": "{n} 轮 · Globalping",
   "probeIcmpSpecific": "第 {hops} 跳显示丢包，后续跳仍完整响应。中间路由器可能限制 ICMP 应答，需结合目标跳判断。",
   "probeRestoring": "正在读取已有探测结果…",
-  "probeOneDone": "1 个探针返回结果"
+  "probeOneDone": "1 个探针返回结果",
+  "notFoundTitle": "页面不存在",
+  "notFoundBody": "链接可能已失效或输入有误。",
+  "notFoundHome": "返回云状态总览"
 }

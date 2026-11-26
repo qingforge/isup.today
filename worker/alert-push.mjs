@@ -22,7 +22,7 @@ function acceptedEndpoint(url) {
   }
   if (hostname.endsWith('.notify.windows.com')) {
     const params=[...url.searchParams];
-    return pathname==='/w/' && params.length===1 && params[0][0]==='token' && /^[A-Za-z0-9_+\/=-]{20,1400}$/.test(params[0][1]);
+    return pathname==='/w/' && params.length===1 && params[0][0]==='token' && /^[A-Za-z0-9_+/=-]{20,1400}$/.test(params[0][1]);
   }
   return false;
 }

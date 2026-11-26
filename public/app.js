@@ -706,7 +706,7 @@ function renderOverview(busy) {
   const detected = [...states.entries()].filter(([, result]) => !result.busy);
   const groups = observedGroups();
   let direct = 0, manual = 0, matched = 0, missing = 0;
-  for (const [host, result] of detected) {
+  for (const [, result] of detected) {
     if (!result.ip) { missing++; continue; }
     if (result.source === '浏览器直测') direct++;
     else manual++;

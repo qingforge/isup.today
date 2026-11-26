@@ -1,3 +1,4 @@
+import {incidentPath} from './incident-path.js';
 import {formatTime,isFollowed,t,timeZonePreference,toggleFollow} from './shell.js';
 import {route} from './routes.js';
 import {calendarDays,regionalEvent,regionalMetrics,regionIds} from './region-history.js';
@@ -132,7 +133,7 @@ function recentAndLocations(events,cutoff) {
     .sort((a,b)=>Number(b.active)-Number(a.active) || eventDate(b)-eventDate(a));
   const links=latest.slice(0,8).map(event=>{
     const link=node('a',null,'region-recent-row');
-    link.href='/incidents/'+encodeURIComponent(event.id);
+    link.href=incidentPath(event.id);
     const title=node('strong',event.title);
     title.lang='en';
     const date=eventDate(event);
@@ -146,7 +147,7 @@ function recentAndLocations(events,cutoff) {
   const places=new Map();
   for (const event of latest) {
     for (const location of new Set(event.locations || [])) {
-      if (!location || location.length>96 || /[\[\]\r\n]/.test(location) || location===event.title) continue;
+      if (!location || location.length>96 || /[[\]\r\n]/.test(location) || location===event.title) continue;
       if (watchRegions[region] && !areas([location]).regions.includes(region)) continue;
       places.set(location,(places.get(location) || 0)+1);
     }
