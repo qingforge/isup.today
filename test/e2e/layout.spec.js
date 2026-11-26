@@ -58,3 +58,14 @@ test('only the active language pack blocks start-up, and switching language stil
   await page.locator('#settings input[name=language][value=en]').check({force: true});
   await expect(page.locator('#cloudTitle')).toHaveText('Global cloud status');
 });
+
+test('English is the default UI; Chinese browsers get Chinese', async ({browser}) => {
+  for (const [locale, title] of [['en-US', 'Global cloud status'], ['fr-FR', 'Global cloud status'], ['zh-CN', '全球云服务状态']]) {
+    const context = await browser.newContext({locale});
+    const page = await context.newPage();
+    await mockApis(page);
+    await page.goto('/');
+    await expect(page.locator('#cloudTitle')).toHaveText(title);
+    await context.close();
+  }
+});
