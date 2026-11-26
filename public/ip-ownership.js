@@ -1,3 +1,4 @@
+import {address} from './ip-address.js';
 import {route} from './routes.js';
 import {formatTime,t} from './shell.js';
 import {setToolShare} from './sharing.js';
@@ -139,14 +140,20 @@ export function mountIpOwnership({normalize,lookup,formatLocation}) {
     }
   }
 
-  field.oninput=()=>field.setCustomValidity('');
+  field.oninput=()=>{field.setCustomValidity('');field.removeAttribute('aria-invalid');};
   $('ipLookup').onsubmit=event=>{
     event.preventDefault();
     if (!activeView() || pending) return;
     const ip=normalize(field.value);
     if (!ip) {
-      field.setCustomValidity(t('publicIpInvalid'));
+      // Show the reason inline like the other tools; the native bubble alone is easy to miss.
+      clear();
+      error=address(field.value.trim())?'ipLookupPrivate':'publicIpInvalid';
+      field.setAttribute('aria-invalid','true');
+      field.setCustomValidity(t(error));
       field.reportValidity();
+      paint();
+      field.focus();
       return;
     }
     field.value=ip;

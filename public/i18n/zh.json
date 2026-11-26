@@ -2,7 +2,7 @@
   "scanClosed": "关闭",
   "scanQuota": "批量端口检测过于频繁，请稍后重试。",
   "scan": "端口扫描",
-  "scanHelp": "按预设检测一组 TCP 端口",
+  "scanHelp": "按预设检测一组 TCP 端口。仅可扫描已向本站登记授权的主机（目前为 isup.today）。",
   "scanRun": "扫描",
   "scanGroup": "端口组",
   "scanGroup_common": "常用端口（{n}）",
@@ -1347,5 +1347,9 @@
   "egressPools": "出口网段",
   "egressPoolAddresses": "{n} 个 IP",
   "serviceOnePool": "{name} 使用同一出口网络 {pool}（{n} 个轮换 IP）",
-  "eventComposition": "官方源当前列出 {live} 条，另 {archived} 条来自本站 30 天存档"
+  "eventComposition": "官方源当前列出 {live} 条，另 {archived} 条来自本站 30 天存档",
+  "probeLoopback": "{host} 是本机回环地址，公网探针无法访问。请输入公网域名或 IP。",
+  "probePrivateAddress": "{host} 是内网或保留地址，公网探针无法访问。请输入公网域名或 IP。",
+  "probeLocalName": "{host} 只在本地网络内可解析，公网探针无法访问。",
+  "ipLookupPrivate": "这是内网或保留地址，没有公网归属可查。请输入公网 IPv4 或 IPv6 地址。"
 }

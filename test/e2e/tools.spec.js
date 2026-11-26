@@ -1,0 +1,48 @@
+import {expect, test} from '@playwright/test';
+import {mockApis} from './helpers.js';
+
+test.beforeEach(async ({page}) => { await mockApis(page); });
+
+test('WHOIS sends an IP address to the IP ownership tool', async ({page}) => {
+  await page.route(/stat\.ripe\.net|cloudflare-dns\.com|rdap\./, route => route.abort());
+  await page.goto('/#tools/whois');
+  await page.fill('#toolTarget', '8.8.8.8');
+  await page.click('#measureSubmit');
+  await expect(page).toHaveURL(/#tools\/ip\?target=8\.8\.8\.8/);
+  await expect(page.locator('#lookupAddress')).toHaveValue('8.8.8.8');
+});
+
+test('WHOIS sends an ASN to the BGP tool', async ({page}) => {
+  await page.route('**/api/tools/bgp*', route => route.fulfill({json: {resource: 'AS13335', prefix: null, origins: ['13335'],
+    originInfo: [{asn: '13335', holder: 'CLOUDFLARENET', upstreams: ['174'], announcements: {ipv4: {count: 2735}}}], visibility: {}, paths: [], errors: []}}));
+  await page.goto('/#tools/whois');
+  await page.fill('#toolTarget', 'AS13335');
+  await page.click('#measureSubmit');
+  await expect(page).toHaveURL(/#tools\/bgp\?target=AS13335/);
+  await expect(page.locator('#measureResult')).toContainText('CLOUDFLARENET');
+  // Prefix-only rows are not shown for an ASN.
+  await expect(page.locator('#measureResult dt', {hasText: '可见度'})).toHaveCount(0);
+  await expect(page.locator('#measureResult dt', {hasText: '典型路径'})).toHaveCount(0);
+});
+
+test('probe tools explain loopback and private targets without calling the API', async ({page}) => {
+  let called = false;
+  await page.route('**/api/tools/probes', route => { called = true; route.abort(); });
+  await page.goto('/#tools/http');
+  await page.fill('#toolTarget', 'http://127.0.0.1/');
+  await page.click('#measureSubmit');
+  await expect(page.locator('#measureStatus')).toContainText('回环');
+  await page.goto('/#tools/port');
+  await page.fill('#toolTarget', '10.0.0.1');
+  await page.click('#measureSubmit');
+  await expect(page.locator('#measureStatus')).toContainText('内网');
+  expect(called).toBe(false);
+});
+
+test('the IP tool shows invalid input inline', async ({page}) => {
+  await page.goto('/#tools/ip');
+  await page.fill('#lookupAddress', '192.168.1.1');
+  await page.click('#ipLookup button[type=submit]');
+  await expect(page.locator('#toolsView')).toContainText('内网或保留地址');
+  await expect(page.locator('#lookupAddress')).toHaveAttribute('aria-invalid', 'true');
+});

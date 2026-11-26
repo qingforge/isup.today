@@ -2,7 +2,7 @@
   "scanClosed": "Closed",
   "scanQuota": "Too many batch port checks. Try again shortly.",
   "scan": "Port scan",
-  "scanHelp": "Check a preset group of TCP ports",
+  "scanHelp": "Check a preset group of TCP ports. Only hosts registered with this site can be scanned (currently isup.today).",
   "scanRun": "Scan",
   "scanGroup": "Port group",
   "scanGroup_common": "Common ports ({n})",
@@ -1358,5 +1358,9 @@
   "egressPoolAddresses": "{n} IPs",
   "egressPoolAddresses_one": "1 IP",
   "serviceOnePool": "{name} uses one egress network, {pool} ({n} rotating IPs)",
-  "eventComposition": "{live} currently listed by vendors, {archived} from this site’s 30-day archive"
+  "eventComposition": "{live} currently listed by vendors, {archived} from this site’s 30-day archive",
+  "probeLoopback": "{host} is a loopback address that public probes cannot reach. Enter a public domain or IP.",
+  "probePrivateAddress": "{host} is a private or reserved address that public probes cannot reach. Enter a public domain or IP.",
+  "probeLocalName": "{host} only resolves inside a local network, so public probes cannot reach it.",
+  "ipLookupPrivate": "This is a private or reserved address with no public ownership record. Enter a public IPv4 or IPv6 address."
 }

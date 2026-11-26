@@ -236,22 +236,52 @@ export async function asnInfo(request) {
   return response;
 }
 
+// Registry and RIPEstat answers change slowly but take seconds to assemble, so successful answers are kept
+// in the edge cache, keyed by the normalised resource (not the raw input).
+export const registryCacheSeconds={rdap:3600,bgp:600};
+async function edgeCached(kind,resource,origin,build) {
+  const cache=globalThis.caches?.default;
+  const key=new Request(new URL('/api/registry-cache/v1/'+kind+'/'+encodeURIComponent(resource),origin));
+  try {
+    const hit=await cache?.match(key);
+    if (hit) return hit.json();
+  } catch { /* A cache outage only costs latency. */ }
+  const value=await build();
+  if (value?.errors?.length) return value; // Partial answers are served but not cached.
+  try {
+    await cache?.put(key,Response.json(value,{headers:{'Cache-Control':'max-age='+registryCacheSeconds[kind]}}));
+  } catch { /* The live answer is still returned. */ }
+  return value;
+}
+
 export async function registryQuery(request,kind) {
   if (request.method!=='GET') return new Response(null,{status:405,headers:{Allow:'GET'}});
-  const target=(new URL(request.url).searchParams.get('target') || '').trim();
+  const url=new URL(request.url);
+  const target=(url.searchParams.get('target') || '').trim();
   if (!target || target.length>254) return failure(400,'registryInvalidTarget');
   const signal=AbortSignal.any([request.signal,AbortSignal.timeout(27000)]);
   try {
     if (kind==='rdap') {
       const domain=domainName(target);
-      if (!domain) return failure(400,'registryInvalidTarget');
-      const result=await registryRecord(domain,signal);
-      if (result.error) return failure(result.status,result.error);
-      return Response.json(result,{headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
+      // WHOIS takes domains; tell the client when the input is an IP, prefix or ASN so it can offer the right tool.
+      if (!domain) return failure(400,routeTarget(target)?'registryUseNetworkTool':'registryInvalidTarget');
+      let result;
+      try {
+        result=await edgeCached('rdap',domain,url.origin,async()=>{
+          const record=await registryRecord(domain,signal);
+          if (record.error) throw Object.assign(Error(record.error),{registry:record});
+          return record;
+        });
+      } catch (error) {
+        if (error.registry) return failure(error.registry.status,error.registry.error);
+        throw error;
+      }
+      return Response.json(result,{headers:{'Cache-Control':'public, max-age=300','X-Content-Type-Options':'nosniff'}});
     }
     const query=routeTarget(target);
     if (!query) return failure(400,'registryInvalidTarget');
-    return Response.json(await analysis(query,signal),{headers:{'Cache-Control':'private, max-age=90','X-Content-Type-Options':'nosniff'}});
+    const result=await edgeCached('bgp',query.resource,url.origin,()=>analysis(query,signal));
+    return Response.json(result,{headers:{'Cache-Control':'public, max-age=90','X-Content-Type-Options':'nosniff'}});
   } catch (error) {
     console.warn('Registry query unavailable',kind,error.message);
     return failure(502,'registryUnavailable');
