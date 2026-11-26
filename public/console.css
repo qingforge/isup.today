@@ -338,7 +338,7 @@ kbd { background:var(--soft); border-radius:4px; color:var(--muted); padding:0 4
 .service-crumbs a { color:var(--muted); text-decoration:none; }
 #serviceControls .config { display:flex; flex-direction:column; }
 #serviceControls .config h2 { font-size:.9rem; color:var(--muted); }
-#serviceControls #runAll { background:var(--ink); color:var(--page); }
+
 #serviceControls #run { margin-top:8px; background:var(--soft); color:var(--ink); }
 #serviceControls label { margin-top:10px; }
 #scoreGauge { position:relative; margin:5px 0 9px; }
