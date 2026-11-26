@@ -155,7 +155,7 @@ npm run dev                # http://localhost:8787
 ## 🛰️ 出口核验
 
 - **检测所有服务**：浏览器逐一请求候选主机，把回显的 IP 按地址池汇总，并区分自动取得、手动核验和未回显。
-- **网络类型**（`public/network-profile.js`）：优先采用地址级证据（公开转送／VPN／Tor／爬虫名单、云厂商公开网段、反向解析），再结合网络级证据（知名 ASN、ASN 分类快照、PeeringDB）。每个结论都给出类别、运营方、可信度、实际影响和判定依据。例如：Apple 名单中的 Fastly 地址判定为 *iCloud 私密转送*，而不是“托管网络”；反向解析为 `lightspeed…sbcglobal.net` 的 AT&T 地址判定为 *住宅宽带*。
+- **网络类型**（`public/network-profile.js`）：优先采用地址级证据（公开转送／VPN／Tor／爬虫名单、云厂商公开网段、反向解析），再结合网络级证据（知名 ASN、ASN 分类快照、PeeringDB）。每个结论都给出类别、运营方、可信度、实际影响和判定依据。例如：Apple 私密转送名单中的地址判定为 *隐私转送 · iCloud 私密转送*（高可信）；不在任何名单中的 Fastly 地址判定为 *CDN 边缘网络*（中等可信，通常说明经过转送或代理），而不是“托管网络”；反向解析为 `lightspeed…sbcglobal.net` 的 AT&T 地址判定为 *住宅宽带*。
 - **IP 详情**：来自 RIPEstat（ASN、路由、登记、估计位置）和 Cloudflare 反向 DNS，网络类型参考公开云网段和 ASN 分类快照。ISP 分类只描述网络类别，不代表单个地址。
 - **泄露检测**：
   - DNS 使用由 DNS Leak 权威服务器应答的一次性域名。

@@ -18,8 +18,9 @@ export const categories = ['tor', 'vpn', 'relay', 'crawler', 'cloud', 'cdn', 'ho
 // Well-known networks where the ASN alone identifies the operator's role.
 const knownAsns = new Map([
   // CDN and edge networks. As an egress they usually mean a relay or proxy (iCloud Private Relay, WARP, …).
+  // AS36183 is the Akamai network that announces Apple's Private Relay egress ranges.
   ...[[54113, 'Fastly'], [13335, 'Cloudflare'], [209242, 'Cloudflare'], [20940, 'Akamai'], [16625, 'Akamai'], [32787, 'Akamai'],
-    [21342, 'Akamai'], [35994, 'Akamai'], [60068, 'CDN77'], [15133, 'Edgio'], [22822, 'Edgio']].map(([asn, name]) => [asn, {role: 'cdn', name}]),
+    [21342, 'Akamai'], [35994, 'Akamai'], [36183, 'Akamai'], [60068, 'CDN77'], [15133, 'Edgio'], [22822, 'Edgio']].map(([asn, name]) => [asn, {role: 'cdn', name}]),
   // Public clouds and large hosting providers.
   ...[[16509, 'Amazon AWS'], [14618, 'Amazon AWS'], [15169, 'Google'], [396982, 'Google Cloud'], [8075, 'Microsoft Azure'],
     [31898, 'Oracle Cloud'], [14061, 'DigitalOcean'], [24940, 'Hetzner'], [16276, 'OVHcloud'], [63949, 'Akamai Linode'],
