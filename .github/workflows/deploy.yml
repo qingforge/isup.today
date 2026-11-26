@@ -1,0 +1,68 @@
+name: Deploy to Cloudflare Workers
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-isup-today
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Validate & Deploy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Syntax & i18n validation
+        run: |
+          for f in worker/*.mjs public/*.js; do
+            node --check "$f"
+          done
+          node -e '
+            const fs = require("node:fs");
+            JSON.parse(fs.readFileSync("public/i18n/zh.json", "utf8"));
+            JSON.parse(fs.readFileSync("public/i18n/en.json", "utf8"));
+            console.log("i18n JSON OK");
+          '
+
+      - name: Generate production Wrangler config
+        env:
+          CLOUDFLARE_D1_ID: ${{ secrets.CLOUDFLARE_D1_ID }}
+          CLOUDFLARE_KV_ID: ${{ secrets.CLOUDFLARE_KV_ID }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const d1 = process.env.CLOUDFLARE_D1_ID;
+            const kv = process.env.CLOUDFLARE_KV_ID;
+            if (!d1 || !kv) {
+              console.error("Missing CLOUDFLARE_D1_ID or CLOUDFLARE_KV_ID secret.");
+              process.exit(1);
+            }
+            const raw = fs.readFileSync("wrangler.jsonc", "utf8").replace(/^\s*\/\/.*$/gm, "");
+            const config = JSON.parse(raw);
+            config.d1_databases[0].database_id = d1;
+            config.d1_databases[0].migrations_dir = "migrations";
+            config.kv_namespaces[0].id = kv;
+            config.preview_urls = false;
+            fs.writeFileSync("wrangler.deploy.json", JSON.stringify(config, null, 2) + "\n");
+          '
+
+      - name: Deploy with Wrangler
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "Missing CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID secret."
+            exit 1
+          fi
+          npx wrangler@4 deploy -c wrangler.deploy.json
