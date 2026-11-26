@@ -51,7 +51,10 @@ test('only the active language pack blocks start-up, and switching language stil
   await page.goto('/');
   await expect(page.locator('#cloudTitle')).toHaveText('全球云服务状态');
   expect(packs[0]).toBe('/i18n/zh.json');
+  // Settings handlers are attached before the shell renders the sub-navigation.
+  await expect(page.locator('#subNav a').first()).toBeVisible();
   await page.click('#openSettings');
+  await expect(page.locator('#settings')).toBeVisible();
   await page.locator('#settings input[name=language][value=en]').check({force: true});
   await expect(page.locator('#cloudTitle')).toHaveText('Global cloud status');
 });
