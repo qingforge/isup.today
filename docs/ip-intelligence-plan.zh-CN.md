@@ -21,6 +21,14 @@
 
 **语言选型**：离线流水线改用 **Rust + DuckDB**，Worker 继续用 JavaScript，理由见第 8.1 节。
 
+**已定决策（2026-11-26）**：
+
+| 决策 | 结论 | 对方案的影响 |
+|---|---|---|
+| 开放数据模式 | **启用** | IPinfo Lite 和 IP2Location LITE 进入融合；地理图层按 CC BY-SA 4.0 对外提供（第 10.3、13 节） |
+| Workers 计划 | **免费计划** | 每次调用 10 ms CPU、全站每天 10 万次请求。块大小改为 32 KiB，批量接口上限改为 10 个（第 5.1、7.3、12 节） |
+| 构建在哪里运行 | 仓库是**私有**的，GitHub 免费版每月只有 2,000 分钟，每日完整构建约需 9,000 分钟 | 改用自托管 runner，或者降低构建频率（第 8.6 节和 `docs/ipdb-infra-setup.md`） |
+
 ---
 
 ## 1. 目标与原则
@@ -65,7 +73,7 @@ export function summarizeNetwork(record)               // 提取 handle、name�
 
 ### 2.3 前端迁移（评审第 2 条）
 
-**新接口**：`POST /api/ip/bulk`，请求体为 `{"ips":[…最多 20 个],"fields":["routing","registry","geo","network","lists"]}`。
+**新接口**：`POST /api/ip/bulk`，请求体为 `{"ips":[…最多 10 个],"fields":["routing","registry","geo","network","lists"]}`。上限 10 个是为了守住免费计划每次调用 10 ms 的 CPU 预算。
 
 - 用 POST 是为了不让 IP 出现在 URL 和访问日志里。响应头 `Cache-Control: no-store`，Worker 不记录 IP。
 - 新增限流绑定 `IP_BULK`，每个客户端 IP 每分钟 30 次。
@@ -74,7 +82,7 @@ export function summarizeNetwork(record)               // 提取 handle、name�
 
 ```
 inlineProfile(ip) → profileBatcher.enqueue(ip)
-  └ 攒批 30ms 或满 20 个就发一次 POST /api/ip/bulk
+  └ 攒批 30ms 或满 10 个就发一次 POST /api/ip/bulk
   └ 返回结果映射成 classifyNetwork() 的现有输入：
       cloud:[provider]  asnClass  peeringdb  asns  holders  lists  ptr（反向 DNS 仍在浏览器查）
       新增可选字段：cloudRegion、anycast、geo{level, cc, region, city, radius_km}
@@ -180,9 +188,10 @@ R2 存储桶**保持私有**。RIPE 数据库的使用条款不允许批量再�
 | RIPE Atlas 探针和 anchor | **只作真值**，用于校准 | Atlas 公开 API |
 | RIPE IPmap | 实时查询，只用于基础设施 IP | RIPE NCC 服务 |
 | Globalping | 证伪和定位测量 | 注册账号免费，每小时 500 次 |
-| *IPinfo Lite（国家、ASN）、IP2Location LITE（城市）* | **仅在开放数据模式下使用** | CC BY-SA 4.0 |
+| **IPinfo Lite**（国家、ASN） | 国家信号，第二个国家票 | CC BY-SA 4.0，需免费账号 token |
+| **IP2Location LITE DB11**（城市、经纬度） | 第二个城市库 | CC BY-SA 4.0，需免费账号下载 token |
 
-**开放数据模式**是一个需要你来决定的选项：如果愿意把融合后的地理图层以 CC BY-SA 4.0 对外公开，就可以引入 IPinfo Lite 和 IP2Location LITE 作为第二、第三票。默认关闭。
+**开放数据模式已启用**：IPinfo Lite 和 IP2Location LITE 进入融合，地理图层因此按 CC BY-SA 4.0 对外提供。注册、路由和属性图层不含这两个来源，不受相同方式共享条款约束。
 
 ### 4.3 网络属性
 
@@ -200,7 +209,7 @@ R2 存储桶**保持私有**。RIPE 数据库的使用条款不允许批量再�
 
 - **每个版本一个文件**：`ipdb/v/{ver}/ipdb.bin`。对象数极少，切换版本靠最后写入 manifest，天然原子。
 - **文件开头是索引区**：header、section 目录和所有块索引，不压缩，预计 200KB 以内。每个 isolate 只读一次。
-- **数据区按块存放**：每块解压后 64 KiB，用 `deflate-raw` 压缩，Worker 端用原生的 `DecompressionStream` 解压。
+- **数据区按块存放**：每块解压后 32 KiB，用 `deflate-raw` 压缩，Worker 端用原生的 `DecompressionStream` 解压。选 32 KiB 而不是 64 KiB，是为了让免费计划下一次冷查询的解压时间控制在几毫秒以内。
 - **四个图层合一**：IV4 和 IV6 两个区间索引的每条记录同时携带注册、地理、属性和路由四个 ID，一次区间查找拿到全部图层的 ID。
 - 所有整数都是**小端序**。
 
@@ -381,7 +390,7 @@ R4 和 R6 按 `(start 升序, len 升序)` 排列。这个顺序就是前缀树�
 |---|---|
 | 现有应用的基线 | 约 30 MB（以实测为准） |
 | 索引区 `Uint8Array` | ≤ 1 MB，每个版本一份 |
-| 块 LRU（只存解压后的 `Uint8Array`） | **≤ 16 MB**，即 256 个 64 KiB 块 |
+| 块 LRU（只存解压后的 `Uint8Array`） | **≤ 16 MB**，即 512 个 32 KiB 块 |
 | 单个请求的临时内存 | ≤ 2 MB（解压缓冲加 1 到 4 条 JSON） |
 
 **禁止**缓存解析后的 JS 对象或数组。字典项只在命中时解码，用完即丢。
@@ -435,8 +444,13 @@ function dictEntry(u8, id) {
 
 ### 7.3 CPU 预算
 
-- 解压一个 64 KiB 的 `deflate-raw` 块不到 1 ms。一次冷查询最多 6 块，约 3 到 5 ms；热查询不到 0.5 ms。
-- 如果站点用的是 Workers 免费计划（每请求 10 ms CPU），`/api/ip/bulk` 的冷查询可能超时。所以批量上限定为 20 个，按块分组后逐块处理，同一块只解压一次。如果仍然超时，需要升级到付费计划。
+站点使用 **Workers 免费计划**，约束如下：每次调用 10 ms CPU（等待网络和 R2 的时间不计入）、每次调用最多 50 个外部子请求、全站每天 10 万次请求。
+
+- 解压一个 32 KiB 的 `deflate-raw` 块约 0.2 到 0.5 ms。一次冷查询最多 6 块，约 1.5 到 3 ms；热查询不到 0.3 ms。
+- `/api/ip/bulk` 最多 10 个 IP，先按块分组，同一块只解压一次。实现时在请求开始和每解压一块后计时，CPU 已用超过 7 ms 时，剩余 IP 返回 `{"deferred":true}`，前端稍后补发。
+- 实时叠加层（RDAP、RIPEstat）只在单个 IP 查询的 `live=1` 时启用，批量接口不启用，以免超出子请求上限。
+- 每天 10 万次请求的额度由全站共享，包括页面访问。`/api/ip` 的成功响应带 `Cache-Control: public, max-age=3600`，同一个 IP 的重复查询直接命中边缘缓存，不进 Worker；`/api/ip/bulk` 因为隐私原因不缓存。
+- 如果日后经常触顶，再考虑升级到付费计划。届时把批量上限放宽到 20 个、块大小改为 64 KiB 即可，格式不需要改。
 
 ### 7.4 其他接口
 
@@ -521,6 +535,11 @@ HashMap<Prefix, Agg>                          // 约 130 万个前缀 × 约 250
 | `publish` | verify | 5 min | 用 S3 兼容接口分片上传；写 manifest；写 D1 的 `ipdb_versions` 和 `geo_verify_queue`；按预算清理旧版本 |
 
 - 每天 UTC 02:17 定时运行，也支持手动触发，整体约 1 到 1.5 小时。
+- **运行位置**：仓库是私有的，GitHub 免费版每月只有 2,000 分钟。上表的完整构建每天约消耗 300 runner 分钟，每月约 9,000 分钟，超出额度。按以下顺序处理：
+  1. **首选：自托管 runner。** 用 Oracle Cloud Always Free 的 Ampere A1 实例（最多 4 OCPU、24 GB 内存、200 GB 块存储），注册为本仓库的 self-hosted runner，标签为 `ipdb`。工作流用 `runs-on: [self-hosted, ipdb]`，不占 GitHub 分钟数，内存和磁盘也更宽裕。RIB 的 10 个收集器改为在一台机器上用 4 个并发进程处理。
+  2. **备选：节约模式。** 如果没有可用的自托管机器，就仍然用 GitHub runner，但降低频率：每天跑一次轻量任务（云厂商段、delegated、公开 VRP JSON、CAIDA pfx2as、小列表），约 15 分钟；每周跑一次完整构建（RIB 只用 4 个收集器、批量库、geofeed、城市库），约 150 分钟。每月约 1,050 分钟，再加上现有 CI 的用量，可以控制在 2,000 分钟以内。代价是路由的可见度、上游和地理数据变成每周更新一次。
+  3. 把仓库改成公开也能解决分钟数问题。但 `CODEX-HANDOFF.md` 里有私人网络环境的描述，公开前需要先清理，所以不作为默认方案。
+- 工作流用一个 `IPDB_RUNNER` 仓库变量切换上面两种运行方式，代码只维护一份。
 - 上传使用 rclone 或 `aws s3 cp`，以 32 MB 为一片，不用 `wrangler r2 object put` 上传大文件。
 - 所有下载内容都按不可信数据处理，存放在独立目录。
 - 需要的密钥：R2 的 S3 访问密钥对；带 D1 编辑权限的 Cloudflare API Token；可选的 PeeringDB API key。
@@ -611,8 +630,8 @@ Actions runner 运行在云主机上，可以访问 `169.254.169.254` 这类元�
 | D 声明 | 云厂商 Region、运营商 CSV、geofeed（带信誉状态） |
 | M 实测 | `geo_checks` 中的正向定位结果、证伪结果 |
 | I 基础设施 | PeeringDB ixpfx → IX 所在城市；经过验证的 rDNS 规则；RIPE IPmap（只用于实时查询） |
-| B 城市库 | DB-IP Lite（唯一的城市票）；开放数据模式下再加 IP2Location LITE |
-| C 国家信号 | geofeed 声明的国家、aspop 主导国家（某国用户占比 ≥ 90%）、DB-IP 的国家、登记国家；开放数据模式下再加 IPinfo Lite 的国家 |
+| B 城市库 | DB-IP Lite 和 IP2Location LITE，共两张城市票 |
+| C 国家信号 | geofeed 声明的国家、aspop 主导国家（某国用户占比 ≥ 90%）、DB-IP 的国家、IP2Location 的国家、IPinfo Lite 的国家、登记国家 |
 
 ### 10.2 RTT 的数学条件
 
@@ -658,10 +677,11 @@ Actions runner 运行在云主机上，可以访问 `169.254.169.254` 这类元�
 | G4 | 运营商 CSV 或 geofeed 为 `trusted`，且没有被 10.2(a) 证伪 | 声明的城市 | 有邮编时 25 km，否则 50 km / 中高 |
 | G4p | geofeed 为 `provisional` | 只有当 DB-IP 城市在 100 km 以内、或 rDNS 一致时才给城市，否则只给国家（且需与至少一个 C 类信号一致），同时加入抽检队列 | 50 km 或国家尺度 / 中 |
 | G5 | IXP 交换网段命中 ixpfx，或命中精确率 ≥ 0.9 的 rDNS 规则 | 城市 | 50 km / 中高 |
-| G6 | DB-IP 城市满足三个条件：① DB-IP 的国家与多数 C 类信号一致；② 校准后，该国家 × 网络类型分桶的中位误差 ≤ 100 km；③ 没有被实测证伪 | DB-IP 城市 | 该分桶误差的 80% 分位 / 中 |
-| G6r | 满足条件 ①③ 但不满足 ② | 省级（如果 DB-IP 的省级误差达标），否则降为国家级 | 省或国家尺度 / 中低 |
+| G6 | DB-IP 和 IP2Location 的城市相距 ≤ 50 km，两者的国家与多数 C 类信号一致，并且都没有被实测证伪 | 两点的中点 | max(两点距离, 该分桶误差的 80% 分位) / 中高 |
+| G6s | 只有一个库给出城市，或者两个库的城市相距超过 50 km。这时按单库处理，必须同时满足：① 该库的国家与多数 C 类信号一致；② 校准后，该库在该国家 × 网络类型分桶的中位误差 ≤ 100 km；③ 没有被实测证伪。两个库都满足时，取校准误差更小的那个 | 该库的城市 | 该分桶误差的 80% 分位 / 中 |
+| G6r | 满足 G6s 的条件 ①③ 但不满足 ②，或者两个库的城市不同但省份相同 | 省级（如果省级误差达标），否则降为国家级 | 省或国家尺度 / 中低 |
 | G7 | 中国地址段，netname 能映射到省份，且不在骨干池排除表中（如 `CHINANET-BACKBONE`） | 省级加运营商；G4 到 G6 已给出同省城市的，保留城市 | 省尺度 / 中 |
-| G8 | 国家加权投票：geofeed 国家 3 分、DB-IP 2 分、aspop 主导国家 2 分、登记国家 1 分（持有者在 3 个以上国家有分配时记 0 分）。胜者 ≥ 3 分且至少是第二名的 2 倍 | 国家 | 国家尺度 / 中低 |
+| G8 | 国家加权投票：geofeed 国家 3 分，DB-IP、IP2Location、IPinfo Lite、aspop 主导国家各 2 分，登记国家 1 分（持有者在 3 个以上国家有分配时记 0 分）。胜者 ≥ 4 分且至少是第二名的 2 倍 | 国家 | 国家尺度 / 中 |
 | G9 | 以上都不满足 | 登记国家，`conflict=true` | 国家尺度 / 低 |
 
 **校准**：每次构建都用 Atlas 真值（以 anchor 为主）按“国家 × 网络类型”分桶，计算 DB-IP 的误差分布、rDNS 规则的精确率和 geofeed 的通过率，结果写进 manifest 的 `quality` 字段。G6 的 100 km 阈值和半径都取自这次校准结果，不写死。
@@ -685,14 +705,16 @@ Actions runner 运行在云主机上，可以访问 `169.254.169.254` 这类元�
 | 接口 | 说明 |
 |---|---|
 | `GET /api/ip/{ip}?fields=&live=1` | 单个 IP，限流 `IP_LOOKUP`（每分钟 60 次） |
-| `POST /api/ip/bulk` | 最多 20 个 IP，限流 `IP_BULK`（每分钟 30 次），响应 `no-store` |
+| `POST /api/ip/bulk` | 最多 10 个 IP，限流 `IP_BULK`（每分钟 30 次），响应 `no-store` |
 | `GET /api/prefix/{cidr}` | 精确前缀、覆盖前缀和子前缀（最多 256 个，另给总数） |
 | `GET /api/asn/{asn}` | 组织、类型、上下游、宣告数量、IXP 和机房 |
 | `POST /api/ip/{ip}/verify` | 触发 10.2 节的测量，复用 `PROBE_CREATE` 限流 |
 | `POST /api/ip/{ip}/feedback` | 位置纠错。按 /24 或 /48 哈希记录，同一前缀需 ≥ 3 个来源一致，并且不被实测否定，才进入构建 |
 | `GET /api/ipdb/manifest` | 当前版本、数据来源和许可、质量指标 |
 
-不提供整库下载，也不提供超过 20 个 IP 的批量查询。这一点与 RIPE 数据库使用条款的要求一致，也避免了被当作批量数据接口。
+不提供整库下载，也不提供超过 10 个 IP 的批量查询。
+
+`/api/ip` 和 `/api/ip/bulk` 的响应里，`geo` 对象附带 `"license":"CC BY-SA 4.0"` 和署名列表（IPinfo、IP2Location、DB-IP）。这一点与 RIPE 数据库使用条款的要求一致，也避免了被当作批量数据接口。
 
 ---
 
@@ -701,8 +723,9 @@ Actions runner 运行在云主机上，可以访问 `169.254.169.254` 这类元�
 | 数据源 | 许可或条款 | 在本方案中的处理 |
 |---|---|---|
 | DB-IP Lite | CC BY 4.0，需要署名 | 使用；在显示位置的地方标注 DB-IP |
-| IPinfo Lite | **CC BY-SA 4.0**（以 IPinfo 官方文档为准） | 只在开放数据模式下使用 |
-| IP2Location LITE | CC BY-SA 4.0 | 只在开放数据模式下使用 |
+| IPinfo Lite | **CC BY-SA 4.0**（以 IPinfo 官方文档为准），需要署名并链接到 IPinfo | 已启用（开放数据模式） |
+| IP2Location LITE | CC BY-SA 4.0，需要标注“本站使用了 IP2Location LITE 数据”并链接到 lite.ip2location.com | 已启用（开放数据模式） |
+| 融合后的地理图层 | 因为包含上面两个来源，**整体按 CC BY-SA 4.0 提供** | 在 `/about` 页面和 API 响应中声明 |
 | MaxMind GeoLite2 | EULA：需要账号；新版本发布后 30 天内必须销毁旧版本；限制再分发 | **默认不用**。现有前端通过 RIPEstat 的 `maxmind-geo-lite` 接口查询，在阶段 B 一并下线 |
 | Stanford ASdb | 查不到公开的使用条款，属于学术项目 | **不用** |
 | CAIDA（AS 关系、AS2Org） | CAIDA AUP | 接入前核实。不允许时，改用 RIB 自行推断 AS 关系 |
@@ -732,7 +755,7 @@ Actions runner 运行在云主机上，可以访问 `169.254.169.254` 这类元�
 ## 15. 已知限制
 
 1. **住宅代理无法识别**，没有免费数据源能覆盖。
-2. **城市级精度有限。** 只有 DB-IP 一张城市票，只有在 G6 的三个条件同时满足时才给城市，其余降级。开放数据模式可以缓解。
+2. **城市级精度有限。** 两个免费城市库的数据来源有一定重叠，彼此一致不等于正确，所以仍然需要 Atlas 校准和实测证伪来把关。
 3. **住宅和移动网络无法正向实测定位**，只能证伪。
 4. **ARIN、LACNIC 只有实时 RDAP**，没有离线全量明细。
 5. **路由数据每天更新一次。** 分钟级的劫持检测只能依赖 RIPEstat 实时查询。
