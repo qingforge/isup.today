@@ -1,0 +1,293 @@
+import {route} from './routes.js';
+import {regionalEvent,regionIds} from './region-history.js';
+import {t,formatTime,timeZonePreference} from './shell.js';
+
+const $ = id=>document.getElementById(id);
+const dayMs = 86400000;
+const regions = {na:'northAmerica',sa:'southAmerica',eu:'europe',mea:'mea',asia:'asia',oc:'oceania',global:'worldwide',unspecified:'noLocation'};
+const providers={cloudflare:'Cloudflare',alibaba:'aboutProvider_alibaba'};
+let sources=new Map();
+let focusRequested;
+let request;
+let lastRequest = 0;
+
+function node(tag,text,className) {
+  const value = document.createElement(tag);
+  if (text) value.textContent = text;
+  if (className) value.className = className;
+  return value;
+}
+
+function daysFrom(now) {
+  const timeZone = timeZonePreference();
+  const dayKey = new Intl.DateTimeFormat('sv-SE',{timeZone,dateStyle:'short'});
+  const dayLabel = new Intl.DateTimeFormat(document.documentElement.lang,{timeZone:'UTC',weekday:'short'});
+  const dateLabel = new Intl.DateTimeFormat(document.documentElement.lang,{timeZone:'UTC',month:'numeric',day:'numeric'});
+  const today = dayKey.format(now);
+  const relativeLabels = [t('maintToday'),t('maintTomorrow')];
+  return {
+    today,dayKey,
+    days:Array.from({length:7},(_,index)=>{
+      const noon = new Date(Date.parse(today+'T12:00:00Z')+index*dayMs);
+      return {id:noon.toISOString().slice(0,10),weekday:relativeLabels[index] ?? dayLabel.format(noon),date:dateLabel.format(noon)};
+    }),
+  };
+}
+function coveredDates(event,calendar) {
+  const start = calendar.dayKey.format(new Date(event.scheduledFor));
+  const end = calendar.dayKey.format(Date.parse(event.scheduledUntil)-1);
+  return calendar.days.filter(day=>start<=day.id &&
+    (day.id<=end || event.status!=='scheduled' && day.id===calendar.today)).map(day=>day.id);
+}
+function matchingRegion(event,region) {
+  return !regionIds.includes(region) || regionalEvent(event,region);
+}
+function scope(event) {
+  return event.global ? t('worldwide') : event.locations.join(' · ') ||
+    event.regions.map(region=>t(regions[region])).join(' · ') || t('noLocation');
+}
+function maintLink({day,region,event} = {}) {
+  const params = new URLSearchParams();
+  if (day) params.set('day',day);
+  if (region) params.set('region',region);
+  if (event) params.set('event',event);
+  return '#maint' + (params.size ? '?' + params : '');
+}
+function metaTime(event) {
+  const duration = Math.round((Date.parse(event.scheduledUntil)-Date.parse(event.scheduledFor))/60000);
+  const [unit,value]=duration%1440===0?['day',duration/1440]:duration%60===0?['hour',duration/60]:['minute',duration];
+  const formatter=new Intl.NumberFormat(document.documentElement.lang,{style:'unit',unit,unitDisplay:'short'});
+  return formatTime(event.scheduledFor,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})+' · '+formatter.format(value);
+}
+function eventStatus(event,now) {
+  if (event.status==='window') return t('maintWindowOpen');
+  if (event.status==='verifying') return t('maintVerifying');
+  if (event.status==='in_progress') return t('maintInProgress');
+  const mins = Math.ceil((Date.parse(event.scheduledFor)-now)/60000);
+  if (mins<=0) return t('maintWaiting');
+  const formatter = new Intl.RelativeTimeFormat(document.documentElement.lang,{numeric:'always'});
+  return mins<60 ? formatter.format(mins,'minute') : formatter.format(Math.ceil(mins/60),'hour');
+}
+function vendorName(id) { return t(providers[id]); }
+function vendorMark(event) {
+  const label=node('strong',vendorName(event.provider),'maint-vendor');
+  label.dataset.vendor=event.provider;
+  return label;
+}
+
+function calendarTile(day,events,selected,calendar,region) {
+  const card = node('article',null,'reading maint-day');
+  const dayLink = node('a',null,'maint-day-head');
+  dayLink.href = maintLink({day:day.id,region});
+  if (selected===day.id) dayLink.setAttribute('aria-current','page');
+  if (day.id===calendar.today) card.dataset.today = '';
+  dayLink.append(node('strong',day.weekday),node('small',day.date));
+  card.append(dayLink);
+  for (const {event} of events.slice(0,2)) {
+    const link = node('a',null,'maint-calendar-item');
+    link.href = maintLink({day:day.id,region,event:event.id});
+    link.dataset.vendor=event.provider;
+    const title = node('span',event.title);
+    title.lang = 'en';
+    link.append(vendorMark(event),title,node('small',metaTime(event)));
+    card.append(link);
+  }
+  if (events.length>2) {
+    const link = node('a',t('maintMore',{n:events.length-2}),'maint-more');
+    link.href = maintLink({day:day.id,region});
+    card.append(link);
+  }
+  return card;
+}
+function fullRow(event,now) {
+  const item = node('article',null,'maint-row');
+  item.id = 'maintenance-'+event.id;
+  item.dataset.vendor=event.provider;
+  item.tabIndex = -1;
+  const content = node('div');
+  const meta = node('div',null,'maint-meta');
+  meta.append(vendorMark(event),node('span',event.status==='scheduled'?t('maintPlanned'):eventStatus(event,now),'maint-tag'),node('small',scope(event)));
+  if (event.availability==='stale') meta.append(node('span',t('dataStale'),'maint-tag maint-stale'));
+  const title = node('h3',event.title);
+  title.lang = 'en';
+  const time = node('p',metaTime(event));
+  const official = node('a',t('aiOfficialLink'));
+  official.href = event.url;
+  official.target = '_blank';
+  official.rel = 'noopener noreferrer';
+  content.append(meta,title,time);
+  if (event.summary) {
+    const details = node('details');
+    const impact = node('p',event.summary);
+    impact.lang = 'en';
+    details.append(node('summary',t('maintImpact')),impact,official);
+    content.append(details);
+  } else content.append(official);
+  item.append(content,node('small',eventStatus(event,now),'maint-relative'));
+  return item;
+}
+function previews(target,events,region) {
+  const rows = events.slice(0,3).map(event=>{
+    const link = node('a',null,'incident-preview');
+    link.href = maintLink({region,event:event.id});
+    const title = node('strong',event.title);
+    title.lang = 'en';
+    link.append(node('small',vendorName(event.provider)+' · '+metaTime(event)),title);
+    return link;
+  });
+  $(target).replaceChildren(...(rows.length ? rows : [node('p',t(emptyKey()))]));
+}
+function emptyKey() {
+  if (!sources.size && request) return 'loading';
+  return [...sources.values()].some(source=>source.availability==='fresh')?'maintEmpty':'maintUnavailable';
+}
+function sourceBadges() {
+  const wrap=$('maintSource');
+  if (!sources.size) {
+    wrap.replaceChildren(node('span',t(request?'loading':'maintUnavailable')));
+    return;
+  }
+  wrap.replaceChildren(...[...sources.values()].map(source=>{
+    const key=source.availability==='stale'?'dataStale':source.availability!=='fresh'?'sourceUnavailable':
+      source.partial?'maintSourcePartial':'updated';
+    const label=node('span',vendorName(source.id)+' · '+t(key),'service-status '+(key==='updated'?'operational':'unknown'));
+    label.dataset.source=source.availability;
+    if (source.fetchedAt) label.title=formatTime(source.fetchedAt,{dateStyle:'medium',timeStyle:'short'});
+    return label;
+  }));
+}
+function render() {
+  const now = Date.now();
+  const calendar = daysFrom(now);
+  const {parts:[page,slug],params} = route();
+  const region = page==='region'?slug:params.get('region');
+  const day = params.get('day');
+  const selectedDay = calendar.days.some(entry=>entry.id===day)?day:null;
+  const events=[...sources.values()].flatMap(source=>source.events.map(event=>({...event,availability:source.availability,provider:source.id})));
+  const upcoming=events.filter(event=>event.status==='in_progress' || event.status==='verifying' || Date.parse(event.scheduledUntil)>now)
+    .sort((a,b)=>a.scheduledFor.localeCompare(b.scheduledFor))
+    .map(event=>({event,days:coveredDates(event,calendar)})).filter(entry=>entry.days.length);
+  const planned=upcoming.filter(({event})=>event.status==='scheduled' && Date.parse(event.scheduledFor)>now);
+  const matching = upcoming.filter(({event})=>matchingRegion(event,region));
+  $('regionMaintenance').hidden = page!=='region' || !regionIds.includes(region);
+  $('regionMaintLink').href = maintLink({region});
+  previews('cloudMaintList',planned.filter(({event})=>matchingRegion(event,region)).map(entry=>entry.event),region);
+  if (!$('regionMaintenance').hidden) {
+    const windows=matching.filter(({event})=>event.status==='window');
+    previews('regionMaintList',[...planned.filter(({event})=>matchingRegion(event,region)),...windows].map(entry=>entry.event),region);
+  }
+  if (page !== 'maint') return;
+  sourceBadges();
+  const calendarGrid=$('maintCalendar');
+  const calendarFocus=calendarGrid.contains(document.activeElement)?document.activeElement.getAttribute('href'):null;
+  calendarGrid.replaceChildren(...calendar.days.map(entry=>calendarTile(
+    entry,matching.filter(item=>item.days.includes(entry.id)),selectedDay,calendar,region)));
+  if (calendarFocus) [...calendarGrid.querySelectorAll('a')].find(link=>link.getAttribute('href')===calendarFocus)?.focus({preventScroll:true});
+  const selected = calendar.days.find(entry=>entry.id===selectedDay);
+  const filters = [Object.hasOwn(regions,region)?t(regions[region]):'',selected?.date].filter(Boolean);
+  $('maintListTitle').textContent = [t('maintAll'),...filters].join(' · ');
+  $('maintSort').hidden = Boolean(filters.length);
+  $('maintClearDay').hidden = !filters.length;
+  $('maintClearDay').href = '#maint';
+  const visible = matching.filter(item=>!selectedDay || item.days.includes(selectedDay));
+  const list = $('maintList');
+  const opened = new Set([...list.querySelectorAll('.maint-row:has(details[open])')].map(item=>item.id));
+  const focusedElement=document.activeElement;
+  const focused=focusedElement.closest('.maint-row')?.id;
+  const focusTarget=focusedElement.matches('summary, a') ? focusedElement.localName : null;
+  const rows = visible.map(({event})=>fullRow(event,now));
+  for (const row of rows) {
+    const details = row.querySelector('details');
+    if (details && opened.has(row.id)) details.open = true;
+  }
+  list.replaceChildren(...(rows.length ? rows : [node('p',t(emptyKey()),'maint-empty')]));
+  if (focused) {
+    const row=$(focused);
+    (focusTarget?row?.querySelector(focusTarget):row)?.focus({preventScroll:true});
+  }
+}
+function updateRoute() {
+  const {parts:[page],params} = route();
+  const event=params.get('event');
+  focusRequested=page==='maint' && /^[a-z0-9-]{6,56}$/i.test(event || '') ? event : null;
+  render();
+  focusEvent();
+  void refresh();
+}
+function focusEvent() {
+  if (!focusRequested) return;
+  const row=$('maintenance-'+focusRequested);
+  if (!row) return;
+  focusRequested=null;
+  const details=row.querySelector('details');
+  if (details) details.open=true;
+  row.focus({preventScroll:true});
+  row.scrollIntoView({block:'nearest'});
+}
+async function refresh() {
+  if (!navigator.onLine || !['cloud','region','maint'].includes(route().parts[0]) || request || Date.now()-lastRequest<55000) return;
+  const controller=new AbortController();
+  request=controller;
+  lastRequest=Date.now();
+  if (!sources.size) render();
+  try {
+    const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(20000)]);
+    const response=await fetch('/api/maintenance',{signal});
+    if (!response.ok) throw Error('Unavailable');
+    const data=await response.json();
+    if (!Array.isArray(data.sources) || !data.sources.length) throw Error('Invalid response');
+    if (request!==controller || !navigator.onLine) return;
+    sources=new Map(data.sources.filter(source=>Object.hasOwn(providers,source.id) && Array.isArray(source.events))
+      .map(source=>[source.id,source]));
+  } catch {
+    if (request===controller) retainSources();
+  } finally {
+    if (request===controller) {
+      request=null;
+      render();
+      if (route().parts[0]==='maint') focusEvent();
+    }
+  }
+}
+function retainSources() {
+  sources=new Map([...sources].map(([id,source])=>[id,{...source,availability:source.fetchedAt?'stale':'unavailable'}]));
+}
+const subscribeDialog = $('maintenanceSubscribe');
+const calendarAddress = $('maintenanceCalendarUrl');
+const calendarCopyStatus = $('maintenanceCopyStatus');
+
+$('openMaintenanceSubscribe').addEventListener('click',()=>{
+  const region=route().params.get('region');
+  const url=new URL('/maintenance.ics',location.origin);
+  if (regionIds.includes(region)) url.searchParams.set('region',region);
+  calendarAddress.value=url.href;
+  $('downloadMaintenanceCalendar').href=url.href;
+  calendarCopyStatus.textContent='';
+  subscribeDialog.showModal();
+});
+$('copyMaintenanceCalendar').addEventListener('click',async ()=>{
+  try {
+    await navigator.clipboard.writeText(calendarAddress.value);
+    calendarCopyStatus.textContent=t('shareCopied');
+  } catch {
+    calendarAddress.focus();
+    calendarAddress.select();
+    calendarCopyStatus.textContent=t('shareCopyManually');
+  }
+});
+$('maintenanceWatch').addEventListener('click',()=>subscribeDialog.close());
+window.addEventListener('hashchange',()=>{
+  if (subscribeDialog.open) subscribeDialog.close();
+  updateRoute();
+});
+document.addEventListener('isup-settings',render);
+window.addEventListener('offline',()=>{
+  request?.abort();
+  request=null;
+  retainSources();
+  render();
+});
+window.addEventListener('online',()=>{lastRequest=0;void refresh();});
+document.addEventListener('visibilitychange',()=>{if (!document.hidden) void refresh();});
+setInterval(()=>{if(!document.hidden) void refresh();},60000);
+updateRoute();

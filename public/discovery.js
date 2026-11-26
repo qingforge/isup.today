@@ -1,4 +1,22 @@
 export const discovery = {
+  "history": [
+    {"date":"2026-11-23","revision":"ed1ac7e","description":"directoryNormalized"},
+    {"date":"2026-11-23","revision":"6beff84","description":"directoryAdded"}
+  ],
+  "groupLabels": {
+    "Anthropic 入站": "directoryAnthropicIngress",
+    "Anthropic 规则集": "directoryAnthropicRules",
+    "Apple 登录": "directoryAppleSignIn",
+    "Artifact 资源": "directoryArtifactAssets",
+    "Claude 客户端": "directoryClaudeClients",
+    "Datadog US5 日志": "directoryDatadogLogs",
+    "Google 登录": "directoryGoogleSignIn",
+    "Intercom 可选嵌入": "directoryIntercomEmbed",
+    "Sentry 事件入口": "directorySentryIngest",
+    "Statsig 入站": "directoryStatsigIngress",
+    "云端沙箱": "directoryCloudSandbox",
+    "安装与插件": "directoryInstallPlugins"
+  },
   "sources": {
     "Anthropic": [
       "https://code.claude.com/docs/en/network-config"
@@ -127,1261 +145,1261 @@ export const discovery = {
       "target": "api.anthropic.com",
       "kind": "DOMAIN",
       "group": "Anthropic",
-      "note": "可按主机名识别此端点。"
+      "note": "directoryNoteHostname"
     },
     {
       "target": "assets-proxy.anthropic.com",
       "kind": "DOMAIN",
       "group": "Anthropic",
-      "note": "可按主机名识别此端点。"
+      "note": "directoryNoteHostname"
     },
     {
       "target": "downloads.claude.ai",
       "kind": "DOMAIN",
       "group": "Anthropic",
-      "note": "可按主机名识别此端点。"
+      "note": "directoryNoteHostname"
     },
     {
       "target": "platform.claude.com",
       "kind": "DOMAIN",
       "group": "Anthropic",
-      "note": "可按主机名识别此端点。"
+      "note": "directoryNoteHostname"
     },
     {
       "target": "153.61.224.0/22",
       "kind": "IP-CIDR",
       "group": "Anthropic 入站",
-      "note": "客户端访问 API／Console 的目的段。"
+      "note": "directoryNoteDestination"
     },
     {
       "target": "160.79.104.0/23",
       "kind": "IP-CIDR",
       "group": "Anthropic 入站",
-      "note": "客户端访问 API／Console 的目的段。"
+      "note": "directoryNoteDestination"
     },
     {
       "target": "2607:6bc0::/48",
       "kind": "IP-CIDR6",
       "group": "Anthropic 入站",
-      "note": "客户端访问 API／Console 的目的段。"
+      "note": "directoryNoteDestination"
     },
     {
       "target": "ant.dev",
       "kind": "DOMAIN-SUFFIX",
       "group": "Anthropic 规则集",
-      "note": "GEOSITE 快照中的后缀条目。"
+      "note": "directoryNoteGeosite"
     },
     {
       "target": "anthropic.com",
       "kind": "DOMAIN-SUFFIX",
       "group": "Anthropic 规则集",
-      "note": "GEOSITE 快照中的后缀条目。"
+      "note": "directoryNoteGeosite"
     },
     {
       "target": "anthropic.team",
       "kind": "DOMAIN-SUFFIX",
       "group": "Anthropic 规则集",
-      "note": "GEOSITE 快照中的后缀条目。"
+      "note": "directoryNoteGeosite"
     },
     {
       "target": "antspace.dev",
       "kind": "DOMAIN-SUFFIX",
       "group": "Anthropic 规则集",
-      "note": "GEOSITE 快照中的后缀条目。"
+      "note": "directoryNoteGeosite"
     },
     {
       "target": "chatbotclaude.com",
       "kind": "DOMAIN-SUFFIX",
       "group": "Anthropic 规则集",
-      "note": "GEOSITE 快照中的后缀条目。"
+      "note": "directoryNoteGeosite"
     },
     {
       "target": "clau.de",
       "kind": "DOMAIN-SUFFIX",
       "group": "Anthropic 规则集",
-      "note": "GEOSITE 快照中的后缀条目。"
+      "note": "directoryNoteGeosite"
     },
     {
       "target": "claude.dev",
       "kind": "DOMAIN-SUFFIX",
       "group": "Anthropic 规则集",
-      "note": "GEOSITE 快照中的后缀条目。"
+      "note": "directoryNoteGeosite"
     },
     {
       "target": "claude.new",
       "kind": "DOMAIN-SUFFIX",
       "group": "Anthropic 规则集",
-      "note": "GEOSITE 快照中的后缀条目。"
+      "note": "directoryNoteGeosite"
     },
     {
       "target": "claude.site",
       "kind": "DOMAIN-SUFFIX",
       "group": "Anthropic 规则集",
-      "note": "GEOSITE 快照中的后缀条目。"
+      "note": "directoryNoteGeosite"
     },
     {
       "target": "claudeacademy.com",
       "kind": "DOMAIN-SUFFIX",
       "group": "Anthropic 规则集",
-      "note": "GEOSITE 快照中的后缀条目。"
+      "note": "directoryNoteGeosite"
     },
     {
       "target": "claudemcpclient.com",
       "kind": "DOMAIN-SUFFIX",
       "group": "Anthropic 规则集",
-      "note": "GEOSITE 快照中的后缀条目。"
+      "note": "directoryNoteGeosite"
     },
     {
       "target": "claudemcpcontent.com",
       "kind": "DOMAIN-SUFFIX",
       "group": "Anthropic 规则集",
-      "note": "GEOSITE 快照中的后缀条目。"
+      "note": "directoryNoteGeosite"
     },
     {
       "target": "claudepages.dev",
       "kind": "DOMAIN-SUFFIX",
       "group": "Anthropic 规则集",
-      "note": "GEOSITE 快照中的后缀条目。"
+      "note": "directoryNoteGeosite"
     },
     {
       "target": "claudestudio.com",
       "kind": "DOMAIN-SUFFIX",
       "group": "Anthropic 规则集",
-      "note": "GEOSITE 快照中的后缀条目。"
+      "note": "directoryNoteGeosite"
     },
     {
       "target": "claudeusercontent.com",
       "kind": "DOMAIN-SUFFIX",
       "group": "Anthropic 规则集",
-      "note": "GEOSITE 快照中的后缀条目。"
+      "note": "directoryNoteGeosite"
     },
     {
       "target": "appleid.apple.com",
       "kind": "DOMAIN",
       "group": "Apple 登录",
-      "note": "共享身份提供商。"
+      "note": "directoryNoteIdentity"
     },
     {
       "target": "cdn.jsdelivr.net",
       "kind": "DOMAIN",
       "group": "Artifact 资源",
-      "note": "Artifact 可选字体和脚本，共享 CDN。"
+      "note": "directoryNoteArtifact"
     },
     {
       "target": "cdn.tailwindcss.com",
       "kind": "DOMAIN",
       "group": "Artifact 资源",
-      "note": "Artifact 可选字体和脚本，共享 CDN。"
+      "note": "directoryNoteArtifact"
     },
     {
       "target": "cdnjs.cloudflare.com",
       "kind": "DOMAIN",
       "group": "Artifact 资源",
-      "note": "Artifact 可选字体和脚本，共享 CDN。"
+      "note": "directoryNoteArtifact"
     },
     {
       "target": "code.jquery.com",
       "kind": "DOMAIN",
       "group": "Artifact 资源",
-      "note": "Artifact 可选字体和脚本，共享 CDN。"
+      "note": "directoryNoteArtifact"
     },
     {
       "target": "fonts.googleapis.com",
       "kind": "DOMAIN",
       "group": "Artifact 资源",
-      "note": "Artifact 可选字体和脚本，共享 CDN。"
+      "note": "directoryNoteArtifact"
     },
     {
       "target": "fonts.gstatic.com",
       "kind": "DOMAIN",
       "group": "Artifact 资源",
-      "note": "Artifact 可选字体和脚本，共享 CDN。"
+      "note": "directoryNoteArtifact"
     },
     {
       "target": "unpkg.com",
       "kind": "DOMAIN",
       "group": "Artifact 资源",
-      "note": "Artifact 可选字体和脚本，共享 CDN。"
+      "note": "directoryNoteArtifact"
     },
     {
       "target": "<tenant-custom-domain>",
       "kind": "模板",
       "group": "Auth0",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "anthropic.auth0.com",
       "kind": "DOMAIN",
       "group": "Auth0",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "app-site-association.cdn-apple.com",
       "kind": "DOMAIN",
       "group": "Auth0",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "cdn.<locality>.auth0.com",
       "kind": "模板",
       "group": "Auth0",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "cdn.auth0.com",
       "kind": "DOMAIN",
       "group": "Auth0",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "bedrock-mantle.{region}.api.aws",
       "kind": "模板",
       "group": "Bedrock",
-      "note": "仅适用于 Bedrock 路径。"
+      "note": "directoryNoteBedrock"
     },
     {
       "target": "bedrock-runtime.{region}.amazonaws.com",
       "kind": "模板",
       "group": "Bedrock",
-      "note": "仅适用于 Bedrock 路径。"
+      "note": "directoryNoteBedrock"
     },
     {
       "target": "servd-anthropic-website.b-cdn.net",
       "kind": "DOMAIN",
       "group": "Bunny",
-      "note": "可按主机名识别此端点。"
+      "note": "directoryNoteHostname"
     },
     {
       "target": "aws-external-anthropic.{region}.api.aws",
       "kind": "模板",
       "group": "Claude on AWS",
-      "note": "按实际使用的 AWS 区域实例化。"
+      "note": "directoryNoteAwsRegion"
     },
     {
       "target": "*.claudemcpcontent.com",
       "kind": "DOMAIN-WILDCARD",
       "group": "Claude 客户端",
-      "note": "网页、桌面或可选客户端功能；按具体产品访问。"
+      "note": "directoryNoteClient"
     },
     {
       "target": "*.claudeusercontent.com",
       "kind": "DOMAIN-WILDCARD",
       "group": "Claude 客户端",
-      "note": "网页、桌面或可选客户端功能；按具体产品访问。"
+      "note": "directoryNoteClient"
     },
     {
       "target": "*.frame.claudeusercontent.com",
       "kind": "DOMAIN-WILDCARD",
       "group": "Claude 客户端",
-      "note": "网页、桌面或可选客户端功能；按具体产品访问。"
+      "note": "directoryNoteClient"
     },
     {
       "target": "*.livepreview.claude.ai",
       "kind": "DOMAIN-WILDCARD",
       "group": "Claude 客户端",
-      "note": "网页、桌面或可选客户端功能；按具体产品访问。"
+      "note": "directoryNoteClient"
     },
     {
       "target": "*.livepreview.claude.app",
       "kind": "DOMAIN-WILDCARD",
       "group": "Claude 客户端",
-      "note": "网页、桌面或可选客户端功能；按具体产品访问。"
+      "note": "directoryNoteClient"
     },
     {
       "target": "a.claude.ai",
       "kind": "DOMAIN",
       "group": "Claude 客户端",
-      "note": "网页、桌面或可选客户端功能；按具体产品访问。"
+      "note": "directoryNoteClient"
     },
     {
       "target": "assets.claude.ai",
       "kind": "DOMAIN",
       "group": "Claude 客户端",
-      "note": "网页、桌面或可选客户端功能；按具体产品访问。"
+      "note": "directoryNoteClient"
     },
     {
       "target": "assets.claude.com",
       "kind": "DOMAIN",
       "group": "Claude 客户端",
-      "note": "网页、桌面或可选客户端功能；按具体产品访问。"
+      "note": "directoryNoteClient"
     },
     {
       "target": "bridge.claudeusercontent.com",
       "kind": "DOMAIN",
       "group": "Claude 客户端",
-      "note": "网页、桌面或可选客户端功能；按具体产品访问。"
+      "note": "directoryNoteClient"
     },
     {
       "target": "claude.ai",
       "kind": "DOMAIN",
       "group": "Claude 客户端",
-      "note": "网页、桌面或可选客户端功能；按具体产品访问。"
+      "note": "directoryNoteClient"
     },
     {
       "target": "claude.app",
       "kind": "DOMAIN",
       "group": "Claude 客户端",
-      "note": "网页、桌面或可选客户端功能；按具体产品访问。"
+      "note": "directoryNoteClient"
     },
     {
       "target": "claude.com",
       "kind": "DOMAIN",
       "group": "Claude 客户端",
-      "note": "网页、桌面或可选客户端功能；按具体产品访问。"
+      "note": "directoryNoteClient"
     },
     {
       "target": "code.claude.com",
       "kind": "DOMAIN",
       "group": "Claude 客户端",
-      "note": "网页、桌面或可选客户端功能；按具体产品访问。"
+      "note": "directoryNoteClient"
     },
     {
       "target": "mcp-proxy.anthropic.com",
       "kind": "DOMAIN",
       "group": "Claude 客户端",
-      "note": "网页、桌面或可选客户端功能；按具体产品访问。"
+      "note": "directoryNoteClient"
     },
     {
       "target": "releases.claude.com",
       "kind": "DOMAIN",
       "group": "Claude 客户端",
-      "note": "网页、桌面或可选客户端功能；按具体产品访问。"
+      "note": "directoryNoteClient"
     },
     {
       "target": "s-cdn.anthropic.com",
       "kind": "DOMAIN",
       "group": "Claude 客户端",
-      "note": "网页、桌面或可选客户端功能；按具体产品访问。"
+      "note": "directoryNoteClient"
     },
     {
       "target": "sso.claude.com",
       "kind": "DOMAIN",
       "group": "Claude 客户端",
-      "note": "网页、桌面或可选客户端功能；按具体产品访问。"
+      "note": "directoryNoteClient"
     },
     {
       "target": "status.claude.com",
       "kind": "DOMAIN",
       "group": "Claude 客户端",
-      "note": "网页、桌面或可选客户端功能；按具体产品访问。"
+      "note": "directoryNoteClient"
     },
     {
       "target": "support.claude.com",
       "kind": "DOMAIN",
       "group": "Claude 客户端",
-      "note": "网页、桌面或可选客户端功能；按具体产品访问。"
+      "note": "directoryNoteClient"
     },
     {
       "target": "trust.anthropic.com",
       "kind": "DOMAIN",
       "group": "Claude 客户端",
-      "note": "网页、桌面或可选客户端功能；按具体产品访问。"
+      "note": "directoryNoteClient"
     },
     {
       "target": "*.challenges.cloudflare.com",
       "kind": "DOMAIN-WILDCARD",
       "group": "Cloudflare",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "anthropic.com.cdn.cloudflare.net",
       "kind": "DOMAIN",
       "group": "Cloudflare",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "challenges.cloudflare.com",
       "kind": "DOMAIN",
       "group": "Cloudflare",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "stun.cloudflare.com",
       "kind": "DOMAIN",
       "group": "Cloudflare",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "turn.cloudflare.com",
       "kind": "DOMAIN",
       "group": "Cloudflare",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "www.cloudflare.com",
       "kind": "DOMAIN",
       "group": "Cloudflare",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "198.41.192.0/19",
       "kind": "IP-CIDR",
       "group": "Cloudflare MCP Tunnel",
-      "note": "仅适用于连接器到边缘的 TCP / UDP 7844。"
+      "note": "directoryNoteTunnel"
     },
     {
       "target": "2606:4700:a0::/44",
       "kind": "IP-CIDR6",
       "group": "Cloudflare MCP Tunnel",
-      "note": "仅适用于连接器到边缘的 TCP / UDP 7844。"
+      "note": "directoryNoteTunnel"
     },
     {
       "target": "browser-intake-us5-datadoghq.com",
       "kind": "DOMAIN",
       "group": "Datadog",
-      "note": "可按主机名识别此端点。"
+      "note": "directoryNoteHostname"
     },
     {
       "target": "http-intake.logs.us5.datadoghq.com",
       "kind": "DOMAIN",
       "group": "Datadog",
-      "note": "可按主机名识别此端点。"
+      "note": "directoryNoteHostname"
     },
     {
       "target": "2600:1901:0:3084::/128",
       "kind": "IP-CIDR6",
       "group": "Datadog US5 日志",
-      "note": "共享 US5 日志入口。"
+      "note": "directoryNoteLogs"
     },
     {
       "target": "2600:1901:0:3ff3::/128",
       "kind": "IP-CIDR6",
       "group": "Datadog US5 日志",
-      "note": "共享 US5 日志入口。"
+      "note": "directoryNoteLogs"
     },
     {
       "target": "2600:1901:0:5a37::/128",
       "kind": "IP-CIDR6",
       "group": "Datadog US5 日志",
-      "note": "共享 US5 日志入口。"
+      "note": "directoryNoteLogs"
     },
     {
       "target": "2600:1901:0:5a5a::/128",
       "kind": "IP-CIDR6",
       "group": "Datadog US5 日志",
-      "note": "共享 US5 日志入口。"
+      "note": "directoryNoteLogs"
     },
     {
       "target": "2600:1901:0:635b::/128",
       "kind": "IP-CIDR6",
       "group": "Datadog US5 日志",
-      "note": "共享 US5 日志入口。"
+      "note": "directoryNoteLogs"
     },
     {
       "target": "2600:1901:0:658::/128",
       "kind": "IP-CIDR6",
       "group": "Datadog US5 日志",
-      "note": "共享 US5 日志入口。"
+      "note": "directoryNoteLogs"
     },
     {
       "target": "2600:1901:0:778c::/128",
       "kind": "IP-CIDR6",
       "group": "Datadog US5 日志",
-      "note": "共享 US5 日志入口。"
+      "note": "directoryNoteLogs"
     },
     {
       "target": "2600:1901:0:8a8e::/128",
       "kind": "IP-CIDR6",
       "group": "Datadog US5 日志",
-      "note": "共享 US5 日志入口。"
+      "note": "directoryNoteLogs"
     },
     {
       "target": "2600:1901:0:a954::/128",
       "kind": "IP-CIDR6",
       "group": "Datadog US5 日志",
-      "note": "共享 US5 日志入口。"
+      "note": "directoryNoteLogs"
     },
     {
       "target": "2600:1901:0:b7a3::/128",
       "kind": "IP-CIDR6",
       "group": "Datadog US5 日志",
-      "note": "共享 US5 日志入口。"
+      "note": "directoryNoteLogs"
     },
     {
       "target": "2600:1901:0:c6b2::/128",
       "kind": "IP-CIDR6",
       "group": "Datadog US5 日志",
-      "note": "共享 US5 日志入口。"
+      "note": "directoryNoteLogs"
     },
     {
       "target": "2600:1901:0:c7b8::/128",
       "kind": "IP-CIDR6",
       "group": "Datadog US5 日志",
-      "note": "共享 US5 日志入口。"
+      "note": "directoryNoteLogs"
     },
     {
       "target": "2600:1901:0:d24e::/128",
       "kind": "IP-CIDR6",
       "group": "Datadog US5 日志",
-      "note": "共享 US5 日志入口。"
+      "note": "directoryNoteLogs"
     },
     {
       "target": "2600:1901:0:e402::/128",
       "kind": "IP-CIDR6",
       "group": "Datadog US5 日志",
-      "note": "共享 US5 日志入口。"
+      "note": "directoryNoteLogs"
     },
     {
       "target": "2600:1901:0:e7bf::/128",
       "kind": "IP-CIDR6",
       "group": "Datadog US5 日志",
-      "note": "共享 US5 日志入口。"
+      "note": "directoryNoteLogs"
     },
     {
       "target": "2600:1901:0:fd32::/128",
       "kind": "IP-CIDR6",
       "group": "Datadog US5 日志",
-      "note": "共享 US5 日志入口。"
+      "note": "directoryNoteLogs"
     },
     {
       "target": "34.149.66.128/26",
       "kind": "IP-CIDR",
       "group": "Datadog US5 日志",
-      "note": "共享 US5 日志入口。"
+      "note": "directoryNoteLogs"
     },
     {
       "target": "cdn.usefathom.com",
       "kind": "DOMAIN",
       "group": "Fathom",
-      "note": "可按主机名识别此端点。"
+      "note": "directoryNoteHostname"
     },
     {
       "target": "anthropic-com.ghost.io",
       "kind": "DOMAIN",
       "group": "Ghost",
-      "note": "可按主机名识别此端点。"
+      "note": "directoryNoteHostname"
     },
     {
       "target": "aiplatform.eu.rep.googleapis.com",
       "kind": "DOMAIN",
       "group": "Google Cloud",
-      "note": "区分 Anthropic 管理入口和 Google 管理入口。"
+      "note": "directoryNoteAdministration"
     },
     {
       "target": "aiplatform.googleapis.com",
       "kind": "DOMAIN",
       "group": "Google Cloud",
-      "note": "区分 Anthropic 管理入口和 Google 管理入口。"
+      "note": "directoryNoteAdministration"
     },
     {
       "target": "aiplatform.us.rep.googleapis.com",
       "kind": "DOMAIN",
       "group": "Google Cloud",
-      "note": "区分 Anthropic 管理入口和 Google 管理入口。"
+      "note": "directoryNoteAdministration"
     },
     {
       "target": "claude.googleapis.com",
       "kind": "DOMAIN",
       "group": "Google Cloud",
-      "note": "区分 Anthropic 管理入口和 Google 管理入口。"
+      "note": "directoryNoteAdministration"
     },
     {
       "target": "{region}-aiplatform.googleapis.com",
       "kind": "模板",
       "group": "Google Cloud",
-      "note": "区分 Anthropic 管理入口和 Google 管理入口。"
+      "note": "directoryNoteAdministration"
     },
     {
       "target": "accounts.google.com",
       "kind": "DOMAIN",
       "group": "Google 登录",
-      "note": "共享身份提供商。"
+      "note": "directoryNoteIdentity"
     },
     {
       "target": "*.au.intercom-attachments.com",
       "kind": "DOMAIN-WILDCARD",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "*.intercom-attachments-1.com",
       "kind": "DOMAIN-WILDCARD",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "*.intercom-attachments-2.com",
       "kind": "DOMAIN-WILDCARD",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "*.intercom-attachments-3.com",
       "kind": "DOMAIN-WILDCARD",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "*.intercom-attachments-4.com",
       "kind": "DOMAIN-WILDCARD",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "*.intercom-attachments-5.com",
       "kind": "DOMAIN-WILDCARD",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "*.intercom-attachments-6.com",
       "kind": "DOMAIN-WILDCARD",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "*.intercom-attachments-7.com",
       "kind": "DOMAIN-WILDCARD",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "*.intercom-attachments-8.com",
       "kind": "DOMAIN-WILDCARD",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "*.intercom-attachments-9.com",
       "kind": "DOMAIN-WILDCARD",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "*.intercom-attachments.eu",
       "kind": "DOMAIN-WILDCARD",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "*.intercom-messenger.com",
       "kind": "DOMAIN-WILDCARD",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "api-iam.au.intercom.io",
       "kind": "DOMAIN",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "api-iam.eu.intercom.io",
       "kind": "DOMAIN",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "api-iam.intercom.io",
       "kind": "DOMAIN",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "api-ping.intercom.io",
       "kind": "DOMAIN",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "api.au.intercom.io",
       "kind": "DOMAIN",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "api.eu.intercom.io",
       "kind": "DOMAIN",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "api.intercom.io",
       "kind": "DOMAIN",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "app.au.intercom.com",
       "kind": "DOMAIN",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "app.eu.intercom.com",
       "kind": "DOMAIN",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "app.intercom.com",
       "kind": "DOMAIN",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "app.intercom.io",
       "kind": "DOMAIN",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "downloads.au.intercomcdn.com",
       "kind": "DOMAIN",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "downloads.intercomcdn.com",
       "kind": "DOMAIN",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "downloads.intercomcdn.eu",
       "kind": "DOMAIN",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "fonts.intercomcdn.com",
       "kind": "DOMAIN",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "gifs.intercomcdn.com",
       "kind": "DOMAIN",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "intercom-sheets.com",
       "kind": "DOMAIN",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "intercom.help",
       "kind": "DOMAIN",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "js.intercomcdn.com",
       "kind": "DOMAIN",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "messenger-apps.au.intercom.io",
       "kind": "DOMAIN",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "messenger-apps.eu.intercom.io",
       "kind": "DOMAIN",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "messenger-apps.intercom.io",
       "kind": "DOMAIN",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "nexus-australia-websocket.intercom.io",
       "kind": "DOMAIN",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "nexus-europe-websocket.intercom.io",
       "kind": "DOMAIN",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "nexus-websocket-a.intercom.io",
       "kind": "DOMAIN",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "nexus-websocket-b.intercom.io",
       "kind": "DOMAIN",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "static.au.intercomassets.com",
       "kind": "DOMAIN",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "static.intercomassets.com",
       "kind": "DOMAIN",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "static.intercomassets.eu",
       "kind": "DOMAIN",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "uploads.au.intercomcdn.com",
       "kind": "DOMAIN",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "uploads.eu.intercomcdn.com",
       "kind": "DOMAIN",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "uploads.intercomcdn.com",
       "kind": "DOMAIN",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "uploads.intercomcdn.eu",
       "kind": "DOMAIN",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "uploads.intercomusercontent.com",
       "kind": "DOMAIN",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "via.intercom.io",
       "kind": "DOMAIN",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "video-messages.intercomcdn.com",
       "kind": "DOMAIN",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "widget.intercom.io",
       "kind": "DOMAIN",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "www.intercom-reporting.com",
       "kind": "DOMAIN",
       "group": "Intercom",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "fast.wistia.net",
       "kind": "DOMAIN",
       "group": "Intercom 可选嵌入",
-      "note": "第三方视频嵌入，仅在加载对应内容时使用。"
+      "note": "directoryNoteVideo"
     },
     {
       "target": "player.vimeo.com",
       "kind": "DOMAIN",
       "group": "Intercom 可选嵌入",
-      "note": "第三方视频嵌入，仅在加载对应内容时使用。"
+      "note": "directoryNoteVideo"
     },
     {
       "target": "www.youtube.com",
       "kind": "DOMAIN",
       "group": "Intercom 可选嵌入",
-      "note": "第三方视频嵌入，仅在加载对应内容时使用。"
+      "note": "directoryNoteVideo"
     },
     {
       "target": "{resource}.services.ai.azure.com",
       "kind": "模板",
       "group": "Microsoft Foundry",
-      "note": "具体资源的 /anthropic/ 路径。"
+      "note": "directoryNoteResource"
     },
     {
       "target": "api.parallel.ai",
       "kind": "DOMAIN",
       "group": "Parallel",
-      "note": "供应商公共 API，Claude 搜索在云端执行；客户端是否直连取决于具体功能。"
+      "note": "directoryNoteSearch"
     },
     {
       "target": "cdn.withpersona.com",
       "kind": "DOMAIN",
       "group": "Persona",
-      "note": "托管身份验证，依实际跳转。"
+      "note": "directoryNoteHostedAuth"
     },
     {
       "target": "inquiry.withpersona.com",
       "kind": "DOMAIN",
       "group": "Persona",
-      "note": "托管身份验证，依实际跳转。"
+      "note": "directoryNoteHostedAuth"
     },
     {
       "target": "stun.l.google.com",
       "kind": "DOMAIN",
       "group": "STUN",
-      "note": "可按主机名识别此端点。"
+      "note": "directoryNoteHostname"
     },
     {
       "target": "stun1.l.google.com",
       "kind": "DOMAIN",
       "group": "STUN",
-      "note": "可按主机名识别此端点。"
+      "note": "directoryNoteHostname"
     },
     {
       "target": "stun2.l.google.com",
       "kind": "DOMAIN",
       "group": "STUN",
-      "note": "可按主机名识别此端点。"
+      "note": "directoryNoteHostname"
     },
     {
       "target": "stun3.l.google.com",
       "kind": "DOMAIN",
       "group": "STUN",
-      "note": "可按主机名识别此端点。"
+      "note": "directoryNoteHostname"
     },
     {
       "target": "stun4.l.google.com",
       "kind": "DOMAIN",
       "group": "STUN",
-      "note": "可按主机名识别此端点。"
+      "note": "directoryNoteHostname"
     },
     {
       "target": "*.sentry-cdn.com",
       "kind": "DOMAIN-WILDCARD",
       "group": "Sentry",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "app.getsentry.com",
       "kind": "DOMAIN",
       "group": "Sentry",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "browser.sentry-cdn.com",
       "kind": "DOMAIN",
       "group": "Sentry",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "de.sentry.io",
       "kind": "DOMAIN",
       "group": "Sentry",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "js.sentry-cdn.com",
       "kind": "DOMAIN",
       "group": "Sentry",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "o<number>.ingest.de.sentry.io",
       "kind": "模板",
       "group": "Sentry",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "o<number>.ingest.sentry.io",
       "kind": "模板",
       "group": "Sentry",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "sentry.io",
       "kind": "DOMAIN",
       "group": "Sentry",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "us.sentry.io",
       "kind": "DOMAIN",
       "group": "Sentry",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "2600:1901:0:5e8a::/64",
       "kind": "IP-CIDR6",
       "group": "Sentry 事件入口",
-      "note": "共享组织事件接收端点。"
+      "note": "directoryNoteEvents"
     },
     {
       "target": "2600:1901:0:7edb::/64",
       "kind": "IP-CIDR6",
       "group": "Sentry 事件入口",
-      "note": "共享组织事件接收端点。"
+      "note": "directoryNoteEvents"
     },
     {
       "target": "34.102.210.18/32",
       "kind": "IP-CIDR",
       "group": "Sentry 事件入口",
-      "note": "共享组织事件接收端点。"
+      "note": "directoryNoteEvents"
     },
     {
       "target": "34.160.81.0/32",
       "kind": "IP-CIDR",
       "group": "Sentry 事件入口",
-      "note": "共享组织事件接收端点。"
+      "note": "directoryNoteEvents"
     },
     {
       "target": "mcp.shop.com",
       "kind": "DOMAIN",
       "group": "Shop",
-      "note": "按需连接器或用户页面。"
+      "note": "directoryNoteConnector"
     },
     {
       "target": "shop.app",
       "kind": "DOMAIN",
       "group": "Shop",
-      "note": "按需连接器或用户页面。"
+      "note": "directoryNoteConnector"
     },
     {
       "target": "api.sift.com",
       "kind": "DOMAIN",
       "group": "Sift",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "api3.siftscience.com",
       "kind": "DOMAIN",
       "group": "Sift",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "cdn.sift.com",
       "kind": "DOMAIN",
       "group": "Sift",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "console.sift.com",
       "kind": "DOMAIN",
       "group": "Sift",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "mcp.sift.com",
       "kind": "DOMAIN",
       "group": "Sift",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "api.statsig.com",
       "kind": "DOMAIN",
       "group": "Statsig",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "api.statsigcdn.com",
       "kind": "DOMAIN",
       "group": "Statsig",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "assetsconfigcdn.org",
       "kind": "DOMAIN",
       "group": "Statsig",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "beyondwickedmapping.org",
       "kind": "DOMAIN",
       "group": "Statsig",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "cdn.console.statsig.com",
       "kind": "DOMAIN",
       "group": "Statsig",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "cloudflare-dns.com",
       "kind": "DOMAIN",
       "group": "Statsig",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "console.statsig.com",
       "kind": "DOMAIN",
       "group": "Statsig",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "console.statsigcdn.com",
       "kind": "DOMAIN",
       "group": "Statsig",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "events.statsigapi.net",
       "kind": "DOMAIN",
       "group": "Statsig",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "featureassets.org",
       "kind": "DOMAIN",
       "group": "Statsig",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "featuregates.org",
       "kind": "DOMAIN",
       "group": "Statsig",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "idliststorage.blob.core.windows.net",
       "kind": "DOMAIN",
       "group": "Statsig",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "prodregistryv2.org",
       "kind": "DOMAIN",
       "group": "Statsig",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "statsigapi.net",
       "kind": "DOMAIN",
       "group": "Statsig",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "34.120.214.181/32",
       "kind": "IP-CIDR",
       "group": "Statsig 入站",
-      "note": "厂商共享 API 入口。"
+      "note": "directoryNoteSharedApi"
     },
     {
       "target": "34.128.128.0/29",
       "kind": "IP-CIDR",
       "group": "Statsig 入站",
-      "note": "厂商共享 API 入口。"
+      "note": "directoryNoteSharedApi"
     },
     {
       "target": "app.link.com",
       "kind": "DOMAIN",
       "group": "Stripe Link",
-      "note": "按需支付流程。"
+      "note": "directoryNotePayment"
     },
     {
       "target": "<custom-auth-domain>",
       "kind": "模板",
       "group": "WorkOS",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "<tenant>.authkit.app",
       "kind": "模板",
       "group": "WorkOS",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "api.workos.com",
       "kind": "DOMAIN",
       "group": "WorkOS",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "setup.workos.com",
       "kind": "DOMAIN",
       "group": "WorkOS",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "workoscdn.com",
       "kind": "DOMAIN",
       "group": "WorkOS",
-      "note": "厂商端点，具体调用取决于客户端和账户。"
+      "note": "directoryNoteAccount"
     },
     {
       "target": "age.yoti.com",
       "kind": "DOMAIN",
       "group": "Yoti",
-      "note": "按需年龄验证。"
+      "note": "directoryNoteAge"
     },
     {
       "target": "*.hcaptcha.com",
       "kind": "DOMAIN-WILDCARD",
       "group": "hCaptcha",
-      "note": "共享验证服务；API 也用于服务端校验。"
+      "note": "directoryNoteVerification"
     },
     {
       "target": "api.hcaptcha.com",
       "kind": "DOMAIN",
       "group": "hCaptcha",
-      "note": "共享验证服务；API 也用于服务端校验。"
+      "note": "directoryNoteVerification"
     },
     {
       "target": "hcaptcha.com",
       "kind": "DOMAIN",
       "group": "hCaptcha",
-      "note": "共享验证服务；API 也用于服务端校验。"
+      "note": "directoryNoteVerification"
     },
     {
       "target": "js.hcaptcha.com",
       "kind": "DOMAIN",
       "group": "hCaptcha",
-      "note": "共享验证服务；API 也用于服务端校验。"
+      "note": "directoryNoteVerification"
     },
     {
       "target": "statsig.anthropic.com",
       "kind": "DOMAIN",
       "group": "云端沙箱",
-      "note": "云端文件创建环境公开列出的主机。"
+      "note": "directoryNoteCloudFiles"
     },
     {
       "target": "*-review.googlesource.com",
       "kind": "DOMAIN-WILDCARD",
       "group": "安装与插件",
-      "note": "按安装方式、仓库和插件触发的共享服务。"
+      "note": "directoryNoteInstall"
     },
     {
       "target": "formulae.brew.sh",
       "kind": "DOMAIN",
       "group": "安装与插件",
-      "note": "按安装方式、仓库和插件触发的共享服务。"
+      "note": "directoryNoteInstall"
     },
     {
       "target": "github.com",
       "kind": "DOMAIN",
       "group": "安装与插件",
-      "note": "按安装方式、仓库和插件触发的共享服务。"
+      "note": "directoryNoteInstall"
     },
     {
       "target": "raw.githubusercontent.com",
       "kind": "DOMAIN",
       "group": "安装与插件",
-      "note": "按安装方式、仓库和插件触发的共享服务。"
+      "note": "directoryNoteInstall"
     },
     {
       "target": "registry.npmjs.org",
       "kind": "DOMAIN",
       "group": "安装与插件",
-      "note": "按安装方式、仓库和插件触发的共享服务。"
+      "note": "directoryNoteInstall"
     },
     {
       "target": "storage.googleapis.com",
       "kind": "DOMAIN",
       "group": "安装与插件",
-      "note": "按安装方式、仓库和插件触发的共享服务。"
+      "note": "directoryNoteInstall"
     }
   ]
 };

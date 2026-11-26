@@ -1,0 +1,32 @@
+{
+  "name": "isup-today",
+  "main": "worker/index.mjs",
+  "compatibility_date": "2026-11-23",
+  "vars": {"PORT_SCAN_TARGETS":"isup.today"},
+  "ratelimits": [
+    {"name":"PROBE_CREATE","namespace_id":"87101","simple":{"limit":4,"period":60}},
+    {"name":"PROBE_POLL","namespace_id":"87102","simple":{"limit":50,"period":60}},
+    {"name":"SHARE_CREATE","namespace_id":"87103","simple":{"limit":8,"period":60}},
+    {"name":"VOTE_WRITE","namespace_id":"87104","simple":{"limit":12,"period":60}},
+    {"name":"ALERT_WRITE","namespace_id":"87105","simple":{"limit":30,"period":60}},
+    {"name":"ALERT_TEST","namespace_id":"87106","simple":{"limit":3,"period":60}},
+    {"name":"SERVICE_SUGGEST_WRITE","namespace_id":"87107","simple":{"limit":4,"period":60}},
+    {"name":"PORT_SCAN","namespace_id":"87108","simple":{"limit":1,"period":60}}
+  ],
+  // Local Wrangler storage. Bind an owned KV namespace before configuring production.
+  "kv_namespaces": [{"binding":"SHARE_RESULTS","id":"00000000000000000000000000000001"}],
+  "d1_databases": [
+    {"binding":"OBSERVATIONS","database_name":"isup-observations","database_id":"00000000-0000-0000-0000-000000000002"}
+  ],
+  "queues": {
+    "producers": [{"binding":"ALERT_QUEUE","queue":"isup-alert-deliveries"}],
+    "consumers": [{"queue":"isup-alert-deliveries","max_batch_size":5,"max_batch_timeout":2,"max_retries":3}]
+  },
+  "triggers":{"crons":["*/2 * * * *","*/15 * * * *"]},
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/status", "/api/health", "/api/ip-lists", "/api/incidents", "/api/tools/*", "/api/ai-status", "/api/observe", "/api/region-history", "/api/provider-votes", "/api/services/suggest", "/api/maintenance", "/maintenance.ics", "/api/diagnostics/*", "/feed.xml", "/badge/*", "/api/shares", "/api/shares/*", "/api/alerts/*", "/r/*", "/t/*"]
+  }
+}

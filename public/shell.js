@@ -1,0 +1,478 @@
+import {route} from './routes.js';
+import {serviceProfiles} from './service-profiles.js';
+
+const $ = id => document.getElementById(id);
+const settingsKey = 'isup-settings';
+const watchKey = 'isup-watch';
+function read(key, fallback) {
+  try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
+  catch { return fallback; }
+}
+function save(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); }
+  catch { /* Session settings remain available. */ }
+}
+const settings = {...{theme:'system', language:'system', time:'local'}, ...read(settingsKey, {})};
+function readFollowed(fallback=[]) {
+  const saved=read(watchKey,fallback);
+  return new Set(Array.isArray(saved)?saved.filter(key=>typeof key==='string'):fallback);
+}
+let followed=readFollowed();
+const dictionaries = await Promise.all(['zh', 'en'].map(async lang => {
+  const response = await fetch('/i18n/' + lang + '.json');
+  return response.json();
+}));
+export function t(key, values = {}) {
+  const dictionary = dictionaries[document.documentElement.lang === 'en' ? 1 : 0];
+  const template = (values.n === 1 && dictionary[key + '_one']) || dictionary[key] || key;
+  return template.replace(/\{(\w+)\}/g, (match, name) => values[name] ?? match);
+}
+export function timeZonePreference() {
+  return settings.time === 'UTC' ? 'UTC' : undefined;
+}
+export function formatTime(value, options) {
+  return new Intl.DateTimeFormat(document.documentElement.lang, {
+    ...options, timeZone:timeZonePreference(),
+  }).format(new Date(value));
+}
+
+const services = Object.entries(serviceProfiles).map(([id, profile]) =>
+  [profile.name, '#network/' + id, 'navService_'+id, profile.category, null, null, profile.core.join(' · ')]);
+const providers = [
+  ['AWS','aws','#f59e0b'],['Azure','azure','#3b82f6'],['GCP','gcp','#22c55e'],
+  ['Cloudflare','cloudflare','#f97316'],['navAlibaba','alibaba','#a855f7'],['navTencent','tencent','#06b6d4'],
+].map(([name,id,color])=>[name,'#incidents?vendor='+id,null,null,color]);
+const regions = ['na','sa','eu','mea','asia','oc'].map(id=>['navRegion_'+id,'#region/'+id]);
+const statusLinks = [['cloudHeading','#cloud'],['incidents','#incidents'],['maintNav','#maint'],
+  ['aiOfficial','#ai'],['observeNav','#observe'],['region','#region/asia']];
+const overview = ['checkOverview','#network'];
+const split = [['splitCountry','#split/country','navCountryHint'],['splitMajor','#split/major','navMajorHint'],['rules','#network/rules','navRulesHint']];
+const hosts = ['hostList','#network/hosts'];
+const mine = [['exit','#mine/exit'],['speed','#mine/speed'],['leaks','#mine/leak'],['device','#mine/device'],['directory','#mine/dir']];
+const tools = [
+  ['navQuery',[['ip','#tools/ip'],['dns','#tools/dns'],['gdns','#tools/gdns'],['whois','#tools/whois'],['bgp','#tools/bgp']]],
+  ['navProbes',[['gping','#tools/gping'],['trace','#tools/trace'],['mtr','#tools/mtr'],['gtrace','#tools/gtrace']]],
+  ['navPorts',[['port','#tools/port'],['scan','#tools/scan']]],
+  ['navWeb',[['http','#tools/http']]],
+];
+const categories = ['assistant','api','cloud','dev'].map(category=>
+  ['serviceCategory'+category[0].toUpperCase()+category.slice(1),services.filter(item=>item[3]===category)]);
+const menus = {
+  status: [[null,statusLinks],['navProviders',providers]],
+  checks: [[null,[overview]],['splitNav',split],['navServices',services],['navResources',[hosts]]],
+  mine: [[null,mine]],
+  tools,
+};
+const megaMenus = {
+  ...menus,
+  status: [['navPages',statusLinks.slice(0,-1)],['navProviders',providers],['region',regions]],
+  mine: [['mine',mine]],
+  checks: [['splitNav',split],...categories],
+};
+const commands = [
+  ['navPages',[...statusLinks.slice(0,-1),overview,...split,hosts,['watch','#watch'],['about','#about']]],
+  ['mine',mine],['navProviders',providers],['region',regions],['navServices',services],
+  ['tools',tools.flatMap(([,items])=>items)],
+  ['navActions',[['requestService',openServiceRequest],['navSwitchTheme',switchTheme],['navSwitchLanguage',switchLanguage]]],
+];
+
+function anchor([key, href, , , color]) {
+  const link = document.createElement('a');
+  link.href = href;
+  link.textContent = href==='#cloud' && key==='cloudHeading' ? t('overview') : t(key);
+  if (color) {
+    const dot = document.createElement('span');
+    dot.className = 'nav-provider-dot';
+    dot.style.backgroundColor = color;
+    link.prepend(dot);
+  }
+  return link;
+}
+function matches(item, query, group) {
+  const [name,url,description,,,,hosts] = item;
+  return [typeof url === 'string' ? url : '', description, hosts, ...dictionaries.flatMap(words=>[
+    words[name] || name, words[description], words[group],
+  ])].some(value=>value?.toLowerCase().includes(query));
+}
+function section() {
+  const [page, sub] = route().parts;
+  if (page === 'mine' || (page === 'network' && sub === 'checks')) return 'mine';
+  if (page === 'network' || page === 'split') return 'checks';
+  if (page === 'tools') return 'tools';
+  if (['watch','about','shared'].includes(page)) return page;
+  return 'status';
+}
+let shownMenu;
+function renderMega() {
+  const nav = $('megaMenu').querySelector('nav');
+  const search = $('serviceMenuSearch');
+  const query = shownMenu==='checks' ? search.value.trim().toLowerCase() : '';
+  const blocks = [];
+  for (const [group,items] of megaMenus[shownMenu]) {
+    const matchesQuery = items.filter(item=>!query || matches(item,query,group));
+    if (!matchesQuery.length) continue;
+    const column = document.createElement('section');
+    const title = document.createElement('h2');
+    title.textContent = t(group);
+    column.append(title);
+    for (const item of matchesQuery) {
+      const link = anchor(item);
+      if (item[2]) {
+        const detail = document.createElement('small');
+        detail.textContent = t(item[2]);
+        link.append(detail);
+      }
+      column.append(link);
+    }
+    blocks.push(column);
+  }
+  if (!blocks.length) {
+    const empty = document.createElement('p');
+    empty.textContent = t('noMatch');
+    blocks.push(empty);
+  }
+  nav.replaceChildren(...blocks);
+}
+function toggleMenu(key) {
+  shownMenu = shownMenu === key ? null : key;
+  const panel = $('megaMenu');
+  panel.hidden = !shownMenu;
+  panel.dataset.section = shownMenu || '';
+  for (const control of document.querySelectorAll('[data-menu]')) {
+    control.setAttribute('aria-expanded', String(control.dataset.menu === shownMenu));
+  }
+  if (!shownMenu) return;
+  $('serviceMenuBar').hidden = shownMenu !== 'checks';
+  $('serviceMenuSearch').value = '';
+  $('serviceMenuCount').textContent = t('navServiceCount',{n:services.length});
+  renderMega();
+}
+function renderNav() {
+  const active = section();
+  const {parts, params} = route();
+  const [page, sub] = parts;
+  const target = page==='tools' && !sub ? '#tools/ip' : page==='mine' && !sub ? '#mine/exit' :
+    page==='network' && sub==='checks' ? '#mine/leak' : page==='split' && !sub ? '#split/country' : '#'+parts.join('/');
+  const selectedProvider = page==='incidents' && params.getAll('vendor').length===1 ? params.get('vendor') : null;
+  const groups = menus[active] || [];
+  $('subNav').parentElement.hidden = !groups.length;
+  $('subNav').replaceChildren(...groups.map(([heading,items])=>{
+    const group = document.createElement('div');
+    group.className = 'subnav-group';
+    if (heading) {
+      const label = document.createElement('span');
+      label.className = 'nav-group-label';
+      label.textContent = t(heading);
+      group.append(label);
+    }
+    for (const item of items) {
+      const link = anchor(item);
+      if ((item[1]===target && !selectedProvider) || (page==='region' && item[0]==='region') ||
+        (selectedProvider && item[1]==='#incidents?vendor='+selectedProvider)) link.setAttribute('aria-current','page');
+      group.append(link);
+    }
+    return group;
+  }));
+  const bottom = [
+    ['status','mobileStatus','#cloud'], ['checks','mobileChecks','#network'], ['mine','mine','#mine/exit'],
+    ['tools','mobileTools','#tools'], ['watch','mobileWatch','#watch'],
+  ];
+  $('bottomNav').replaceChildren(...bottom.map(([sectionId,label,href]) => {
+    const link = anchor([label,href]);
+    const namespace = 'http://www.w3.org/2000/svg';
+    const icon = document.createElementNS(namespace,'svg');
+    const symbol = document.createElementNS(namespace,'use');
+    icon.setAttribute('aria-hidden','true');
+    icon.setAttribute('focusable','false');
+    symbol.setAttribute('href','#shell-'+sectionId);
+    icon.append(symbol);
+    link.prepend(icon);
+    if (sectionId === active) link.setAttribute('aria-current', 'page');
+    return link;
+  }));
+  for (const link of document.querySelectorAll('[data-nav]')) {
+    link.setAttribute('aria-label',t(link.dataset.nav));
+    if (link.dataset.nav === active) link.setAttribute('aria-current','page');
+    else link.removeAttribute('aria-current');
+  }
+}
+export function isFollowed(id) { return followed.has(id); }
+export function followedKeys() { return [...followed]; }
+export function toggleFollow(id) {
+  const add=!isFollowed(id);
+  followed=readFollowed([...followed]);
+  if (add) followed.add(id);
+  else followed.delete(id);
+  save(watchKey, [...followed]);
+  renderWatch();
+  document.dispatchEvent(new Event('isup-watch'));
+}
+window.addEventListener('storage',event=>{
+  if (event.key!==watchKey && event.key!==null) return;
+  followed=readFollowed();
+  renderWatch();
+  document.dispatchEvent(new Event('isup-watch'));
+});
+function renderWatch() {
+  const badge = $('watchCount');
+  badge.hidden = !followed.size;
+  badge.textContent = followed.size;
+  $('watchLink').setAttribute('aria-label',followed.size ? t('watchListCount',{n:followed.size}) : t('watch'));
+}
+
+function queryTools(query) {
+  const components = query.split('.');
+  if (components.length===4 && components.every(part=>/^(0|[1-9]\d{0,2})$/.test(part) && Number(part)<=255)) {
+    return [query,['ip','gping','bgp']];
+  }
+  if (/^[\da-f:.]+$/i.test(query) && query.includes(':')) {
+    try {
+      const address = new URL('http://['+query+']/').hostname.slice(1,-1);
+      return [address,['ip','gping','bgp']];
+    } catch { return null; }
+  }
+  if (!/^[\p{L}\p{N}.-]+$/u.test(query) || !query.includes('.')) return null;
+  try {
+    const hostname = new URL('https://'+query).hostname.replace(/\.$/,'');
+    if (hostname.length<=253 && /[a-z]/i.test(hostname.split('.').at(-1)) &&
+      hostname.split('.').every(label=>/^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/i.test(label))) {
+      return [hostname,['dns','http','gping','whois']];
+    }
+  } catch { /* Keep ordinary text search available. */ }
+  return null;
+}
+
+let choice = 0;
+let searchItems = [];
+function selectCommand(scroll = false) {
+  const previous = $('paletteResults').querySelector('[aria-selected="true"]');
+  previous?.removeAttribute('data-selected');
+  previous?.setAttribute('aria-selected','false');
+  const selected = searchItems[choice];
+  if (!selected) {
+    $('paletteQuery').removeAttribute('aria-activedescendant');
+    return;
+  }
+  selected.dataset.selected = '';
+  selected.setAttribute('aria-selected','true');
+  $('paletteQuery').setAttribute('aria-activedescendant',selected.id);
+  if (scroll) selected.scrollIntoView({block:'nearest'});
+}
+function renderSearch() {
+  const query = $('paletteQuery').value.trim();
+  const direct = queryTools(query);
+  const groups = direct ? [['navQuery',direct[1].map(id=>[id,'#tools/'+id+'?target='+encodeURIComponent(direct[0]),null,null,null,query])],...commands] : commands;
+  searchItems = [];
+  const sections = [];
+  for (const [group, items] of groups) {
+    const options = items.filter(item=>!query || item[5] || matches(item,query.toLowerCase(),group));
+    if (!options.length) continue;
+    const section = document.createElement('div');
+    section.setAttribute('role','group');
+    section.setAttribute('aria-label',t(group));
+    const heading = document.createElement('div');
+    heading.className = 'palette-group-label';
+    heading.setAttribute('aria-hidden','true');
+    heading.textContent = t(group);
+    section.append(heading);
+    for (const [key,href,description,,,target] of options) {
+      const option = document.createElement(typeof href === 'function' ? 'button' : 'a');
+      option.className = 'palette-option';
+      option.id = 'palette-option-'+searchItems.length;
+      option.tabIndex = -1;
+      option.setAttribute('role','option');
+      option.setAttribute('aria-selected','false');
+      const name = document.createElement('strong');
+      name.textContent = target ? t('navTarget',{tool:t(key),target}) : t(key);
+      option.append(name);
+      if (description) {
+        const detail = document.createElement('small');
+        detail.textContent = t(description);
+        option.append(detail);
+      }
+      if (typeof href === 'function') {
+        option.type = 'button';
+        option.onclick = ()=>{
+          $('palette').close();
+          href();
+        };
+      } else option.href = href;
+      section.append(option);
+      searchItems.push(option);
+    }
+    sections.push(section);
+  }
+  $('paletteResults').replaceChildren(...sections);
+  $('paletteResults').scrollTop = 0;
+  $('paletteEmpty').hidden = !!searchItems.length;
+  selectCommand();
+}
+function openSearch() {
+  if ($('palette').open) return;
+  $('settings').close();
+  $('serviceRequest').close();
+  if (shownMenu) toggleMenu(shownMenu);
+  $('paletteQuery').value = '';
+  choice = 0;
+  renderSearch();
+  $('palette').showModal();
+  $('paletteQuery').focus();
+}
+function switchTheme() {
+  const dark = settings.theme === 'dark' || settings.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches;
+  updatePreference('theme',dark ? 'light' : 'dark');
+}
+function switchLanguage() {
+  updatePreference('language',document.documentElement.lang === 'en' ? 'zh' : 'en');
+}
+
+let serviceRequestStatus = '';
+let submissionId;
+function showRequestStatus(key) {
+  serviceRequestStatus = key;
+  $('serviceRequestStatus').textContent = key ? t(key) : '';
+  $('serviceRequestStatus').hidden = !key;
+}
+$('serviceRequestForm').addEventListener('input',()=>{ submissionId = null; });
+$('serviceRequestForm').addEventListener('submit',async event=>{
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = $('serviceRequestSubmit');
+  if (button.disabled) return;
+  const input = Object.fromEntries([...new FormData(form)].map(([key,value])=>[key,value.trim()]));
+  if (!input.name || !/^https:\/\//i.test(input.url)) {
+    showRequestStatus('requestServiceInvalid');
+    return;
+  }
+  const id = submissionId ||= crypto.randomUUID();
+  for (const field of form.elements) field.disabled = true;
+  showRequestStatus('requestServiceSending');
+  try {
+    const response = await fetch('/api/services/suggest',{
+      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...input,id}),
+    });
+    if (!response.ok) {
+      showRequestStatus(response.status===429 ? 'requestServiceLimited' :
+        response.status===400 ? 'requestServiceInvalid' : 'requestServiceUnavailable');
+      return;
+    }
+    form.reset();
+    submissionId = null;
+    form.hidden = true;
+    $('serviceRequestDone').hidden = false;
+    showRequestStatus('requestServiceSaved');
+    if ($('serviceRequest').open) $('serviceRequestDone').querySelector('button').focus();
+  } catch {
+    showRequestStatus('requestServiceUnavailable');
+  } finally {
+    for (const field of form.elements) field.disabled = false;
+  }
+});
+
+function openServiceRequest() {
+  const dialog = $('serviceRequest');
+  if (dialog.open) return;
+  const trigger = document.activeElement;
+  if (shownMenu) {
+    document.querySelector('[data-menu="' + shownMenu + '"]').focus();
+    toggleMenu(shownMenu);
+  } else if (trigger.closest('#palette')) $('openSearch').focus();
+  if ($('serviceRequestForm').hidden) {
+    $('serviceRequestForm').hidden = false;
+    $('serviceRequestDone').hidden = true;
+    showRequestStatus('');
+  }
+  dialog.showModal();
+}
+function applySettings() {
+  const initial = languageQuery();
+  const language = initial || (settings.language === 'system' ? (navigator.language.startsWith('en') ? 'en' : 'zh') : settings.language);
+  document.documentElement.lang = language === 'en' ? 'en' : 'zh-CN';
+  document.documentElement.dataset.theme = settings.theme;
+  for (const input of $('settings').querySelectorAll('input[type=radio]')) {
+    input.checked = input.value === (input.name === 'language' && initial || settings[input.name]);
+  }
+  for (const element of document.querySelectorAll('[data-copy]')) element.textContent = t(element.dataset.copy);
+  for (const element of document.querySelectorAll('[data-copy-placeholder]')) element.placeholder = t(element.dataset.copyPlaceholder);
+  for (const element of document.querySelectorAll('[data-copy-aria-label]')) element.setAttribute('aria-label',t(element.dataset.copyAriaLabel));
+  renderNav();
+  renderWatch();
+  showRequestStatus(serviceRequestStatus);
+  if (shownMenu) renderMega();
+  document.dispatchEvent(new Event('isup-settings'));
+}
+function languageQuery() {
+  const lang = new URLSearchParams(location.search).get('lang');
+  return ['zh','en'].includes(lang) ? lang : null;
+}
+function updatePreference(key,value) {
+  settings[key] = value;
+  if (key === 'language') {
+    const url = new URL(location.href);
+    url.searchParams.delete('lang');
+    history.replaceState(null,'',url);
+  }
+  save(settingsKey,settings);
+  applySettings();
+requestAnimationFrame(() => document.documentElement.removeAttribute('data-hydrating'));
+}
+$('settings').addEventListener('change',event=>{
+  const input = event.target;
+  if (input.matches('input[type=radio]')) updatePreference(input.name,input.value);
+});
+function closeFromBackdrop(event) {
+  const dialog = event.currentTarget;
+  if (event.target !== dialog) return;
+  const {top,left,right,bottom} = dialog.getBoundingClientRect();
+  if (event.clientY < top || event.clientY > bottom || event.clientX < left || event.clientX > right) dialog.close();
+}
+for (const id of ['settings','palette','serviceRequest']) $(id).addEventListener('click',closeFromBackdrop);
+$('openSettings').onclick = ()=>{
+  if (shownMenu) toggleMenu(shownMenu);
+  $('settings').showModal();
+  $('settings').querySelector('input:checked')?.focus();
+};
+$('openSearch').onclick = $('footerSearch').onclick = openSearch;
+for (const trigger of document.querySelectorAll('[data-menu]')) trigger.onclick = ()=>toggleMenu(trigger.dataset.menu);
+document.addEventListener('click', event => {
+  if (shownMenu && !event.target.closest('[data-menu], #megaMenu')) toggleMenu(shownMenu);
+  const destination = event.target.closest('a[href^="#"]');
+  if (destination) {
+    $('palette').close();
+    $('settings').close();
+    if (shownMenu) toggleMenu(shownMenu);
+  }
+});
+document.addEventListener('keydown', event=>{
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+    event.preventDefault();
+    openSearch();
+  } else if (event.key === 'Escape' && $('palette').open) {
+    event.preventDefault();
+    $('palette').close();
+  } else if (event.key === 'Escape' && shownMenu) {
+    const trigger = document.querySelector('[data-menu="' + shownMenu + '"]');
+    toggleMenu(shownMenu);
+    trigger.focus();
+  }
+});
+$('serviceMenuSearch').oninput = renderMega;
+for (const trigger of document.querySelectorAll('[data-request-service]')) trigger.onclick = openServiceRequest;
+$('paletteQuery').oninput = ()=>{choice=0;renderSearch();};
+$('paletteQuery').onkeydown = event=>{
+  if (!searchItems.length || event.isComposing) return;
+  if (['ArrowUp','ArrowDown'].includes(event.key)) {
+    event.preventDefault();
+    choice = Math.max(0,Math.min(searchItems.length-1,choice + (event.key==='ArrowUp' ? -1 : 1)));
+    selectCommand(true);
+  } else if (event.key === 'Enter') {
+    event.preventDefault();
+    searchItems[choice].click();
+  }
+};
+window.addEventListener('hashchange',renderNav);
+window.addEventListener('popstate',renderNav);
+const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K';
+for (const label of document.querySelectorAll('[data-shortcut]')) label.textContent = shortcut;
+applySettings();
+requestAnimationFrame(() => document.documentElement.removeAttribute('data-hydrating'));

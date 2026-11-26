@@ -1,0 +1,184 @@
+import {adapters} from './sources.mjs';
+import {asnInfo,registryQuery} from './registry.mjs';
+import {aiSources} from './ai-status.mjs';
+import {maintenanceAdapters} from './maintenance.mjs';
+import {calendarRegion,maintenanceCalendar} from './maintenance-calendar.mjs';
+import {connectionDetails,dnsProbe} from './diagnostics.mjs';
+import {lookupIpLists,refreshIpLists,relayLists} from './ip-lists.mjs';
+import {statusBadge,statusFeed} from './public-status.mjs';
+import {runGlobalping} from './globalping.mjs';
+import {portScan} from './port-scan.mjs';
+import {isSharePage,shareRequest} from './shares.mjs';
+import {observeResponse,recordObservations} from './observations.mjs';
+import {matchesRegion,refreshRegionHistory,regionHistoryResponse} from './region-history.mjs';
+import {siteHealth} from './site-health.mjs';
+import {serviceSuggestion} from './service-suggestions.mjs';
+import {providerVotes} from './provider-votes.mjs';
+import {recordAlertEvents} from './alert-events.mjs';
+import {alertSubscription,telegramUpdate} from './alert-subscriptions.mjs';
+import {consumeAlerts,enqueueAlerts} from './alert-delivery.mjs';
+import {regionIds} from '../public/region-history.js';
+
+const freshMs = 2 * 60 * 1000;
+const retainSeconds = 24 * 60 * 60;
+const scheduledOrigin='https://isup.today';
+const incidentsHeaders={'Cache-Control':'public, max-age=30','X-Content-Type-Options':'nosniff'};
+
+function cloudPayload(events) {
+  const sorted = events.sort((a,b)=>Number(b.active)-Number(a.active) ||
+    (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+  return {incidents:[...sorted.filter(event=>event.active),...sorted.filter(event=>!event.active).slice(0,30)]};
+}
+async function readSource(id, adapter, cache, origin, {namespace='status', age=freshMs, transform=cloudPayload, empty={incidents:[]}} = {}) {
+  const key = new Request(new URL('/api/' + namespace + '-cache/v1/' + id, origin));
+  let previous;
+  try {
+    const hit = await cache?.match(key);
+    if (hit) previous = await hit.json();
+  } catch {
+    // A cache outage should not prevent an upstream refresh.
+  }
+  if (previous && Date.now() - Date.parse(previous.fetchedAt) < age) return previous;
+  try {
+    const payload = transform(await adapter(fetch));
+    const source = {id,fetchedAt:new Date().toISOString(),availability:'fresh',...payload};
+    try {
+      await cache?.put(key, Response.json(source, {headers: {'Cache-Control': 'max-age=' + retainSeconds}}));
+    } catch {
+      // The live result remains useful even when the cache cannot be written.
+    }
+    return source;
+  } catch (error) {
+    console.warn('Official status source failed', id, error.message);
+    if (previous && Date.now() - Date.parse(previous.fetchedAt) < retainSeconds * 1000) {
+      return {...previous, availability: 'stale'};
+    }
+    return {id, fetchedAt: null, availability: 'unavailable', ...empty};
+  }
+}
+
+function maintenanceSources(cache,origin) {
+  return Promise.all(Object.entries(maintenanceAdapters).map(([id,adapter])=>
+    readSource(id,adapter,cache,origin,{namespace:'maintenance',age:60000,transform:payload=>payload,empty:{events:[]}})));
+}
+function incidentReaders(cache,origin) {
+  const reads=new Map();
+  const cloud=id=>{
+    if (!reads.has(id)) reads.set(id,readSource(id,adapters[id],cache,origin));
+    return reads.get(id);
+  };
+  const aiIncidents=async id=>{
+    const spec=aiSources[id];
+    const source=spec.source?await cloud(spec.source):await readSource(id,spec.readIncidents,cache,origin,{
+      namespace:'ai-incidents',transform:incidents=>({incidents}),
+    });
+    const events=spec.source?spec.forService(source.incidents):source.incidents;
+    return {...source,incidents:events.map(event=>({...event,id:spec.source?event.id:'ai:'+id+':'+event.id,ai:id}))};
+  };
+  return {cloud,aiIncidents};
+}
+
+async function publicIncidents(params,loadCloud) {
+  const vendors=[...new Set(params.getAll('vendor').filter(Boolean))];
+  const regions=params.getAll('region').filter(Boolean);
+  const [region]=regions;
+  if (vendors.some(id=>!Object.hasOwn(adapters,id)) || regions.length>1 ||
+      region && !regionIds.includes(region)) {
+    return Response.json({error:'Invalid vendor or region'},{status:400,headers:{'Cache-Control':'no-store'}});
+  }
+  const ids=vendors.length ? vendors : Object.keys(adapters);
+  const data=await Promise.all(ids.map(loadCloud));
+  const sources=data.map(({id,availability,fetchedAt})=>({id,availability,fetchedAt}));
+  const incidents=data.flatMap(source=>source.incidents).filter(event=>!region || matchesRegion(event,region))
+    .sort((a,b)=>Number(b.active)-Number(a.active) || (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+  return Response.json({sources,incidents},{headers:incidentsHeaders});
+}
+
+export default {
+  scheduled(controller,env,context) {
+    if (controller.cron==='*/15 * * * *') {
+      context.waitUntil(refreshRegionHistory(env.OBSERVATIONS,adapters));
+      context.waitUntil(refreshIpLists(env));
+    }
+    if (controller.cron==='*/2 * * * *') {
+      context.waitUntil(recordObservations(env,controller.scheduledTime));
+      if (env.ALERT_EVENT_COLLECTION==='true') {
+        const {cloud,aiIncidents}=incidentReaders(globalThis.caches?.default,scheduledOrigin);
+        context.waitUntil(recordAlertEvents(env,controller.scheduledTime,cloud,aiIncidents).finally(()=>enqueueAlerts(env)));
+      }
+    }
+  },
+  queue(batch,env) {
+    return consumeAlerts(batch,env);
+  },
+  async fetch(request, env, context) {
+    const url = new URL(request.url);
+    if (url.pathname==='/api/alerts/telegram/update') return telegramUpdate(request,env);
+    if (/^\/api\/alerts\/(webhook|email|telegram|push)$/.test(url.pathname)) return alertSubscription(request,env);
+    if (url.pathname==='/api/health') return siteHealth(request,env,context);
+    if (url.pathname==='/api/services/suggest') return serviceSuggestion(request,env);
+    if (url.pathname==='/api/provider-votes') return providerVotes(request,env);
+    if (url.pathname === '/api/shares' || url.pathname.startsWith('/api/shares/')) return shareRequest(request,env);
+    if (isSharePage(url.pathname)) {
+      const asset=await env.ASSETS.fetch(request);
+      const headers=new Headers(asset.headers);
+      headers.set('X-Robots-Tag','noindex, nofollow');
+      return new Response(asset.body,{status:asset.status,headers});
+    }
+    if (url.pathname === '/api/tools/probes') return runGlobalping(request,env);
+    if (url.pathname.startsWith('/api/tools/probes/')) return runGlobalping(request,env,url.pathname.slice('/api/tools/probes/'.length));
+    if (url.pathname === '/api/tools/port-scan') return portScan(request,env);
+    if (url.pathname.startsWith('/api/tools/port-scan/')) return portScan(request,env,url.pathname.slice('/api/tools/port-scan/'.length));
+    if (url.pathname === '/api/tools/rdap') return registryQuery(request,'rdap');
+    if (url.pathname === '/api/tools/bgp') return registryQuery(request,'bgp');
+    if (url.pathname === '/api/tools/asn') return asnInfo(request);
+    if (url.pathname === '/api/diagnostics/relays') return relayLists(request,env,context);
+    if (url.pathname === '/api/ip-lists') return lookupIpLists(request,env,context);
+    if (url.pathname === '/api/diagnostics/connection') return connectionDetails(request);
+    if (url.pathname === '/api/diagnostics/dns') return dnsProbe(request);
+    if (url.pathname.startsWith('/api/diagnostics/dns/')) return dnsProbe(request,url.pathname.split('/').at(-1));
+    if (url.pathname==='/maintenance.ics') {
+      if (!['GET','HEAD'].includes(request.method)) return new Response(null,{status:405,headers:{Allow:'GET, HEAD'}});
+      const region=calendarRegion(url.searchParams);
+      const sources=region===null?[]:await maintenanceSources(globalThis.caches?.default,url.origin);
+      return maintenanceCalendar(request,sources,region);
+    }
+    const badge = url.pathname.startsWith('/badge/');
+    const feed = url.pathname === '/feed.xml';
+    if (!badge && !feed && !['/api/status','/api/incidents','/api/ai-status','/api/maintenance','/api/observe','/api/region-history'].includes(url.pathname)) return env.ASSETS.fetch(request);
+    if (request.method !== 'GET') return new Response(null, {status: 405, headers: {Allow: 'GET'}});
+    const cache = globalThis.caches?.default;
+    if (url.pathname === '/api/region-history') return regionHistoryResponse(request,env.OBSERVATIONS);
+    if (url.pathname === '/api/maintenance') {
+      const sources=await maintenanceSources(cache,url.origin);
+      return Response.json({sources},{headers:{'Cache-Control':'public, max-age=30','X-Content-Type-Options':'nosniff'}});
+    }
+    const {cloud,aiIncidents}=incidentReaders(cache,url.origin);
+    if (url.pathname === '/api/incidents') return publicIncidents(url.searchParams,cloud);
+    if (url.pathname === '/api/observe') return observeResponse(env,cloud);
+    const ai = async id=>{
+      const spec=aiSources[id];
+      let result;
+      if (spec.source) {
+        const source = await cloud(spec.source);
+        result = {id,fetchedAt:source.fetchedAt,availability:source.availability,
+          ...(source.availability === 'unavailable' ? {components:[]} : spec.fromEvents(source.incidents))};
+      } else {
+        result = await readSource(id,spec.read,cache,url.origin,{
+          namespace:'ai-status',age:60000,transform:payload=>payload,empty:{components:[]},
+        });
+      }
+      return {...result,name:spec.name,url:spec.url};
+    };
+    if (badge) return statusBadge(url,cloud,ai);
+    if (feed) return statusFeed(url,cloud,aiIncidents);
+    if (url.pathname === '/api/ai-status') {
+      const services = await Promise.all(Object.keys(aiSources).map(ai));
+      return Response.json({services},{headers:{'Cache-Control':'public, max-age=30','X-Content-Type-Options':'nosniff'}});
+    }
+    const providers = await Promise.all(Object.keys(adapters).map(cloud));
+    return Response.json({providers}, {
+      headers: {'Cache-Control': 'public, max-age=45', 'X-Content-Type-Options': 'nosniff'},
+    });
+  },
+};

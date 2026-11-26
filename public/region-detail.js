@@ -1,0 +1,260 @@
+import {formatTime,isFollowed,t,timeZonePreference,toggleFollow} from './shell.js';
+import {route} from './routes.js';
+import {calendarDays,regionalEvent,regionalMetrics,regionIds} from './region-history.js';
+import {vendors,watchRegions} from './watch-targets.js';
+import {vendorColors,regionColors} from './incident-trends.js';
+import {areas} from './region-classification.js';
+
+const $=id=>document.getElementById(id);
+const day=86400000;
+let region;
+let current=new Map();
+let archive=new Map();
+let state='waiting';
+let lastRequest=0;
+let controller;
+
+function node(tag,content,className) {
+  const el=document.createElement(tag);
+  if (content!==null && content!==undefined) el.textContent=content;
+  if (className) el.className=className;
+  return el;
+}
+function label(id) {
+  return t(watchRegions[id]?.[0] || (id==='global'?'regionGlobalOnly':'regionUnspecified'));
+}
+function vendorName(id) {
+  return ['alibaba','tencent'].includes(id)?t('aboutProvider_'+id):vendors[id];
+}
+const eventDate=event=>Math.max(...[event.endedAt,event.updatedAt,event.startedAt].map(value=>Date.parse(value) || 0));
+const duration=value=>{
+  if (!Number.isFinite(value)) return '—';
+  const minutes=Math.round(value/60000);
+  const hours=Math.floor(minutes/60);
+  return hours?t('regionHoursMinutes',{hours,minutes:minutes%60}):t('regionMinutes',{minutes});
+};
+function calendarStrip(days,levels) {
+  const strip=node('div',null,'region-strip');
+  strip.setAttribute('role','img');
+  const labels=[];
+  const dateOptions={month:'short',day:'numeric'};
+  for (const [{start},level] of days.map((day,index)=>[day,levels[index]])) {
+    const point=node('span');
+    point.dataset.level=level;
+    const description=formatTime(start,dateOptions)+' · '+t('regionDay_'+level);
+    point.title=description;
+    point.setAttribute('aria-hidden','true');
+    labels.push(description);
+    strip.append(point);
+  }
+  strip.setAttribute('aria-label',labels.join('; '));
+  return strip;
+}
+function mergedEvents(vendor,now) {
+  const history=archive.get(vendor);
+  const live=current.get(vendor);
+  const result=new Map((history?.events || []).map(event=>{
+    const stillObserved=live?.availability!=='fresh' && event.archivedSeenAt===history.sampledAt && now-history.sampledAt<45*60000;
+    const active=event.active && stillObserved;
+    return [event.id,{...event,active,lastKnownEnd:event.active && !active?event.archivedSeenAt:undefined}];
+  }));
+  for (const event of live?.incidents || []) {
+    if (!regionalEvent(event,region)) continue;
+    const cached=live.availability!=='fresh' && event.active;
+    if (!cached || !result.has(event.id)) result.set(event.id,{
+      ...event,active:event.active && !cached,lastKnownEnd:cached?Date.parse(live.fetchedAt):undefined,
+    });
+  }
+  return [...result.values()];
+}
+function trendTable(rows,days) {
+  const table=$('regionTrendTable');
+  const selected=table.contains(document.activeElement)?document.activeElement.dataset.vendor:null;
+  const head=node('thead');
+  head.setAttribute('role','rowgroup');
+  const headers=head.insertRow();
+  headers.setAttribute('role','row');
+  for (const field of ['vendor','serviceState','last30','regionEstimatedAvailability','regionRecovery','incidents']) {
+    const th=node('th',t(field));
+    th.scope='col';
+    th.setAttribute('role','columnheader');
+    headers.append(th);
+  }
+  const body=node('tbody');
+  body.setAttribute('role','rowgroup');
+  function cell(value,field) {
+    const td=node('td');
+    td.setAttribute('role','cell');
+    if (field) {
+      const key=node('span',t(field),'region-cell-key');
+      key.setAttribute('aria-hidden','true');
+      td.append(key);
+    }
+    td.append(value);
+    return td;
+  }
+  for (const {vendor,live,events,stats} of rows) {
+    const row=body.insertRow();
+    row.setAttribute('role','row');
+    const name=node('th');
+    name.scope='row';
+    name.setAttribute('role','rowheader');
+    const link=node('a',vendorName(vendor),'region-vendor-link');
+    link.href='#incidents?'+new URLSearchParams({vendor,region});
+    link.dataset.vendor=vendor;
+    link.style.setProperty('--vendor-color',vendorColors[vendor]);
+    name.append(link);
+    const checked=live?.availability;
+    const eventsNow=events.filter(event=>event.active);
+    const outage=eventsNow.some(event=>event.kind==='incident');
+    const unlocated=region!=='global' && region!=='unspecified' &&
+      live?.incidents.some(event=>event.active && event.kind==='incident' && event.unspecified && !regionalEvent(event,region));
+    const statusKey=!live?'getting':checked==='stale'?'dataStale':checked!=='fresh'?'sourceUnavailable':
+      outage?'incidentReported':unlocated?'unlocatedOutage':eventsNow.length?'maintenance':'noPublicOutage';
+    const tone=checked!=='fresh'?'unknown':outage?'degraded':eventsNow.length || unlocated?'unknown':'operational';
+    const state=node('span',t(statusKey),'service-status '+tone);
+    const statusCell=cell(state);
+    const stripCell=cell(calendarStrip(days,stats.daily));
+    stripCell.className='region-strip-cell';
+    const availability=cell(stats.availability===null?'—':
+      new Intl.NumberFormat(document.documentElement.lang,{style:'percent',maximumFractionDigits:2}).format(stats.availability/100),'regionEstimatedAvailability');
+    const recovery=cell(duration(stats.recovery),'regionRecovery');
+    if (stats.recovered) recovery.title=t('regionRecoveredSamples',{n:stats.recovered});
+    row.append(name,statusCell,stripCell,availability,recovery,cell(String(stats.count),'incidents'));
+  }
+  table.replaceChildren(head,body);
+  if (selected) table.querySelector('[data-vendor="'+selected+'"]')?.focus({preventScroll:true});
+}
+function recentAndLocations(events,cutoff) {
+  const list=$('regionRecent');
+  const focused=list.contains(document.activeElement)?document.activeElement.href:null;
+  const latest=events.filter(event=>event.active || Math.max(eventDate(event),event.lastKnownEnd || 0)>=cutoff)
+    .sort((a,b)=>Number(b.active)-Number(a.active) || eventDate(b)-eventDate(a));
+  const links=latest.slice(0,8).map(event=>{
+    const link=node('a',null,'region-recent-row');
+    link.href='/incidents/'+encodeURIComponent(event.id);
+    const title=node('strong',event.title);
+    title.lang='en';
+    const date=eventDate(event);
+    const shown=date?(event.dateOnly?new Date(date).toISOString().slice(0,10):
+      formatTime(date,{dateStyle:'medium',timeStyle:'short'})):t('timelineUnknown');
+    link.append(node('small',vendorName(event.provider)+' · '+shown),title);
+    return link;
+  });
+  list.replaceChildren(...(links.length?links:[node('p',t('regionNoEvents'),'tool-result-note')]));
+  if (focused) links.find(link=>link.href===focused)?.focus({preventScroll:true});
+  const places=new Map();
+  for (const event of latest) {
+    for (const location of new Set(event.locations || [])) {
+      if (!location || location.length>96 || /[\[\]\r\n]/.test(location) || location===event.title) continue;
+      if (watchRegions[region] && !areas([location]).regions.includes(region)) continue;
+      places.set(location,(places.get(location) || 0)+1);
+    }
+  }
+  const tags=[...places].sort((a,b)=>b[1]-a[1] || a[0].localeCompare(b[0])).slice(0,14).map(([place,count])=>{
+    const tag=node('span',place+' ');
+    tag.append(node('strong',count));
+    return tag;
+  });
+  $('regionLocations').replaceChildren(...(tags.length?tags:[node('p',t('noLocation'),'tool-result-note')]));
+}
+function render() {
+  if (!region) return;
+  const title=$('regionTitle');
+  title.textContent=label(region);
+  title.style.setProperty('--region-color',regionColors[region]);
+  document.title=title.textContent+' · isup.today';
+  const tabs=$('regionDetailTabs');
+  const focused=tabs.contains(document.activeElement)?document.activeElement.hash:null;
+  tabs.replaceChildren(...regionIds.map(id=>{
+    const link=node('a',label(id),'service-pill');
+    link.href='#region/'+id;
+    if (region===id) link.setAttribute('aria-current','page');
+    return link;
+  }));
+  if (focused) [...tabs.children].find(link=>link.hash===focused)?.focus({preventScroll:true});
+  const follow=$('regionFollow');
+  const key='region:'+region;
+  const starred=isFollowed(key);
+  follow.hidden=!watchRegions[region];
+  follow.textContent=(starred?'★ ':'☆ ')+t(starred?'following':'follow');
+  follow.setAttribute('aria-pressed',String(starred));
+  follow.onclick=()=>toggleFollow(key);
+  $('regionEvents').href='#incidents?region='+region;
+  const now=Date.now();
+  const days=calendarDays(now,timeZonePreference()==='UTC');
+  const tracked=Object.keys(vendors).map(vendor=>{
+    const events=mergedEvents(vendor,now);
+    const live=current.get(vendor);
+    return {vendor,live,events,stats:regionalMetrics(events,archive.get(vendor),days,now)};
+  });
+  const events=tracked.flatMap(row=>row.events);
+  const fresh=tracked.filter(row=>row.live?.availability==='fresh');
+  const ongoing=fresh.flatMap(row=>row.events).filter(event=>event.active && event.kind==='incident');
+  const past=offset=>events.filter(event=>eventDate(event)>=now-offset*day && eventDate(event)<=now).length;
+  const figures=[
+    [t('ongoing'),fresh.length?ongoing.length:'—'],[t('last7'),past(7)],[t('last30'),tracked.reduce((sum,row)=>sum+row.stats.count,0)],
+    [t('regionAffectedVendors'),fresh.length?new Set(ongoing.map(event=>event.provider)).size+'/'+fresh.length:'—'],
+  ];
+  $('regionMetrics').replaceChildren(...figures.map(([name,value])=>{
+    const section=node('div');
+    section.append(node('strong',value),node('span',name));
+    return section;
+  }));
+  $('regionHistoryNote').textContent=t(state==='waiting'?'loading':state==='error'?'regionArchiveUnavailable':
+    tracked.every(row=>row.stats.availability!==null)?'regionWindowReady':'regionCoveragePending');
+  trendTable(tracked,days);
+  recentAndLocations(events,days[0].start);
+}
+async function refresh() {
+  if (!navigator.onLine || !region || controller || document.hidden || Date.now()-lastRequest<45000) return;
+  const id=region;
+  lastRequest=Date.now();
+  const request=new AbortController();
+  controller=request;
+  const signal=AbortSignal.any([request.signal,AbortSignal.timeout(15000)]);
+  try {
+    const response=await fetch('/api/region-history?region='+id,{signal});
+    if (!response.ok) throw Error('Region history unavailable');
+    const result=await response.json();
+    if (controller!==request || signal.aborted) return;
+    if (result.region!==id || !Array.isArray(result.providers)) throw Error('Invalid region history');
+    archive=new Map(result.providers.map(source=>[source.id,source]));
+    state='ready';
+  } catch {
+    if (controller===request) state='error';
+  } finally {
+    if (controller===request) {controller=null;render();}
+  }
+}
+function navigate() {
+  const [page,slug]=route().parts;
+  const next=page==='region'?(regionIds.includes(slug)?slug:'asia'):null;
+  if (next===region) return;
+  controller?.abort();
+  controller=null;
+  region=next;
+  archive=new Map();
+  state=navigator.onLine?'waiting':'error';
+  lastRequest=0;
+  render();
+  void refresh();
+}
+window.addEventListener('hashchange',navigate);
+window.addEventListener('popstate',navigate);
+window.addEventListener('offline',()=>{
+  controller?.abort();
+  controller=null;
+  if (state==='waiting') state='error';
+  render();
+});
+window.addEventListener('online',()=>{lastRequest=0;void refresh();});
+document.addEventListener('visibilitychange',refresh);
+document.addEventListener('isup-settings',render);
+document.addEventListener('isup-watch',render);
+document.addEventListener('isup-cloud-data',event=>{
+  current=new Map(event.detail.map(source=>[source.id,source]));
+  render();
+});
+setInterval(refresh,60000);
+navigate();

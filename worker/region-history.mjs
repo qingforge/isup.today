@@ -1,0 +1,86 @@
+const day=86400000;
+const retention=45*day;
+const maxGap=45*60000;
+const regions=new Set(['all','na','sa','eu','mea','asia','oc','global','unspecified']);
+
+export function archiveTime(event) {
+  return Math.max(...[event.endedAt,event.updatedAt,event.startedAt].map(value=>Date.parse(value) || 0));
+}
+export function matchesRegion(event,region) {
+  if (region==='all') return true;
+  if (region==='global') return event.global;
+  if (region==='unspecified') return event.unspecified && !event.global && !event.regions.length;
+  return event.global || event.regions.includes(region);
+}
+export async function refreshRegionHistory(db,adapters,fetcher=fetch) {
+  await Promise.all(Object.entries(adapters).map(async ([provider,adapter])=>{
+    try {
+      await archiveVendor(db,provider,await adapter(fetcher),Date.now());
+    } catch (error) {
+      console.warn('Regional archive source failed',provider,error.message);
+    }
+  }));
+  const cutoff=Date.now()-retention;
+  await db.prepare('DELETE FROM status_history_events WHERE event_time<? AND sampled_at<?').bind(cutoff,cutoff).run();
+}
+
+export async function archiveVendor(db,vendor,events,sampledAt) {
+  const retained=events.map(event=>({event,time:archiveTime(event)}))
+    .filter(({event,time})=>event.active || time>=sampledAt-retention);
+  const statements=[];
+  for (let start=0;start<retained.length;start+=64) {
+    const batch=JSON.stringify(retained.slice(start,start+64));
+    statements.push(db.prepare(`INSERT INTO status_history_events(provider,event_id,sampled_at,event_time,active,payload)
+      SELECT ?,json_extract(value,'$.event.id'),?,json_extract(value,'$.time'),
+        json_extract(value,'$.event.active'),json_extract(value,'$.event')
+      FROM json_each(?) WHERE true ON CONFLICT(provider,event_id) DO UPDATE SET
+      sampled_at=excluded.sampled_at,event_time=excluded.event_time,active=excluded.active,payload=excluded.payload
+      WHERE excluded.sampled_at >= status_history_events.sampled_at AND
+      (excluded.active=1 OR status_history_events.payload<>excluded.payload)`)
+      .bind(vendor,sampledAt,batch));
+  }
+  const update=db.prepare(`INSERT INTO status_history_sources(provider,coverage_start,sampled_at) VALUES (?,?,?)
+    ON CONFLICT(provider) DO UPDATE SET coverage_start=CASE
+      WHEN excluded.sampled_at-status_history_sources.sampled_at>? THEN excluded.coverage_start
+      ELSE status_history_sources.coverage_start END, sampled_at=excluded.sampled_at
+    WHERE excluded.sampled_at >= status_history_sources.sampled_at`).bind(vendor,sampledAt,sampledAt,maxGap);
+  await db.batch([...statements,update]);
+}
+export async function regionHistoryResponse(request,db) {
+  const params=new URL(request.url).searchParams;
+  const region=params.get('region');
+  const headers={'Cache-Control':'public, max-age=45','X-Content-Type-Options':'nosniff'};
+  if (params.has('event')) {
+    const id=params.get('event');
+    const match=id.match(/^(aws|azure|gcp|cloudflare|alibaba|tencent):[^\u0000-\u001f\u007f]{1,450}$/u);
+    if (!match) return Response.json({error:'Invalid event'},{status:400,headers});
+    try {
+      const row=await db.prepare('SELECT payload,sampled_at FROM status_history_events WHERE provider=? AND event_id=?').bind(match[1],id).first();
+      if (!row) return Response.json({error:'Event not found'},{status:404,headers});
+      return Response.json({event:{...JSON.parse(row.payload),archivedSeenAt:row.sampled_at}},{headers});
+    } catch {
+      return Response.json({error:'History unavailable'},{status:503,headers});
+    }
+  }
+  if (!regions.has(region)) return Response.json({error:'Invalid region'},{status:400,headers});
+  const now=Date.now();
+  try {
+    const [sources,events]=await db.batch([
+      db.prepare('SELECT provider,coverage_start,sampled_at FROM status_history_sources'),
+      db.prepare(`SELECT provider,sampled_at,payload FROM status_history_events
+        WHERE event_time>=? OR (active=1 AND sampled_at>=?) ORDER BY event_time DESC`).bind(now-retention,now-retention),
+    ]);
+    const read=new Map(sources.results.map(row=>[row.provider,{
+      id:row.provider,coverageStart:row.coverage_start,sampledAt:row.sampled_at,events:[],
+    }]));
+    for (const row of events.results) {
+      const event=JSON.parse(row.payload);
+      const source=read.get(row.provider);
+      if (!source || !matchesRegion(event,region)) continue;
+      source.events.push({...event,archivedSeenAt:row.sampled_at});
+    }
+    return Response.json({region,providers:[...read.values()]},{headers});
+  } catch {
+    return Response.json({error:'History unavailable'},{status:503,headers});
+  }
+}

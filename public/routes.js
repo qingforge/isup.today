@@ -1,0 +1,43 @@
+const paths = [
+  [/^\/(?:status\/)?observe$/, 'observe'],
+  [/^\/status\/ai$/, 'ai'],
+  [/^\/status\/maintenance$/, 'maint'],
+  [/^\/status\/incidents$/, 'incidents'],
+  [/^\/status\/region\/([a-z]+)$/, 'region/'],
+  [/^\/check\/split(?:\/(country|major))?$/, 'split/'],
+  [/^\/check(?:\/(.*))?$/, 'network/'],
+  [/^\/me(?:\/([a-z]+))?$/, 'mine/'],
+  [/^\/tools\/ping$/, 'tools/gping'],
+  [/^\/tools(?:\/([a-z]+))?$/, 'tools/'],
+  [/^\/about(?:\/(api|privacy|health))?$/, 'about/'],
+  [/^\/(watch)$/, ''],
+];
+
+export function route() {
+  const [hash, query] = location.hash.slice(1).split('?');
+  if (hash) {
+    const parts = hash.split('/');
+    if (parts[0] === 'tools' && parts[1] === 'ping') parts[1] = 'gping';
+    return {parts, params: new URLSearchParams(query)};
+  }
+  const pathname = location.pathname.replace(/\/$/, '');
+  const params=new URLSearchParams(location.search);
+  const report=pathname.match(/^\/r\/([^/]+)$/);
+  if (report) return {parts:['shared','egress',report[1]],params};
+  const measurement=pathname.match(/^\/t\/([^/]+)\/([^/]+)$/);
+  if (measurement) return {parts:['shared',measurement[1],measurement[2]],params};
+  const incident=pathname.match(/^\/incidents\/([^/]+)$/);
+  if (incident) {
+    try {
+      const id=decodeURIComponent(incident[1]);
+      params.set('event',id);
+      params.set('vendor',id.split(':')[0]);
+    } catch {}
+    return {parts:['incidents'],params};
+  }
+  for (const [pattern, prefix] of paths) {
+    const match = pathname.match(pattern);
+    if (match) return {parts: (prefix + (match[1] || '')).replace(/\/$/, '').split('/'), params};
+  }
+  return {parts: ['cloud'], params};
+}

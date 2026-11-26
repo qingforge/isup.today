@@ -1,0 +1,94 @@
+const shellCache = 'isup-shell-v62';
+const statusCache = 'isup-public-status-v1';
+const statusPath = '/api/status';
+const shell = [
+  '/', '/manifest.webmanifest',
+  '/style.css', '/dashboard.css', '/network.css', '/workspace.css', '/console.css',
+  '/app.js', '/atlas.js', '/catalog.js', '/console-state.js', '/routes.js', '/shell.js',
+  '/dashboard.js', '/map-paths.js', '/about.js', '/ai-status.js', '/maintenance.js', '/watch.js', '/watch-targets.js', '/watch-alerts.js', '/split.js',
+  '/sharing.js', '/share-model.js', '/service-profiles.js',
+  '/observe.js',
+  '/region-detail.js', '/region-history.js', '/region-classification.js',
+  '/incident-trends.js',
+  '/provider-candidates.js', '/provider-votes.js',
+  '/speed.js', '/speed-measure.js', '/device-info.js', '/probes.js', '/dns-compare.js', '/port-groups.js', '/scan-results.js',
+  '/rule-export.js', '/toolbox.js', '/probe-results.js', '/http-results.js', '/http-target.js', '/registry-results.js', '/ip-ownership.js', '/ip-address.js', '/ip-lists.js', '/egress-assessment.js', '/discovery.js',
+  '/i18n/en.json', '/i18n/zh.json',
+  '/data/apple-relay.json', '/data/asn-types.json', '/data/cloud-ip-ranges.json', '/data/region-heuristics.json',
+  '/media/app-192.png', '/media/app-512.png', '/media/activity.svg', '/media/alibaba.svg',
+  '/media/aws.svg', '/media/azure.svg', '/media/claude.svg', '/media/cloud.svg',
+  '/media/cloudflare.svg', '/media/external-link.svg', '/media/filter.svg', '/media/gcp.svg',
+  '/media/git-branch.svg', '/media/globe.svg', '/media/globe.webp', '/media/google.svg',
+  '/media/layers.svg', '/media/link.svg', '/media/list.svg', '/media/map-pin.svg',
+  '/media/openai.svg', '/media/play.svg', '/media/server.svg', '/media/tencent.png',
+  '/media/tool.svg', '/media/world-land.webp',
+];
+const shellPaths = new Set(shell);
+self.addEventListener('install',event=>{
+  event.waitUntil(caches.open(shellCache).then(cache=>cache.addAll(shell.map(path=>new Request(path,{cache:'reload'})))));
+});
+self.addEventListener('activate',event=>{
+  event.waitUntil((async()=>{
+    for (const key of await caches.keys()) {
+      if (key.startsWith('isup-shell-') && key!==shellCache) await caches.delete(key);
+    }
+    await self.clients.claim();
+  })());
+});
+
+async function fromNetwork(request,cacheName,path) {
+  try {
+    const response=await fetch(request);
+    if (response.ok || response.status<500) return response;
+    const cache=await caches.open(cacheName);
+    return await cache.match(path) || response;
+  } catch {
+    const cache=await caches.open(cacheName);
+    return await cache.match(path) || Response.error();
+  }
+}
+
+self.addEventListener('fetch',event=>{
+  const {request}=event;
+  const url=new URL(request.url);
+  if (request.method!=='GET' || url.origin!==self.location.origin || url.pathname==='/maintenance.ics') return;
+  if (url.pathname===statusPath && !url.search) {
+    event.respondWith(fromNetwork(request,statusCache,statusPath));
+  } else if (request.mode==='navigate' && !url.pathname.startsWith('/api/')) {
+    event.respondWith(fromNetwork(request,shellCache,'/'));
+  } else if (shellPaths.has(url.pathname)) {
+    event.respondWith(fromNetwork(request,shellCache,url.pathname));
+  }
+});
+
+function alertUrl(input) {
+  try {
+    const url=new URL(input,self.location.origin);
+    const paths=['/status/incidents','/status/ai','/status/observe'];
+    if (url.origin===self.location.origin && paths.includes(url.pathname)) return url.href;
+  } catch {}
+  return new URL('/watch',self.location.origin).href;
+}
+
+self.addEventListener('push',event=>{
+  let payload;
+  try { payload=event.data?.json(); } catch {}
+  if (typeof payload?.title!=='string' || typeof payload.body!=='string') return;
+  event.waitUntil(self.registration.showNotification(payload.title.slice(0,100),{
+    body:payload.body.slice(0,700),
+    icon:'/media/app-192.png',
+    tag:typeof payload.tag==='string' ? payload.tag.slice(0,64) : undefined,
+    data:{url:alertUrl(payload.url)},
+  }));
+});
+
+self.addEventListener('notificationclick',event=>{
+  event.notification.close();
+  const target=alertUrl(event.notification.data?.url);
+  event.waitUntil((async()=>{
+    const clients=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+    const page=clients.find(client=>client.url===target);
+    if (page) await page.focus();
+    else await self.clients.openWindow(target);
+  })());
+});

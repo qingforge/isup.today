@@ -1,0 +1,32 @@
+IP network classification sources
+
+asn-types.json is an adaptation of the ip-api.dev Free ASN Dataset
+(release 2026.08.12). Only the hosting and ISP classes and ASN numbers
+are retained. Licensed CC BY 4.0:
+https://creativecommons.org/licenses/by/4.0/
+https://github.com/ip-api-dev/free-datasets
+https://ip-api.dev/
+
+Upstream acknowledgments for the ASN dataset:
+CAIDA AS Organizations: https://www.caida.org/catalog/datasets/as-organizations/
+NRO / Regional Internet Registries: https://www.nro.net/about/rirs/statistics/
+University of Oregon RouteViews Project: https://www.routeviews.org/
+
+cloud-ip-ranges.json contains consolidated published ranges for AWS,
+Google Cloud and Cloudflare, collected November 23, 2026 (Pacific time):
+https://ip-ranges.amazonaws.com/ip-ranges.json
+https://www.gstatic.com/ipranges/cloud.json
+https://www.cloudflare.com/ips/
+
+apple-relay.json contains consolidated IPv4/IPv6 egress prefixes
+from Apple's iCloud Private Relay geofeed, collected November 23, 2026
+(Pacific time). Location columns are excluded.
+https://mask-api.icloud.com/egress-ip-ranges.csv
+https://developer.apple.com/icloud/prepare-your-network-for-icloud-private-relay/
+
+region-heuristics.json
+- Time zone territories from IANA tzdb zone1970.tab and the system tzdb zone.tab (public domain). This map includes ICU time zone aliases.
+  https://data.iana.org/time-zones/tzdb/zone1970.tab
+- Language population from Unicode CLDR 48.0.0 (Unicode License v3). Lists include languages reported at 5% or above and those marked official, de facto official, or regionally official. These are context clues only.
+  https://github.com/unicode-org/cldr-json/tree/48.0.0
+  https://www.unicode.org/license.txt
