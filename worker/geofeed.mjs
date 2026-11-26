@@ -110,8 +110,9 @@ export function bestEntry(lines,ip,scope) {
 // ---- network side ----
 
 async function fetchJson(url,signal) {
-  const response=await fetch(url,{headers:{Accept:'application/rdap+json, application/json'},signal,cf:{cacheTtl:3600,cacheEverything:true}});
-  if (!response.ok) throw Object.assign(Error('HTTP '+response.status),{status:response.status});
+  const response=await fetch(url,{headers:{Accept:'application/rdap+json, application/json'},signal,
+    cf:{cacheEverything:true,cacheTtlByStatus:{'200-299':3600,'400-599':0}}});
+  if (!response.ok) throw Object.assign(Error('HTTP '+response.status),{status:response.status,url});
   return response.json();
 }
 
@@ -134,7 +135,7 @@ async function registryFor(ip,signal) {
 
 async function* feedLines(url,signal) {
   const response=await fetch(url,{headers:{Accept:'text/csv, application/geofeed+csv, text/plain'},redirect:'follow',signal,
-    cf:{cacheTtl:86400,cacheEverything:true}});
+    cf:{cacheEverything:true,cacheTtlByStatus:{'200-299':86400,'400-599':0}}});
   if (!response.ok || !response.body) throw Object.assign(Error('Geofeed HTTP '+response.status),{status:response.status});
   if (Number(response.headers.get('content-length'))>maxFeedBytes) throw Error('Geofeed too large');
   const reader=response.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -161,7 +162,14 @@ async function lookup(ip,signal) {
   let url=new URL('ip/'+encodeURIComponent(ip),base).href;
   for (let hop=0;hop<=maxHops && url;hop++) {
     if (!registryHosts.has(new URL(url).hostname)) break;
-    const record=await fetchJson(url,signal);
+    let record;
+    try {
+      record=await fetchJson(url,signal);
+    } catch (error) {
+      // The address's own record is required; a covering network that cannot be read only ends the search.
+      if (hop===0) throw error;
+      break;
+    }
     const scope=recordRange(record);
     const network={handle:String(record.handle || '').slice(0,80),range:scope?`${record.startAddress} - ${record.endAddress}`:null,
       registry:new URL(url).hostname};
@@ -195,8 +203,9 @@ export async function geofeedLookup(request) {
   try {
     body={ip,...await lookup(ip,AbortSignal.any([request.signal,AbortSignal.timeout(20000)])),checkedAt:new Date().toISOString()};
   } catch (error) {
-    console.warn('Geofeed lookup unavailable',error.message);
-    return Response.json({ip,status:'unavailable'},{status:502,headers:{...headers,'Cache-Control':'no-store'}});
+    console.warn('Geofeed lookup unavailable',error.message,error.url || '');
+    const detail=error.status?'HTTP '+error.status+(error.url?' from '+new URL(error.url).hostname:''):error.name || 'Error';
+    return Response.json({ip,status:'unavailable',detail},{status:502,headers:{...headers,'Cache-Control':'no-store'}});
   }
   const response=Response.json(body,{headers:{...headers,'Cache-Control':'public, max-age=600'}});
   try { await cache?.put(key,Response.json(body,{headers:{'Cache-Control':'max-age='+resultSeconds}})); } catch {}
