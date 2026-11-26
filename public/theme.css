@@ -203,8 +203,9 @@ main :not(#cloudView) :is(.reading-head h2, .reading-head h3)::before,
 
 /* 6. Section header: icon tile in the section color, title, and a tinted band behind the intro. */
 main .section-intro { position:relative; }
-main :is(.section-intro, .cloud-hero) h1 { display:flex; align-items:center; gap:12px; }
-main :is(.section-intro, .cloud-hero) h1::before {
+/* Every page title (by id; the region title has its own region dot). */
+:is(#cloudTitle,#incidentsTitle,#maintTitle,#aiTitle,#observeTitle,#watchTitle,#aboutTitle,#mineTitle,#networkTitle,#splitTitle,#toolsTitle,#notfoundTitle,#sharedTitle) { display:flex; align-items:center; gap:12px; }
+:is(#cloudTitle,#incidentsTitle,#maintTitle,#aiTitle,#observeTitle,#watchTitle,#aboutTitle,#mineTitle,#networkTitle,#splitTitle,#toolsTitle,#notfoundTitle,#sharedTitle)::before {
   content:""; flex:none; width:40px; height:40px; border-radius:12px;
   background:var(--section-icon) center/22px no-repeat, linear-gradient(135deg,var(--section),color-mix(in srgb,var(--section) 60%,var(--brand-2)));
   box-shadow:0 6px 16px -6px color-mix(in srgb,var(--section) 60%,transparent);
@@ -266,3 +267,12 @@ button:has(> svg use[href="#shell-watch"]) svg { color:var(--amber); }
 .shell-sub a[href^="#tools/"] { gap:5px; padding-inline:7px; }
 .shell-sub a[href^="#tools/"]::before { width:14px; height:14px; }
 .shell-sub .nav-group-label { padding-inline:4px 2px; }
+
+/* Selected toggles and segments use the section color instead of black. */
+.settings-segments input:checked + span, #badgeStyles [aria-pressed=true], #serviceCategories [aria-pressed=true] {
+  background:var(--section); color:#fff; border-color:transparent;
+}
+:root[data-theme="dark"] :is(.settings-segments input:checked + span, #badgeStyles [aria-pressed=true], #serviceCategories [aria-pressed=true]) { color:#0b1020; }
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] :is(.settings-segments input:checked + span, #badgeStyles [aria-pressed=true], #serviceCategories [aria-pressed=true]) { color:#0b1020; }
+}
