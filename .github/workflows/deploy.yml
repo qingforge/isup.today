@@ -87,13 +87,20 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx wrangler deploy -c wrangler.deploy.json
 
+      # A new version takes a short while to reach every edge location, so each check retries briefly.
       - name: Smoke test production
         run: |
-          for path in / /status/ai /robots.txt /api/status; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' "https://isup.today$path")
-            echo "$path -> $code"
-            [ "$code" = "200" ] || exit 1
-          done
-          code=$(curl -s -o /dev/null -w '%{http_code}' https://isup.today/does-not-exist)
-          echo "/does-not-exist -> $code"
-          [ "$code" = "404" ] || exit 1
+          expect() {
+            for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
+              code=$(curl -s -o /dev/null -w '%{http_code}' "https://isup.today$1?smoke=${GITHUB_RUN_ID}-$attempt")
+              if [ "$code" = "$2" ]; then echo "$1 -> $code"; return 0; fi
+              echo "$1 -> $code (want $2), retrying"; sleep 10
+            done
+            return 1
+          }
+          expect / 200
+          expect /status/ai 200
+          expect /robots.txt 200
+          expect /api/status 200
+          expect /does-not-exist 404
+          expect /api/does-not-exist 404
