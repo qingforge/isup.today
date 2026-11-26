@@ -146,7 +146,7 @@ export function mountSplit({readEcho,openManual,exitColor,egressMetadata}) {
     byId('splitExport').href='#network/rules?split='+kind;
     byId('splitHeadline').textContent=t(running===kind?'splitRunning':!records.size?'splitWaiting':
       !verified?'splitUnverified':exits.length>1?'splitMultiple':verified===1?'splitOnlyOne':'splitSame',{n:exits.length});
-    byId('splitCoverage').textContent=records.size?t('splitCoverage',{verified,missing,total}):'';
+    byId('splitCoverage').textContent=records.size?t('splitCoverage',{verified,missing,total}):t('splitWaitingHint',{total});
     byId('splitExplain').textContent=t(country?'splitExplain':'splitMajorExplain');
     const measuredIps=exits.flatMap(([ip,items])=>items.map(()=>ip));
     renderConsistency(byId('splitConsistency'),measuredIps);

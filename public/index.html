@@ -146,6 +146,7 @@
     <button type="button" id="openMaintenanceSubscribe" class="quiet-action" aria-haspopup="dialog" aria-controls="maintenanceSubscribe" data-copy="maintSubscribe">订阅维护提醒</button>
   </div>
   <div class="maint-source" id="maintSource" role="status"></div>
+  <div id="maintLongWindows" class="maint-long" hidden></div>
   <div id="maintCalendar" class="maint-calendar" aria-labelledby="maintTitle"></div>
   <section class="reading maint-feed"><div class="reading-head"><h2 id="maintListTitle" data-copy="maintAll">全部维护</h2><small id="maintSort" data-copy="maintSort">按开始时间</small><a id="maintClearDay" hidden data-copy="maintClear">清除筛选</a></div><div id="maintList"></div></section>
 </section>
@@ -316,6 +317,7 @@
   </div>
   <div id="networkChecksSlot"><section hidden id="checksPane" class="network-tools" aria-labelledby="networkToolsTitle">
     <h2 id="networkToolsTitle" data-copy="networkSelfCheck">网络自查</h2>
+    <div class="probe-toolbar"><p data-copy="probeRunAllHint">DNS、WebRTC 与公开名单三项检测互不影响，可一次完成。</p><button type="button" class="primary" id="runAllProbes" data-copy="probeRunAll" data-online-action>全部检测</button></div>
     <div class="probe-grid">
       <article class="probe-card" data-probe-kind="dns">
         <div class="reading-head"><span class="probe-icon" aria-hidden="true"></span><button class="quiet-action" id="runDns" aria-label="检测 DNS" data-copy-aria-label="runDnsLabel" data-copy="checkAction">检测</button></div>

@@ -156,6 +156,8 @@ async function ensureArchivedIncident(id) {
   } catch { /* The official event list is still available. */ }
 }
 let incidentArchive=new Map(), archiveRequest=false, lastArchiveRequest=0;
+const incidentPageSize=25;
+let incidentPages=1;
 let incidentSignature, requestedIncidentId, pendingIncident;
 const scopes=['active','week',''];
 function eventEntries() {
@@ -281,6 +283,8 @@ function incidentCard(provider,event,open) {
   const stale=sources.get(provider.id)?.availability==='stale';
   if (outage(event) && !stale) item.dataset.ongoing='true';
   if (chronic(event) && !stale) item.dataset.chronic='true';
+  // Resolved incidents start as one compact row (provider, status, region, time, title) and expand on click.
+  if (!event.active && !open) item.dataset.compact='true';
   const details=node('details');
   details.dataset.event=event.id;
   details.open=open;
@@ -289,7 +293,7 @@ function incidentCard(provider,event,open) {
   const providerTag=node('span',providerName(provider),'incident-provider');
   providerTag.style.setProperty('--facet-color',vendorColors[provider.id]);
   const statusText=event.archivedActive || event.active && stale?t('incidentLastActive'):chronic(event)?t('incidentLongRunning'):eventLabel(event);
-  heading.append(providerTag,status(statusText,(outage(event) || chronic(event)) && !stale?'degraded':event.active?'unknown':'operational'));
+  heading.append(providerTag,status(statusText,chronic(event) && !stale?'long-running':outage(event) && !stale?'degraded':event.active?'unknown':'operational'));
   const places=event.global ? [specialRegions[0]] : event.unspecified ? [specialRegions[1]] :
     regions.filter(region=>event.regions.includes(region.id));
   for (const place of places) {
@@ -327,6 +331,7 @@ function incidentCard(provider,event,open) {
   body.append(node('h3',t('incidentTimeline')),eventTimeline(event,stale));
   body.append(node('p',t(/\b(?:root cause analysis|post[ -]?incident review|postmortem)\b/i.test(event.title)?'timelineReview':'incidentRcaHint')));
   details.append(trigger,body);
+  details.addEventListener('toggle',()=>{ if (details.open) delete item.dataset.compact; });
   const actions=node('div',null,'incident-card-actions');
   const share=node('button',t('shareTitle'),'quiet-action event-follow');
   share.type='button';
@@ -414,12 +419,25 @@ function showIncidents() {
   const feed=document.createDocumentFragment();
   const place=day=>day==='active'?2:day==='cached'?1:0;
   const ordered=[...grouped].sort(([a],[b])=>place(b)-place(a));
+  // Ongoing incidents are always shown; resolved ones are paged so the list stays scannable.
+  let budget=incidentPageSize*incidentPages;
+  let hidden=0;
   for (const [day,entries] of ordered) {
+    const always=day==='active' || day==='cached';
+    const shown=always?entries:entries.filter(({event})=>reveal?.id===event.id || expanded.has(event.id) || budget-->0);
+    hidden+=entries.length-shown.length;
+    if (!shown.length) continue;
     const label={active:'ongoing',cached:'activeSnapshotGroup',unknown:'incidentDateUnknown'}[day];
     feed.append(node('h2',(label?t(label):day)+' · '+entries.length,'incident-day'));
-    for (const {provider,event} of entries) {
+    for (const {provider,event} of shown) {
       feed.append(incidentCard(provider,event,expanded.has(event.id) || reveal?.id===event.id));
     }
+  }
+  if (hidden) {
+    const more=node('button',t('incidentShowMore',{n:Math.min(hidden,incidentPageSize),total:hidden}),'quiet-action incident-more');
+    more.type='button';
+    more.onclick=()=>{incidentPages++;incidentSignature=null;showIncidents();};
+    feed.append(more);
   }
   list.replaceChildren(feed);
   if (focused) {
@@ -808,6 +826,7 @@ byId('clearIncidentFacets').onclick=()=>{
   location.hash='incidents'+(params.size?'?'+params:'');
 };
 function setIncidentFilter(key,value,replace=false) {
+  incidentPages=1;
   const params=route().params;
   params.delete('event');
   if (value) params.set(key,value);
@@ -892,7 +911,13 @@ async function refresh() {
 refresh();
 setInterval(() => { if (!document.hidden) refresh(); }, 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
-byId('sourceRetry').addEventListener('click',()=>{ byId('sourceRetry').disabled=true; void refresh(); });
+// Retry always starts a fresh request; a slow request still in flight would otherwise swallow the click.
+byId('sourceRetry').addEventListener('click',()=>{
+  byId('sourceRetry').disabled=true;
+  statusRequest?.abort();
+  statusRequest=undefined;
+  void refresh();
+});
 // Phones: vendor and region filters collapse behind one summary row so results start near the top.
 byId('incidentMoreFilters').querySelector('summary').addEventListener('click',()=>{filterDrawerTouched=true;});
 function syncFilterDrawer(filtered) {

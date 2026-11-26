@@ -1416,5 +1416,10 @@
   "listsHit": "命中 {list}",
   "listsDetails": "查看 {n} 个名单",
   "listsPartial": "另有 {n} 个名单暂不可用",
-  "listsNotChecked": "尚未匹配公开名单"
+  "listsNotChecked": "尚未匹配公开名单",
+  "incidentShowMore": "再显示 {n} 条（还有 {total} 条）",
+  "maintLongWindows": "长期公告 · {n}",
+  "splitWaitingHint": "开始检测后，这里会汇总 {total} 个站点各自看到的出口 IP，并判断它们是否走同一个出口。",
+  "probeRunAll": "全部检测",
+  "probeRunAllHint": "DNS、WebRTC 与公开名单三项检测互不影响，可一次完成。"
 }

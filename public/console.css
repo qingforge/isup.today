@@ -507,7 +507,7 @@ kbd { background:var(--soft); border-radius:4px; color:var(--muted); padding:0 4
 .speed-chart span { flex:1; min-width:0; height:var(--height); border-radius:4px 4px 0 0; background:linear-gradient(0deg,color-mix(in srgb,var(--exit-blue) 28%,var(--panel)),var(--exit-blue)); }
 .speed-chart span:only-child { max-width:12.5%; }
 #speedChartCaption { margin:6px 0 0; }
-.speed-controls #startSpeed { width:100%; margin:12px 0 4px; background:var(--ink); color:var(--page); }
+.speed-controls #startSpeed { width:100%; margin:12px 0 4px; }
 #cancelSpeed { margin-top:4px; }
 .speed-controls .reading-head { margin-top:14px; }
 .speed-history-row { display:flex; flex-wrap:wrap; justify-content:space-between; gap:3px 8px; color:var(--muted); padding:8px 0; border-top:1px solid var(--line); font-size:.78rem; }

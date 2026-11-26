@@ -53,11 +53,39 @@ function maintLink({day,region,event} = {}) {
   if (event) params.set('event',event);
   return '#maint' + (params.size ? '?' + params : '');
 }
+const longWindowMinutes=3*1440;
+function durationMinutes(event) {
+  return Math.round((Date.parse(event.scheduledUntil)-Date.parse(event.scheduledFor))/60000);
+}
+// 270 minutes reads as "4 hr 30 min", not "270 min"; whole days and hours stay short.
+export function formatDuration(minutes,lang) {
+  if (!Number.isFinite(minutes) || minutes<0) return '';
+  const parts=[['day',Math.floor(minutes/1440)],['hour',Math.floor(minutes%1440/60)],['minute',minutes%60]].filter(([,value])=>value);
+  const shown=parts.length ? parts.slice(0,parts[0][0]==='day'?2:parts.length) : [['minute',0]];
+  return shown.map(([unit,value])=>new Intl.NumberFormat(lang,{style:'unit',unit,unitDisplay:'short'}).format(value)).join(' ');
+}
 function metaTime(event) {
-  const duration = Math.round((Date.parse(event.scheduledUntil)-Date.parse(event.scheduledFor))/60000);
-  const [unit,value]=duration%1440===0?['day',duration/1440]:duration%60===0?['hour',duration/60]:['minute',duration];
-  const formatter=new Intl.NumberFormat(document.documentElement.lang,{style:'unit',unit,unitDisplay:'short'});
-  return formatTime(event.scheduledFor,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})+' · '+formatter.format(value);
+  return formatTime(event.scheduledFor,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})+' · '+
+    formatDuration(durationMinutes(event),document.documentElement.lang);
+}
+// Notices spanning more than three days would repeat in every day tile and hide the real windows.
+function longWindow({event}) {
+  return durationMinutes(event)>longWindowMinutes;
+}
+function longWindows(target,items,region) {
+  const strip=$(target);
+  strip.hidden=!items.length;
+  if (!items.length) return;
+  const links=items.map(({event})=>{
+    const link=node('a',null,'maint-long-item');
+    link.href=maintLink({region,event:event.id});
+    link.dataset.vendor=event.provider;
+    const title=node('span',event.title);
+    title.lang='en';
+    link.append(vendorMark(event),title,node('small',metaTime(event)));
+    return link;
+  });
+  strip.replaceChildren(node('strong',t('maintLongWindows',{n:items.length}),'maint-long-title'),...links);
 }
 function eventStatus(event,now) {
   if (event.status==='window') return t('maintWindowOpen');
@@ -180,8 +208,9 @@ function render() {
   sourceBadges();
   const calendarGrid=$('maintCalendar');
   const calendarFocus=calendarGrid.contains(document.activeElement)?document.activeElement.getAttribute('href'):null;
+  longWindows('maintLongWindows',matching.filter(longWindow),region);
   calendarGrid.replaceChildren(...calendar.days.map(entry=>calendarTile(
-    entry,matching.filter(item=>item.days.includes(entry.id)),selectedDay,calendar,region)));
+    entry,matching.filter(item=>!longWindow(item) && item.days.includes(entry.id)),selectedDay,calendar,region)));
   if (calendarFocus) [...calendarGrid.querySelectorAll('a')].find(link=>link.getAttribute('href')===calendarFocus)?.focus({preventScroll:true});
   const selected = calendar.days.find(entry=>entry.id===selectedDay);
   const filters = [Object.hasOwn(regions,region)?t(regions[region]):'',selected?.date].filter(Boolean);

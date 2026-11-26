@@ -1428,5 +1428,10 @@
   "listsDetails": "Show {n} lists",
   "listsPartial": "{n} more lists are unavailable right now",
   "listsNotChecked": "Public lists not checked yet",
-  "listsAllClear_one": "Not on the 1 public list"
+  "listsAllClear_one": "Not on the 1 public list",
+  "incidentShowMore": "Show {n} more ({total} remaining)",
+  "maintLongWindows": "Long-running notices · {n}",
+  "splitWaitingHint": "Start a check to see the egress IP each of the {total} sites reports and whether they share one exit.",
+  "probeRunAll": "Run all checks",
+  "probeRunAllHint": "The DNS, WebRTC and public list checks are independent and can run together."
 }

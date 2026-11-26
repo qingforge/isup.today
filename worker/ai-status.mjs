@@ -1,3 +1,5 @@
+// Status pages sometimes publish a link as a component, e.g. "Visit www.githubstatus.com for more information".
+const pseudoComponent=/^(visit|see|go to)\b.*\b(for more|more information|details)\b/i;
 const statuses = new Set(['none','minor','major','critical','maintenance']);
 const txt = value => typeof value === 'string' ? value.trim().slice(0,260) : '';
 
@@ -31,7 +33,8 @@ const statusPage = (name,url,base=url) => ({
       state:indicator,
       description:txt(body.status.description),
       headline:txt(incident?.name),
-      components:body.components.filter(component=>!component.group && txt(component?.name) && txt(component.status))
+      components:body.components.filter(component=>!component.group && txt(component?.name) && txt(component.status) &&
+        !pseudoComponent.test(txt(component.name)))
         .slice(0,80).map(component=>({name:txt(component.name),status:txt(component.status)})),
     };
   },
