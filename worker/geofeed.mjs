@@ -109,9 +109,16 @@ export function bestEntry(lines,ip,scope) {
 
 // ---- network side ----
 
+// Registries occasionally fail transiently between Cloudflare and their origin (for example HTTP 525, a failed
+// TLS handshake, seen from rdap.arin.net). One quick retry without edge caching recovers those.
 async function fetchJson(url,signal) {
-  const response=await fetch(url,{headers:{Accept:'application/rdap+json, application/json'},signal,
-    cf:{cacheEverything:true,cacheTtlByStatus:{'200-299':3600,'400-599':0}}});
+  const accept={Accept:'application/rdap+json, application/json'};
+  let response=await fetch(url,{headers:accept,signal,cf:{cacheEverything:true,cacheTtlByStatus:{'200-299':3600,'400-599':0}}});
+  if (response.status>=500) {
+    await response.body?.cancel();
+    await new Promise(resolve=>setTimeout(resolve,400));
+    response=await fetch(url,{headers:accept,signal});
+  }
   if (!response.ok) throw Object.assign(Error('HTTP '+response.status),{status:response.status,url});
   return response.json();
 }
