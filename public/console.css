@@ -24,7 +24,7 @@ main.wrap { min-height:0; }
 .shell-icon-definitions { position:absolute; pointer-events:none; }
 .brand { font-size:15px; font-weight:700; letter-spacing:-.02em; white-space:nowrap; margin:0; gap:9px; flex:none; }
 .brand svg { flex:none; width:26px; height:26px; color:var(--ink); }
-.brand-mark-pulse { stroke:var(--page); }
+.brand-mark-pulse { stroke:#fff; }
 .global-nav { display:flex; flex:none; height:auto; gap:2px; align-self:auto; align-items:center; min-height:0; width:auto; margin:0; border:1px solid var(--line); background:var(--panel); border-radius:999px; padding:2px; }
 .nav-group { display:flex; align-items:center; gap:0; border-radius:999px; }
 .nav-group:has([aria-current]) { background:var(--ink); color:var(--page); }

@@ -7,29 +7,41 @@
  * 4. Components: network verdict, confidence meter, fact labels with source tags, factor pills, list summary.
  */
 
-/* 1. Palette */
+/* 1. Palette
+ *    Light: cool off-white page, white panels, saturated hues (dark enough for 4.5:1 text on white).
+ *    Dark: deep navy page and panels, the same hues lightened. */
 :root {
-  --blue:#2563eb; --indigo:#4f46e5; --violet:#7c3aed; --teal:#0f8a7e; --cyan:#0884a3; --rose:#d61f4f; --orange:#d9590b;
-  --accent:#2f5bd3;
+  --page:#f3f6fc; --panel:#ffffff; --line:#e2e8f3; --soft:#eef2fa; --ink:#0f172a; --muted:#56607a; --nav:#ffffff; --mapdim:#b7c0d2;
+  --red:#dc2626; --green:#15803d; --amber:#b45309; --info:#0369a1;
+  --blue:#2563eb; --indigo:#4f46e5; --violet:#7c3aed; --teal:#0f766e; --cyan:#0e7490; --rose:#e11d48; --orange:#c2410c;
+  --accent:#4f46e5; --brand-2:#7c3aed;
+  --card-shadow:0 1px 2px rgb(15 23 42 / .05), 0 10px 28px -16px rgb(30 41 82 / .22);
 }
 :root[data-theme="dark"] {
+  --page:#0a0f1e; --panel:#111a2e; --line:#243150; --soft:#1a2440; --ink:#e6ebf5; --muted:#9aa6c0; --nav:#0d1426; --mapdim:#334061;
+  --red:#f87171; --green:#4ade80; --amber:#fbbf24; --info:#7dd3fc;
   --blue:#60a5fa; --indigo:#a5b4fc; --violet:#c4b5fd; --teal:#2dd4bf; --cyan:#67e8f9; --rose:#fb7185; --orange:#fdba74;
-  --accent:#93c5fd;
+  --accent:#a5b4fc; --brand-2:#c4b5fd;
+  --card-shadow:0 1px 2px rgb(0 0 0 / .3), 0 12px 30px -18px rgb(0 0 0 / .6);
 }
 @media (prefers-color-scheme: dark) {
   :root[data-theme="system"] {
+    --page:#0a0f1e; --panel:#111a2e; --line:#243150; --soft:#1a2440; --ink:#e6ebf5; --muted:#9aa6c0; --nav:#0d1426; --mapdim:#334061;
+    --red:#f87171; --green:#4ade80; --amber:#fbbf24; --info:#7dd3fc;
     --blue:#60a5fa; --indigo:#a5b4fc; --violet:#c4b5fd; --teal:#2dd4bf; --cyan:#67e8f9; --rose:#fb7185; --orange:#fdba74;
-    --accent:#93c5fd;
+    --accent:#a5b4fc; --brand-2:#c4b5fd;
+    --card-shadow:0 1px 2px rgb(0 0 0 / .3), 0 12px 30px -18px rgb(0 0 0 / .6);
   }
 }
 
 /* 2. Section identity */
-:root { --section:var(--accent); }
-:root[data-section="status"] { --section:var(--blue); }
-:root[data-section="checks"] { --section:var(--teal); }
-:root[data-section="mine"] { --section:var(--violet); }
-:root[data-section="tools"] { --section:var(--indigo); }
-:root[data-section="watch"] { --section:var(--orange); }
+:root { --section:var(--accent); --section-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 12h4l3-8 4 16 3-8h4'/%3E%3C/svg%3E"); }
+:root[data-section="status"] { --section:var(--blue); --section-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 12h4l3-8 4 16 3-8h4'/%3E%3C/svg%3E"); }
+:root[data-section="checks"] { --section:var(--teal); --section-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm-4 9.2 2.8 2.8L16.2 9.6'/%3E%3C/svg%3E"); }
+:root[data-section="mine"] { --section:var(--violet); --section-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0M12 20h.01'/%3E%3C/svg%3E"); }
+:root[data-section="tools"] { --section:var(--indigo); --section-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4Z'/%3E%3C/svg%3E"); }
+:root[data-section="about"] { --section:var(--cyan); --section-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 11v6M12 7.5h.01'/%3E%3C/svg%3E"); }
+:root[data-section="watch"] { --section:var(--orange); --section-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9Z'/%3E%3C/svg%3E"); }
 
 body {
   background:
@@ -181,3 +193,76 @@ main :not(#cloudView) :is(.reading-head h2, .reading-head h3)::before {
   .device-card .detail-metrics { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:36px; }
   .device-card .detail-metrics > div:nth-last-child(2):nth-child(odd) { border-bottom:0; }
 }
+
+/* 5. Surfaces: cards lift off the page with a soft shadow and a clear colored top edge. */
+.reading, #networkView .card, #networkView .probe-card { box-shadow:var(--card-shadow); border-color:var(--line); }
+.reading { border-top:3px solid color-mix(in srgb,var(--card-color,var(--section)) 65%,var(--panel)); }
+#cloudView .reading { border-top-color:color-mix(in srgb,var(--cloud-section-color,var(--section)) 70%,var(--panel)); }
+main :not(#cloudView) :is(.reading-head h2, .reading-head h3)::before,
+#cloudView :is(.reading-head h2, #mapTitle)::before { width:8px; height:8px; border-radius:3px; }
+
+/* 6. Section header: icon tile in the section color, title, and a tinted band behind the intro. */
+main .section-intro { position:relative; }
+main :is(.section-intro, .cloud-hero) h1 { display:flex; align-items:center; gap:12px; }
+main :is(.section-intro, .cloud-hero) h1::before {
+  content:""; flex:none; width:40px; height:40px; border-radius:12px;
+  background:var(--section-icon) center/22px no-repeat, linear-gradient(135deg,var(--section),color-mix(in srgb,var(--section) 60%,var(--brand-2)));
+  box-shadow:0 6px 16px -6px color-mix(in srgb,var(--section) 60%,transparent);
+}
+.eyebrow { text-transform:none; font-weight:700; }
+
+/* 7. Colored icons */
+/* Main navigation and bottom tab bar: each section keeps its own color. */
+.nav-group:not(:has([aria-current])) a[data-nav="status"] { color:var(--blue); }
+.nav-group:not(:has([aria-current])) a[data-nav="checks"] { color:var(--teal); }
+.nav-group:not(:has([aria-current])) a[data-nav="mine"] { color:var(--violet); }
+.nav-group:not(:has([aria-current])) a[data-nav="tools"] { color:var(--indigo); }
+#bottomNav a[href="#cloud"] svg { color:var(--blue); }
+#bottomNav a[href="#network"] svg { color:var(--teal); }
+#bottomNav a[href="#mine/exit"] svg { color:var(--violet); }
+#bottomNav a[href="#tools"] svg { color:var(--indigo); }
+#bottomNav a[href="#watch"] svg { color:var(--orange); }
+#bottomNav a:not([aria-current]) svg { opacity:.75; }
+#bottomNav a[aria-current] { font-weight:750; }
+/* Header buttons. */
+#openSearch svg { color:var(--indigo); }
+.shell-button svg[class], .shell-button use { color:inherit; }
+button:has(> svg use[href="#shell-watch"]) svg { color:var(--amber); }
+#openSettings svg { color:var(--muted); }
+.site-header .brand svg { color:var(--indigo); }
+/* Tools menu: a colored icon tile per tool (replaces the monochrome images). */
+:is(.tool-menu, .shell-sub) a[href^="#tools/"] { display:inline-flex; align-items:center; gap:7px; }
+.tool-menu a img { display:none; }
+:is(.tool-menu, .shell-sub) a[href^="#tools/"]::before {
+  content:""; flex:none; width:16px; height:16px; background:var(--tool-color,var(--section));
+  -webkit-mask:var(--tool-icon) center/contain no-repeat; mask:var(--tool-icon) center/contain no-repeat;
+}
+.tool-menu a[aria-current] { color:var(--tool-color,var(--section)); background:color-mix(in srgb,var(--tool-color,var(--section)) 10%,var(--panel));
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tool-color,var(--section)) 30%,transparent); }
+:is(.tool-menu, .shell-sub) a[href="#tools/ip"] { --tool-color:var(--blue); --tool-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 21s-6-5.3-6-11a6 6 0 0 1 12 0c0 5.7-6 11-6 11Zm0-8.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z'/%3E%3C/svg%3E"); }
+:is(.tool-menu, .shell-sub) a[href="#tools/dns"] { --tool-color:var(--indigo); --tool-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m12 3 9 5-9 5-9-5 9-5ZM3 12l9 5 9-5M3 16l9 5 9-5'/%3E%3C/svg%3E"); }
+:is(.tool-menu, .shell-sub) a[href="#tools/gdns"] { --tool-color:var(--cyan); --tool-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM3 12h18M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18'/%3E%3C/svg%3E"); }
+:is(.tool-menu, .shell-sub) a[href="#tools/whois"] { --tool-color:var(--violet); --tool-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3h9l4 4v14H6ZM14 3v5h5M9 12h7M9 16h7'/%3E%3C/svg%3E"); }
+:is(.tool-menu, .shell-sub) a[href="#tools/bgp"] { --tool-color:var(--rose); --tool-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM18 9a9 9 0 0 1-9 9'/%3E%3C/svg%3E"); }
+:is(.tool-menu, .shell-sub) a[href="#tools/gping"] { --tool-color:var(--teal); --tool-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 12a2 2 0 1 0 4 0 2 2 0 0 0-4 0M7.8 7.8a6 6 0 0 0 0 8.4M16.2 16.2a6 6 0 0 0 0-8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 19.1a10 10 0 0 0 0-14.2'/%3E%3C/svg%3E"); }
+:is(.tool-menu, .shell-sub) a[href="#tools/trace"] { --tool-color:var(--green); --tool-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM18 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM6 15V9a4 4 0 0 1 4-4h6M18 9v6a4 4 0 0 1-4 4H8'/%3E%3C/svg%3E"); }
+:is(.tool-menu, .shell-sub) a[href="#tools/mtr"] { --tool-color:var(--teal); --tool-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20V10M10 20V4M16 20v-8M21 20H3'/%3E%3C/svg%3E"); }
+:is(.tool-menu, .shell-sub) a[href="#tools/gtrace"] { --tool-color:var(--green); --tool-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM5 22a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM19 22a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM12 5v6l-6 8M12 11l6 8'/%3E%3C/svg%3E"); }
+:is(.tool-menu, .shell-sub) a[href="#tools/port"] { --tool-color:var(--orange); --tool-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0V8ZM12 18v4'/%3E%3C/svg%3E"); }
+:is(.tool-menu, .shell-sub) a[href="#tools/scan"] { --tool-color:var(--amber); --tool-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7V3h4M17 3h4v4M21 17v4h-4M7 21H3v-4M7 12h10'/%3E%3C/svg%3E"); }
+:is(.tool-menu, .shell-sub) a[href="#tools/http"] { --tool-color:var(--violet); --tool-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m8 9-4 3 4 3M16 9l4 3-4 3M13.5 6l-3 12'/%3E%3C/svg%3E"); }
+
+/* 8. Status colors: one vivid, consistent set in both modes. */
+.service-status.operational { color:var(--green); background:color-mix(in srgb,var(--green) 13%,var(--panel)); }
+.service-status.degraded { color:var(--red); background:color-mix(in srgb,var(--red) 12%,var(--panel)); }
+.service-status.unknown { color:var(--muted); background:var(--soft); }
+.active-total strong, .live-stats dd, .region-stats strong { font-variant-numeric:tabular-nums; }
+.live-stats dd { color:var(--section); }
+
+/* 9. Compact incident rows keep the key facts on one line (duration, region, services). */
+.incident-compact-meta { display:none; color:var(--muted); font-size:.8rem; margin-top:3px; }
+.incident-item[data-compact] .incident-compact-meta { display:block; }
+/* Sub-navigation tool links carry an icon; keep the row on one line on desktop. */
+.shell-sub a[href^="#tools/"] { gap:5px; padding-inline:7px; }
+.shell-sub a[href^="#tools/"]::before { width:14px; height:14px; }
+.shell-sub .nav-group-label { padding-inline:4px 2px; }
