@@ -41,6 +41,12 @@ function factRows(entries) {
   return table;
 }
 
+// Operator-declared location (RFC 8805 geofeed) and why it may be missing.
+function geofeedValue(feed) {
+  if (!feed) return null;
+  if (feed.status==='found') return [feed.place,feed.entry?.prefix].filter(Boolean).join(' · ');
+  return t('geofeedStatus_'+(feed.status || 'unavailable'));
+}
 function renderResult(ip,data,formatLocation) {
   const {network,prefix,asns,operators,registration,location,ptr,responses}=data;
   const registry=data.registrationSource || factSource.whois;
@@ -61,6 +67,8 @@ function renderResult(ip,data,formatLocation) {
     ['ipRegistryAuthority',registration.get('source'),registry,'confirmed'],
     ['ipRegistryCountry',registration.get('country'),registry,'confirmed'],
     ['ipRegistryAllocation',registration.get('nettype') || registration.get('status'),registry,'confirmed'],
+    ['ipOperatorGeofeed',geofeedValue(data.geofeed),data.geofeed?.feed?.url ? 'Geofeed · '+new URL(data.geofeed.feed.url).hostname : 'Geofeed',
+      data.geofeed?.status==='found'?'confirmed':'missing'],
     ['ipGeoTitleSummary',location?formatLocation(location):null,factSource.geo,'estimate'],
   ]));
   if (data.lists?.length) {

@@ -2,7 +2,8 @@ import {address,ipBits,ipFromBits,publicAddress} from '../public/ip-address.js';
 import {ipListSources,listMatch,normalizeList} from '../public/ip-lists.js';
 
 const kinds=Object.keys(ipListSources);
-const interval=30*60000;
+// Each source's refresh interval: 30 minutes by default (Spamhaus asks for at most one fetch per hour).
+const intervalFor=kind=>(ipListSources[kind]?.refreshMinutes || 30)*60000;
 const retention=24*60*60000;
 const baseCache={'X-Content-Type-Options':'nosniff'};
 const privateCache={...baseCache,'Cache-Control':'no-store'};
@@ -72,9 +73,65 @@ export function collapsePrefixes(entries) {
   });
 }
 
+// Spamhaus DROP is JSON lines: {"cidr":"1.10.16.0/20","sblid":"SBL256894","rir":"apnic"} plus a metadata line.
+export function parseDropLines(text) {
+  const out=[];
+  for (const line of String(text).split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    try {
+      const row=JSON.parse(line);
+      if (typeof row?.cidr==='string') out.push(row.cidr);
+    } catch { /* Skip malformed lines. */ }
+  }
+  return out;
+}
+
+// Apple's CSV also states each slice's country, region and city. Stream it (edge-cached) and stop at the slice
+// containing the address; slices do not overlap, so the first match is the answer.
+export function relayRowFor(line,ip) {
+  const [prefix,country='',region='',city='']=String(line).split(',').map(part=>part.trim());
+  const [network,length]=prefix.split('/');
+  const base=address(network);
+  if (!base || base.includes(':')!==ip.includes(':') || !/^\d{1,3}$/.test(length || '')) return null;
+  const shift=BigInt((ip.includes(':')?128:32)-Number(length));
+  if (ipBits(ip)>>shift!==ipBits(base)>>shift) return null;
+  return {prefix,country:/^[A-Z]{2}$/.test(country)?country:'',region:region.slice(0,40),city:city.slice(0,80)};
+}
+export async function relayGeography(ip) {
+  const response=await fetch(ipListSources.relay.url,{headers:{Accept:'text/csv'},signal:AbortSignal.timeout(15000),
+    cf:{cacheTtl:21600,cacheEverything:true}});
+  if (!response.ok || !response.body) return null;
+  const reader=response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let remainder='';
+  try {
+    for (;;) {
+      const {value,done}=await reader.read();
+      if (done) break;
+      const lines=(remainder+value).split('\n');
+      remainder=lines.pop();
+      for (const line of lines) {
+        const row=relayRowFor(line,ip);
+        if (row) return row;
+      }
+    }
+    return remainder ? relayRowFor(remainder,ip) : null;
+  } finally {
+    await reader.cancel().catch(()=>{});
+  }
+}
+
 async function readList(kind) {
   const {url,crawler}=ipListSources[kind];
   try {
+    if (kind==='drop') {
+      const entries=normalizeList(kind,(await Promise.all(ipListSources.drop.feeds.map(async feed=>{
+        const response=await fetch(feed,{headers:{Accept:'application/json'},redirect:'manual',signal:AbortSignal.timeout(14000)});
+        if (!response.ok) throw Error('HTTP '+response.status);
+        return parseDropLines(await response.text());
+      }))).flat());
+      if (!entries.length || JSON.stringify(entries).length>800000) throw Error('Unexpected list size');
+      return entries;
+    }
     const accept=kind==='tor'?'text/plain':kind==='relay'?'text/csv':'application/json';
     const response=await fetch(url,{headers:{Accept:accept},redirect:'manual',signal:AbortSignal.timeout(14000)});
     if (!response.ok) throw Error('HTTP '+response.status);
@@ -119,7 +176,7 @@ export async function refreshIpLists(env) {
     const previous=await snapshots(env);
     const now=Date.now();
     const rows=await Promise.all(previous.map(async row=>{
-      if (now-row.attemptedAt<interval) return row;
+      if (now-row.attemptedAt<intervalFor(row.kind)) return row;
       const entries=await readList(row.kind);
       if (entries) return {...row,entries,attemptedAt:now,checkedAt:Date.now()};
       return {...row,attemptedAt:now};
@@ -160,13 +217,13 @@ async function currentLists(request,env,context) {
   const stored=await snapshots(env);
   const now=Date.now();
   const cold=stored.every(row=>!row.attemptedAt);
-  if (!cold && stored.some(row=>now-row.attemptedAt>=interval)) context.waitUntil(refreshIpLists(env));
+  if (!cold && stored.some(row=>now-row.attemptedAt>=intervalFor(row.kind))) context.waitUntil(refreshIpLists(env));
   const rows=cold?await refreshIpLists(env):stored;
   const lists=rows.map(({kind,attemptedAt,checkedAt,entries})=>{
     if (!checkedAt || !entries?.length || now-checkedAt>retention) {
       return {kind,availability:'unavailable',entries:null,checkedAt:null};
     }
-    const fresh=checkedAt>=attemptedAt && now-checkedAt<interval;
+    const fresh=checkedAt>=attemptedAt && now-checkedAt<intervalFor(kind);
     return {kind,availability:fresh?'fresh':'stale',entries,checkedAt:new Date(checkedAt).toISOString()};
   });
   const appleIndex=lists.findIndex(list=>list.kind==='relay');
@@ -190,10 +247,13 @@ export async function lookupIpLists(request,env,context) {
   const ip=address(inputs[0]);
   if (inputs.length!==1 || !publicAddress(ip)) return Response.json({error:'Invalid public IP address'},{status:400,headers:privateCache});
   const lists=await currentLists(request,env,context);
-  return Response.json({ip,findings:lists.map(list=>{
+  const findings=lists.map(list=>{
     const {kind,checkedAt,availability}=list;
     const matched=listMatch(ip,list);
     return {kind,source:ipListSources[kind].url,availability,checkedAt,
       match:list.entries?.length ? Boolean(matched) : null,range:matched};
-  })},{headers:privateCache});
+  });
+  const relay=findings.find(finding=>finding.kind==='relay' && finding.match);
+  if (relay) relay.geo=await relayGeography(ip).catch(()=>null);
+  return Response.json({ip,findings},{headers:privateCache});
 }

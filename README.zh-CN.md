@@ -144,7 +144,8 @@ npm run dev                # http://localhost:8787
 | `GET /api/maintenance` | 已公布的维护窗口 |
 | `GET /api/region-history?region=asia` | 各厂商在该区域近 30 天的历史 |
 | `GET /api/observe` | 独立观测线索 |
-| `GET /api/ip-lists?ip=66.249.66.1` | Tor、Mullvad、Apple 私密转送、Googlebot、Bingbot 名单的匹配结果、新鲜度和命中网段 |
+| `GET /api/ip-lists?ip=66.249.66.1` | Tor、Mullvad、Apple 私密转送、Googlebot、Bingbot、Spamhaus DROP 名单的匹配结果、新鲜度和命中网段；命中 Apple 私密转送时附带 Apple 公布的国家、地区和城市 |
+| `GET /api/tools/geofeed?ip=104.22.0.1` | 网络运营商自行声明的位置（RFC 8805 geofeed），通过登记机构 RDAP 记录中的 RFC 9877 链接或 RFC 9092 备注找到 |
 | `GET /api/health` | Worker 的 Globalping 额度快照与提醒链路状态（不发送任何内容，也不返回投递地址） |
 | `GET /api/tools/rdap?target=example.com` · `GET /api/tools/bgp?target=AS13335` | 域名登记 · IP、前缀或 ASN 的路由 |
 | `GET /feed.xml` | 全部事件的 RSS；关注页会生成按关注对象筛选的 `?w=…` 订阅地址 |
@@ -155,6 +156,7 @@ npm run dev                # http://localhost:8787
 ## 🛰️ 出口核验
 
 - **检测所有服务**：浏览器逐一请求候选主机，把回显的 IP 按地址池汇总，并区分自动取得、手动核验和未回显。
+- **运营商声明位置**（`worker/geofeed.mjs`）：IP 工具沿登记机构的 RDAP 记录（必要时向上查找覆盖网段）找到运营商的 geofeed，流式读取，并且只采信位于引用该 geofeed 的网段范围内的条目（RFC 9092 第 5 节）。结果会注明来源，或说明为何没有（未发布、未收录、无法访问）。
 - **网络类型**（`public/network-profile.js`）：优先采用地址级证据（公开转送／VPN／Tor／爬虫名单、云厂商公开网段、反向解析），再结合网络级证据（知名 ASN、ASN 分类快照、PeeringDB）。每个结论都给出类别、运营方、可信度、实际影响和判定依据。例如：Apple 私密转送名单中的地址判定为 *隐私转送 · iCloud 私密转送*（高可信）；不在任何名单中的 Fastly 地址判定为 *CDN 边缘网络*（中等可信，通常说明经过转送或代理），而不是“托管网络”；反向解析为 `lightspeed…sbcglobal.net` 的 AT&T 地址判定为 *住宅宽带*。
 - **IP 详情**：来自 RIPEstat（ASN、路由、登记、估计位置）和 Cloudflare 反向 DNS，网络类型参考公开云网段和 ASN 分类快照。ISP 分类只描述网络类别，不代表单个地址。
 - **泄露检测**：
@@ -227,7 +229,7 @@ test/fixtures/     端到端测试使用的生产接口快照
 
 ## 🙏 数据来源与致谢
 
-[AWS Health](https://health.aws.amazon.com/health/status) · [Azure Status](https://azure.status.microsoft/) · [Google Cloud Service Health](https://status.cloud.google.com/) · [Cloudflare Status](https://www.cloudflarestatus.com/) · [RIPEstat](https://stat.ripe.net/) · [IANA RDAP](https://data.iana.org/rdap/) · [Globalping](https://globalping.io/) · [DNS Leak](https://dnsleak.dev/api) · [Cloudflare 测速](https://github.com/cloudflare/speedtest) · [Natural Earth](https://www.naturalearthdata.com/) · 随附数据的许可见 [`public/data/NOTICE.txt`](public/data/NOTICE.txt)
+[AWS Health](https://health.aws.amazon.com/health/status) · [Azure Status](https://azure.status.microsoft/) · [Google Cloud Service Health](https://status.cloud.google.com/) · [Cloudflare Status](https://www.cloudflarestatus.com/) · [RIPEstat](https://stat.ripe.net/) · [IANA RDAP](https://data.iana.org/rdap/) · [Globalping](https://globalping.io/) · [DNS Leak](https://dnsleak.dev/api) · [Cloudflare 测速](https://github.com/cloudflare/speedtest) · DROP 数据 © [The Spamhaus Project](https://www.spamhaus.org/drop/) · [Natural Earth](https://www.naturalearthdata.com/) · 随附数据的许可见 [`public/data/NOTICE.txt`](public/data/NOTICE.txt)
 
 <div align="center">
 

@@ -1294,15 +1294,29 @@ function cachedRelayLists() {
 function matchedListKinds(ip,lists) {
   return (lists || []).filter(list=>list.entries?.length && listMatch(ip,list)).map(list=>list.kind);
 }
+function placeLabel({country,region,city}={}) {
+  return [countryLabel(country),region && !/^[A-Z]{2}-/.test(region) ? region : '',city].filter(Boolean).join(' · ');
+}
+// Apple states each relay slice's location. Only addresses already matched to Apple's list are sent, and those
+// are Apple's shared egress addresses, not the visitor's own.
+async function relayLocation(ip) {
+  try {
+    const data=await json('/api/ip-lists?'+new URLSearchParams({ip}));
+    const geo=data?.findings?.find(item=>item.kind==='relay' && item.match)?.geo;
+    return geo ? {kind:'relay',place:placeLabel(geo),geo} : null;
+  } catch { return null; }
+}
 async function networkProfile(ip,{network,asns,holders,lists}) {
   const [names,peering]=await Promise.allSettled([
     reverseDns(ip),
     !network?.peeringType && !network?.asnClass && asns[0] ? peeringDbType(asns[0]) : Promise.resolve(null),
   ]);
-  return classifyNetwork({
+  const profile=classifyNetwork({
     lists,cloud:network?.cloudNames,asns,holders,asnClass:network?.asnClass,
     peeringdb:network?.peeringType || peering.value?.infoType || '',ptr:names.value || [],
   });
+  if (profile.category==='relay') profile.location=await relayLocation(ip);
+  return profile;
 }
 function networkRows({kind,evidence,cloud,rangesAvailable,hosting,access,version}) {
   return [
@@ -1380,8 +1394,9 @@ async function registrationData(ip,signal) {
   } catch { return {fields,whois}; }
 }
 async function lookupIpOwnership(ip,signal) {
-  const [routing,whois,geo,network,reverse,lists]=await Promise.allSettled([
+  const [routing,whois,geo,network,reverse,lists,operatorGeo]=await Promise.allSettled([
     routingInfo(ip),registrationData(ip,signal),geoInfo(ip),networkEvidence(ip),reverseDns(ip),listFindings(ip,signal),
+    json('/api/tools/geofeed?'+new URLSearchParams({ip})),
   ]);
   signal.throwIfAborted();
   const data=valueOf(routing);
@@ -1395,7 +1410,14 @@ async function lookupIpOwnership(ip,signal) {
   const profile=classifyNetwork({lists:findings.filter(item=>item.match===true).map(item=>item.kind),cloud:network.value?.cloudNames,
     asns,holders:operators,asnClass:network.value?.asnClass,ptr:reverse.value || [],
     peeringdb:network.value?.peeringType || (!network.value?.asnClass && asns[0] ? (await peeringDbType(asns[0]).catch(()=>null))?.infoType : '') || ''});
-  return {available,profile,partial:[routing,geo,network,reverse].some(result=>result.status==='rejected') || !whois.value?.fields.size,
+  // Location stated by the operator (geofeed) or by Apple for its relay slices outranks database estimates.
+  const relayGeo=findings.find(item=>item.kind==='relay' && item.match)?.geo;
+  const feed=operatorGeo.value;
+  if (relayGeo) profile.location={kind:'relay',place:placeLabel(relayGeo)};
+  else if (feed?.status==='found') profile.location={kind:'operator',place:placeLabel(feed.entry)};
+  // A list match or an operator-stated location is real data even when every estimate source failed.
+  const listed=findings.some(item=>item.match===true);
+  return {available:available || listed || feed?.status==='found',profile,geofeed:feed ? {...feed,place:feed.entry ? placeLabel(feed.entry) : ''} : null,partial:[routing,geo,network,reverse].some(result=>result.status==='rejected') || !whois.value?.fields.size,
     prefix:data?.prefix,asns,operators,registration:whois.value?.fields || new Map(),registrationSource:whois.value?.source,
     location:geo.value,ptr:reverse.value,network:network.value,responses,
     lists:findings};
@@ -1408,7 +1430,8 @@ async function listFindings(ip,signal) {
     if (data?.ip===ip && Array.isArray(data.findings)) {
       return Object.entries(ipListSources).map(([kind,{label}])=>{
         const finding=data.findings.find(item=>item.kind===kind);
-        return {kind,label,date:finding?.checkedAt,availability:finding?.availability,match:finding?.match ?? null,range:finding?.range ?? null};
+        return {kind,label,date:finding?.checkedAt,availability:finding?.availability,match:finding?.match ?? null,range:finding?.range ?? null,
+          geo:finding?.geo || null};
       });
     }
   } catch { signal?.throwIfAborted(); }

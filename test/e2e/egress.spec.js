@@ -66,3 +66,18 @@ test('a CDN egress on no public list is reported as a CDN, not a hosting candida
   await expect(verdict.locator('.confidence')).toHaveAttribute('data-level', 'medium');
   await expect(verdict.locator('.verdict-name')).toHaveText('Fastly');
 });
+
+test('an egress inside a Spamhaus DROP netblock is reported as a high-risk netblock', async ({page}) => {
+  await mockApis(page);
+  await mockTraces(page, () => '1.10.16.9');
+  await page.route('**/api/diagnostics/relays', route => route.fulfill({json: {lists: [
+    {kind: 'drop', entries: ['1.10.16.0/20'], availability: 'fresh'}, {kind: 'tor', entries: ['185.220.101.1'], availability: 'fresh'}]}}));
+  await page.route('**/api/tools/asn*', route => route.fulfill({json: {asn: 64500, source: 'peeringdb', name: 'Example', infoType: 'NSP'}}));
+  await page.route(/stat\.ripe\.net\/data\/([a-z-]+)\/data\.json/, route => route.fulfill({json: {status: 'ok', data: {asns: ['64500'], prefix: '1.10.16.0/20'}}}));
+  await page.route(/cloudflare-dns\.com/, route => route.fulfill({json: {Status: 3, Answer: []}}));
+  await page.goto('/check');
+  await page.click('#runOverview');
+  const verdict = page.locator('#egressGroups .network-verdict').first();
+  await expect(verdict).toHaveAttribute('data-category', 'blocklisted', {timeout: 30000});
+  await expect(verdict.locator('.category-chip')).toHaveText('高风险网段');
+});

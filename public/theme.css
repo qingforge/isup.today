@@ -276,3 +276,8 @@ button:has(> svg use[href="#shell-watch"]) svg { color:var(--amber); }
 @media (prefers-color-scheme: dark) {
   :root[data-theme="system"] :is(.settings-segments input:checked + span, #badgeStyles [aria-pressed=true], #serviceCategories [aria-pressed=true]) { color:#0b1020; }
 }
+
+/* High-risk netblocks (Spamhaus DROP) and stated locations in verdicts. */
+[data-category="blocklisted"] { --cat:var(--red); }
+.verdict-location { margin:6px 0 0; font-size:.82rem; font-weight:650; color:color-mix(in srgb,var(--cat) 75%,var(--ink)); }
+.verdict-location::before { content:"⌖ "; }
