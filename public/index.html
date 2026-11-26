@@ -15,7 +15,7 @@
   <symbol id="shell-watch" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"></path></symbol>
   <symbol id="shell-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" fill="none" stroke="currentColor" stroke-width="1.6"></path></symbol>
   <symbol id="shell-status" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-  <symbol id="shell-checks" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 5v4l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="shell-checks" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm-4 9.2 2.8 2.8L16.2 9.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="shell-mine" viewBox="0 0 24 24"><path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0M12 20h.01" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="shell-tools" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </svg>
@@ -125,8 +125,13 @@
   <div class="incident-browser">
     <aside class="incident-facets" data-copy-aria-label="incidentFilters">
       <div><h2 data-copy="incidentTimeScope"></h2><div id="incidentTimeFilters" class="incident-time-filters"></div></div>
-      <div><h2 data-copy="vendor"></h2><div id="incidentVendorFilters" class="incident-facet-list"></div></div>
-      <div><h2 data-copy="region"></h2><div id="incidentRegionFilters" class="incident-facet-list"></div><button type="button" class="quiet-action" id="clearIncidentFacets" data-copy="incidentClearFilters" hidden>清除筛选</button></div>
+      <details id="incidentMoreFilters" class="incident-more-filters" open>
+        <summary><span data-copy="incidentMoreFilters">厂商与区域</span><small id="incidentFilterSummary"></small></summary>
+        <div class="incident-more-grid">
+          <div><h2 data-copy="vendor"></h2><div id="incidentVendorFilters" class="incident-facet-list"></div></div>
+          <div><h2 data-copy="region"></h2><div id="incidentRegionFilters" class="incident-facet-list"></div><button type="button" class="quiet-action" id="clearIncidentFacets" data-copy="incidentClearFilters" hidden>清除筛选</button></div>
+        </div>
+      </details>
     </aside>
     <div class="incident-results">
       <section class="reading incident-trend"><div class="reading-head"><h2 data-copy="incidentTrendTitle"></h2><small id="incidentTrendCaption"></small></div><div id="incidentTrend" class="incident-trend-grid" role="group" data-copy-aria-label="incidentTrendTitle"></div></section>
@@ -285,7 +290,7 @@
     <section class="reading service-run-panel" aria-labelledby="overviewRunTitle">
       <h2 id="overviewRunTitle" data-copy="thisCheck">本次检测</h2>
       <p id="serviceSelectionCount"></p><p id="serviceSelectionHosts"></p>
-      <button class="primary" id="runSelected" data-copy="selectedChecks" data-online-action>检测已选服务</button>
+      <button class="quiet-action" id="runSelected" data-copy="selectedChecks" data-online-action>检测已选服务</button>
       <button class="quiet-action" id="runQuick" data-copy="quickChecks" data-online-action>快速检测</button>
       <button class="quiet-action" id="stopOverview" hidden data-copy="stopServices">停止后续请求</button>
     </section>

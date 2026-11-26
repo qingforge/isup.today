@@ -1351,5 +1351,7 @@
   "probeLoopback": "{host} 是本机回环地址，公网探针无法访问。请输入公网域名或 IP。",
   "probePrivateAddress": "{host} 是内网或保留地址，公网探针无法访问。请输入公网域名或 IP。",
   "probeLocalName": "{host} 只在本地网络内可解析，公网探针无法访问。",
-  "ipLookupPrivate": "这是内网或保留地址，没有公网归属可查。请输入公网 IPv4 或 IPv6 地址。"
+  "ipLookupPrivate": "这是内网或保留地址，没有公网归属可查。请输入公网 IPv4 或 IPv6 地址。",
+  "incidentMoreFilters": "厂商与区域",
+  "incidentNoFacet": "全部"
 }

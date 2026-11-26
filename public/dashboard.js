@@ -30,6 +30,8 @@ let selectedRegion = null;
 let currentView;
 let sources = new Map();
 let loading = true;
+const narrowScreen=matchMedia('(max-width:640px)');
+let filterDrawerTouched=false;
 let statusRequest;
 
 function node(tag, content, className) {
@@ -361,6 +363,11 @@ function showIncidents() {
   byId('incidentsTitle').textContent=loading?t('incidentsHeading'):t('eventCount',{n:events.length});
   // Explain where the total comes from: vendors only list recent events, the rest is this site's archive.
   const archived=events.filter(({event})=>'archivedActive' in event).length;
+  byId('incidentFilterSummary').textContent=[
+    ids.vendor?providerName(providers.find(provider=>provider.id===ids.vendor) || {id:ids.vendor,name:ids.vendor}):'',
+    ids.region?regionName([...regions,...specialRegions].find(region=>region.id===ids.region)):'',
+  ].filter(Boolean).join(' · ') || t('incidentNoFacet');
+  syncFilterDrawer(Boolean(ids.vendor || ids.region));
   byId('eventScope').textContent=[
     ids.region?regionName([...regions,...specialRegions].find(region=>region.id===ids.region)):'',
     ids.kind?t('activeIncidentsOnly'):'',
@@ -886,3 +893,11 @@ refresh();
 setInterval(() => { if (!document.hidden) refresh(); }, 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 byId('sourceRetry').addEventListener('click',()=>{ byId('sourceRetry').disabled=true; void refresh(); });
+// Phones: vendor and region filters collapse behind one summary row so results start near the top.
+byId('incidentMoreFilters').querySelector('summary').addEventListener('click',()=>{filterDrawerTouched=true;});
+function syncFilterDrawer(filtered) {
+  const drawer=byId('incidentMoreFilters');
+  if (!narrowScreen.matches) drawer.open=true;
+  else if (!filterDrawerTouched) drawer.open=filtered;
+}
+narrowScreen.addEventListener('change',()=>{filterDrawerTouched=false;syncFilterDrawer(false);});

@@ -87,6 +87,9 @@ async function refresh() {
     if (!Array.isArray(payload?.samples) || !Array.isArray(payload?.clues)) throw Error('Invalid observation data');
     if (request!==controller || !navigator.onLine) return;
     snapshot=payload;
+    // Until scheduled collection is configured there is nothing to show; hide the entry points instead of
+    // advertising an empty feature.
+    document.documentElement.toggleAttribute('data-observe-off',payload.state==='unconfigured');
   } catch {
     if (request===controller) retainSnapshot();
   } finally {

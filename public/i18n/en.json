@@ -1362,5 +1362,7 @@
   "probeLoopback": "{host} is a loopback address that public probes cannot reach. Enter a public domain or IP.",
   "probePrivateAddress": "{host} is a private or reserved address that public probes cannot reach. Enter a public domain or IP.",
   "probeLocalName": "{host} only resolves inside a local network, so public probes cannot reach it.",
-  "ipLookupPrivate": "This is a private or reserved address with no public ownership record. Enter a public IPv4 or IPv6 address."
+  "ipLookupPrivate": "This is a private or reserved address with no public ownership record. Enter a public IPv4 or IPv6 address.",
+  "incidentMoreFilters": "Providers & regions",
+  "incidentNoFacet": "All"
 }

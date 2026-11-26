@@ -46,3 +46,13 @@ test('the IP tool shows invalid input inline', async ({page}) => {
   await expect(page.locator('#toolsView')).toContainText('内网或保留地址');
   await expect(page.locator('#lookupAddress')).toHaveAttribute('aria-invalid', 'true');
 });
+
+test('search finds regions by Chinese place name and cloud region code', async ({page}) => {
+  await page.goto('/');
+  for (const [query, region] of [['东京', '亚洲'], ['法兰克福', '欧洲'], ['us-east-1', '北美']]) {
+    await page.keyboard.press('Control+k');
+    await page.fill('#paletteQuery', query);
+    await expect(page.locator('#paletteResults .palette-option', {hasText: region}).first()).toBeVisible();
+    await page.keyboard.press('Escape');
+  }
+});

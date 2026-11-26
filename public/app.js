@@ -248,6 +248,8 @@ function updateServiceCards(busy) {
   $('serviceSelectionCount').textContent=t('serviceSelectedCount',{n:selected.length,total:serviceCards.size});
   $('serviceSelectionHosts').textContent=t('serviceSelectedHosts',{n:selected.reduce((n,card)=>n+card.hosts.length,0)});
   $('runSelected').disabled = busy || !navigator.onLine || !selected.length;
+  // With every service selected this would repeat the page's main "check all services" action.
+  $('runSelected').hidden = selected.length === serviceCards.size;
   $('runQuick').disabled = busy || !navigator.onLine;
   for (const card of serviceCards.values()) {
     const records = card.hosts.map(host => states.get(host.host)).filter(Boolean);
@@ -351,7 +353,9 @@ function renderServiceAssessment() {
   $('serviceCrumbs').hidden = !current;
   $('serviceEyebrow').hidden = !(current || exporting);
   $('serviceEyebrow').textContent=t(exporting?'ruleExportEyebrow':'singleCheck');
-  $('runOverview').hidden = $('overviewRuleLink').hidden = $('overviewRequestService').hidden = !overview;
+  $('runOverview').hidden = $('overviewRequestService').hidden = !overview;
+  // Rule export is already a tab and a sub-navigation link; a third link in the header only adds noise.
+  $('overviewRuleLink').hidden = true;
   if (current) $('serviceCrumbName').textContent = profiles[service].name;
   $('networkIntroText').textContent = exporting?t('ruleExportIntro'):current
     ? profiles[service].core.join(' · ') + ' · ' + t('serviceHostCount',{n:hosts.filter(host=>host.profile===service).length})

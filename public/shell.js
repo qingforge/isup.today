@@ -1,5 +1,6 @@
 import {route} from './routes.js';
 import {serviceProfiles} from './service-profiles.js';
+import {areas} from './region-classification.js';
 
 const $ = id => document.getElementById(id);
 const settingsKey = 'isup-settings';
@@ -42,7 +43,16 @@ const providers = [
   ['AWS','aws','#f59e0b'],['Azure','azure','#3b82f6'],['GCP','gcp','#22c55e'],
   ['Cloudflare','cloudflare','#f97316'],['navAlibaba','alibaba','#a855f7'],['navTencent','tencent','#06b6d4'],
 ].map(([name,id,color])=>[name,'#incidents?vendor='+id,null,null,color]);
-const regions = ['na','sa','eu','mea','asia','oc'].map(id=>['navRegion_'+id,'#region/'+id]);
+// Place names people type in Chinese; English names and cloud region codes are matched by region-classification.js.
+const regionAliases = {
+  na:'美国 美东 美西 加拿大 墨西哥 弗吉尼亚 俄勒冈 俄亥俄 加州 硅谷 纽约 芝加哥 达拉斯 西雅图 洛杉矶 多伦多 蒙特利尔',
+  sa:'巴西 圣保罗 智利 圣地亚哥 阿根廷 哥伦比亚 拉美',
+  eu:'英国 伦敦 德国 法兰克福 法国 巴黎 荷兰 阿姆斯特丹 爱尔兰 都柏林 瑞典 斯德哥尔摩 意大利 米兰 西班牙 马德里 瑞士 苏黎世 波兰 华沙',
+  mea:'中东 阿联酋 迪拜 阿布扎比 巴林 卡塔尔 多哈 以色列 特拉维夫 沙特 利雅得 南非 开普敦 约翰内斯堡 非洲',
+  asia:'中国 北京 上海 广州 深圳 杭州 张家口 成都 香港 台湾 台北 日本 东京 大阪 韩国 首尔 新加坡 印度 孟买 海得拉巴 印尼 雅加达 泰国 曼谷 越南 马来西亚 吉隆坡 菲律宾',
+  oc:'澳大利亚 澳洲 悉尼 墨尔本 新西兰 奥克兰',
+};
+const regions = ['na','sa','eu','mea','asia','oc'].map(id=>['navRegion_'+id,'#region/'+id,null,null,null,null,regionAliases[id]]);
 const statusLinks = [['cloudHeading','#cloud'],['incidents','#incidents'],['maintNav','#maint'],
   ['aiOfficial','#ai'],['observeNav','#observe'],['region','#region/asia']];
 const overview = ['checkOverview','#network'];
@@ -173,6 +183,13 @@ function renderNav() {
     }
     return group;
   }));
+  // On narrow screens the sub-navigation scrolls sideways; keep the current page's link in view.
+  const nav = $('subNav');
+  const current = nav.querySelector('[aria-current]');
+  if (current && nav.scrollWidth > nav.clientWidth) {
+    const offset = current.getBoundingClientRect().left - nav.getBoundingClientRect().left;
+    nav.scrollLeft += offset - 16;
+  }
   const bottom = [
     ['status','mobileStatus','#cloud'], ['checks','mobileChecks','#network'], ['mine','mine','#mine/exit'],
     ['tools','mobileTools','#tools'], ['watch','mobileWatch','#watch'],
@@ -265,7 +282,9 @@ function renderSearch() {
   searchItems = [];
   const sections = [];
   for (const [group, items] of groups) {
-    const options = items.filter(item=>!query || item[5] || matches(item,query.toLowerCase(),group));
+    const placeRegions = group==='region' && query.length>=3 ? areas([query]).regions : [];
+    const options = items.filter(item=>!query || item[5] || matches(item,query.toLowerCase(),group) ||
+      placeRegions.some(id=>item[1]==='#region/'+id));
     if (!options.length) continue;
     const section = document.createElement('div');
     section.setAttribute('role','group');

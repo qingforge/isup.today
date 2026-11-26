@@ -15,6 +15,8 @@ test('incident filters narrow the list', async ({page}) => {
   await page.goto('/status/incidents');
   await page.click('[data-filter=scope][data-value=active]');
   await expect(page.locator('#incidentsTitle')).toContainText('3');
+  // On phones provider and region filters sit in a collapsed drawer.
+  if (!await page.locator('[data-filter=vendor][data-value=aws]').isVisible()) await page.click('#incidentMoreFilters > summary');
   await page.click('[data-filter=vendor][data-value=aws]');
   await expect(page.locator('#incidentsTitle')).toContainText('2');
   await expect(page).toHaveURL(/scope=active&vendor=aws/);

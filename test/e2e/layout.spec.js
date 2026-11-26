@@ -1,0 +1,46 @@
+import {expect, test} from '@playwright/test';
+import {mockApis} from './helpers.js';
+
+test.beforeEach(async ({page}) => { await mockApis(page); });
+
+test('phones show the outage answer before the map', async ({page, isMobile}) => {
+  test.skip(!isMobile, 'mobile layout only');
+  await page.goto('/');
+  await expect(page.locator('#activeOutages')).not.toHaveText('—');
+  const answer = await page.locator('.active-box').boundingBox();
+  const map = await page.locator('.status-map').boundingBox();
+  expect(answer.y).toBeLessThan(map.y);
+});
+
+test('phones collapse provider and region filters until used', async ({page, isMobile}) => {
+  test.skip(!isMobile, 'mobile layout only');
+  await page.goto('/status/incidents');
+  const drawer = page.locator('#incidentMoreFilters');
+  await expect(drawer).not.toHaveAttribute('open', '');
+  await expect(page.locator('#incidentFilterSummary')).toHaveText('全部');
+  await page.goto('/status/incidents?vendor=aws');
+  await expect(drawer).toHaveAttribute('open', '');
+  await expect(page.locator('#incidentFilterSummary')).toHaveText('AWS');
+});
+
+test('desktop keeps all incident filters visible', async ({page, isMobile}) => {
+  test.skip(isMobile, 'desktop layout only');
+  await page.goto('/status/incidents');
+  await expect(page.locator('#incidentMoreFilters')).toHaveAttribute('open', '');
+  await expect(page.locator('[data-filter=vendor][data-value=aws]')).toBeVisible();
+});
+
+test('an unconfigured observation feature is hidden', async ({page}) => {
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('data-observe-off', '');
+  await expect(page.locator('.cloud-observe')).toBeHidden();
+});
+
+test('pages never scroll sideways', async ({page}) => {
+  for (const path of ['/', '/status/incidents', '/check', '/tools/dns', '/me', '/watch', '/about']) {
+    await page.goto(path);
+    await page.waitForTimeout(300);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    expect(overflow, path).toBeLessThanOrEqual(0);
+  }
+});
