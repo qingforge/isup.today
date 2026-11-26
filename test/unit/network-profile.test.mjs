@@ -2,17 +2,20 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {classifyNetwork} from '../../public/network-profile.js';
 
-test('a Fastly egress listed by Apple is iCloud Private Relay, not a hosting candidate', () => {
-  const profile = classifyNetwork({lists: ['relay'], asns: [54113], holders: ['FASTLY - Fastly, Inc.'], peeringdb: 'Content'});
+test('an address on Apple\'s Private Relay list is a privacy relay with high confidence', () => {
+  // Real example: 172.224.226.0/27 is in mask-api.icloud.com/egress-ip-ranges.csv and announced by AS36183 (Akamai).
+  const profile = classifyNetwork({lists: ['relay'], asns: [36183], holders: ['AKAMAI-AS - Akamai Technologies, Inc.']});
   assert.equal(profile.category, 'relay');
   assert.equal(profile.confidence, 'high');
-  assert.equal(profile.name, 'Apple iCloud Private Relay · Fastly');
+  assert.equal(profile.name, 'Apple iCloud Private Relay · Akamai');
   assert.equal(profile.source, 'Apple iCloud Private Relay');
 });
 
-test('a CDN egress without a list match is reported as a CDN, which usually means a relay or proxy', () => {
+test('a CDN egress that is on no public list is a CDN with medium confidence, not a hosting candidate', () => {
+  // Real example: 2a04:4e40:dc00::/48 (AS54113 Fastly, PeeringDB "Content") is not on Apple's list.
   const profile = classifyNetwork({asns: [54113], holders: ['FASTLY - Fastly, Inc.'], peeringdb: 'Content'});
   assert.equal(profile.category, 'cdn');
+  assert.equal(profile.confidence, 'medium');
   assert.equal(profile.name, 'Fastly');
 });
 
