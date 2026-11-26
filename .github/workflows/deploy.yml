@@ -4,14 +4,28 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      apply_migrations:
+        description: Apply pending D1 migrations before deploying
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
 
 concurrency:
   group: deploy-isup-today
   cancel-in-progress: false
 
 jobs:
+  checks:
+    name: Checks
+    # Lint, asset integrity, unit tests and end-to-end tests; deployment waits for all of them.
+    uses: ./.github/workflows/ci.yml
+
   deploy:
-    name: Validate & Deploy
+    name: Deploy
+    needs: checks
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -21,18 +35,10 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: npm
 
-      - name: Syntax & i18n validation
-        run: |
-          for f in worker/*.mjs public/*.js; do
-            node --check "$f"
-          done
-          node -e '
-            const fs = require("node:fs");
-            JSON.parse(fs.readFileSync("public/i18n/zh.json", "utf8"));
-            JSON.parse(fs.readFileSync("public/i18n/en.json", "utf8"));
-            console.log("i18n JSON OK");
-          '
+      - name: Install dependencies
+        run: npm ci
 
       - name: Generate production Wrangler config
         env:
@@ -56,7 +62,7 @@ jobs:
             fs.writeFileSync("wrangler.deploy.json", JSON.stringify(config, null, 2) + "\n");
           '
 
-      - name: Deploy with Wrangler
+      - name: Check Cloudflare credentials
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -65,4 +71,29 @@ jobs:
             echo "Missing CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID secret."
             exit 1
           fi
-          npx wrangler@4 deploy -c wrangler.deploy.json
+
+      # Opt-in only: some migrations are not idempotent, so they are applied deliberately from a manual run.
+      - name: Apply D1 migrations
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_migrations }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler d1 migrations apply OBSERVATIONS --remote -c wrangler.deploy.json
+
+      # Uses the wrangler version pinned in package-lock.json.
+      - name: Deploy with Wrangler
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy -c wrangler.deploy.json
+
+      - name: Smoke test production
+        run: |
+          for path in / /status/ai /robots.txt /api/status; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "https://isup.today$path")
+            echo "$path -> $code"
+            [ "$code" = "200" ] || exit 1
+          done
+          code=$(curl -s -o /dev/null -w '%{http_code}' https://isup.today/does-not-exist)
+          echo "/does-not-exist -> $code"
+          [ "$code" = "404" ] || exit 1

@@ -58,7 +58,13 @@ node -e 'const {generateKeyPairSync}=require("node:crypto"); const {x,y,d}=gener
 | `npm run test:e2e` | Playwright 端到端测试，自动启动 `wrangler dev`；状态接口使用 `test/fixtures/` 中的生产快照，浏览器时钟固定在快照时间 |
 | `npm run check` | lint + 资源校验 + 单元测试，CI 与 `npm run deploy` 都会先执行 |
 
-设 `E2E_BASE_URL=https://isup.today npm run test:e2e` 可对预览或线上部署跑同一套端到端测试。CI 配置见 `.github/workflows/ci.yml`。
+设 `E2E_BASE_URL=https://isup.today npm run test:e2e` 可对预览或线上部署跑同一套端到端测试。
+
+### 持续集成与部署
+
+- `.github/workflows/ci.yml`：拉取请求时运行 lint、资源校验、单元测试和端到端测试。
+- `.github/workflows/deploy.yml`：推送到 `main` 时先复用上述全部检查，通过后用锁定版本的 Wrangler 部署到 Cloudflare Workers，并对线上做冒烟测试（关键页面 200、未知路径 404）。需要仓库机密 `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`、`CLOUDFLARE_D1_ID`、`CLOUDFLARE_KV_ID`。
+- D1 迁移不会自动执行（部分迁移不是幂等的）。需要时手动运行 Deploy 工作流并勾选 `apply_migrations`。
 
 ### 路由
 
