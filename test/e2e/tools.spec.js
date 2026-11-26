@@ -49,8 +49,11 @@ test('the IP tool shows invalid input inline', async ({page}) => {
 
 test('search finds regions by Chinese place name and cloud region code', async ({page}) => {
   await page.goto('/');
+  // The shortcut handler is attached before the shell renders the sub-navigation, so wait for that.
+  await expect(page.locator('#subNav a').first()).toBeVisible();
   for (const [query, region] of [['东京', '亚洲'], ['法兰克福', '欧洲'], ['us-east-1', '北美']]) {
     await page.keyboard.press('Control+k');
+    await expect(page.locator('#palette')).toBeVisible();
     await page.fill('#paletteQuery', query);
     await expect(page.locator('#paletteResults .palette-option', {hasText: region}).first()).toBeVisible();
     await page.keyboard.press('Escape');
