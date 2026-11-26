@@ -45,8 +45,6 @@ body {
 .shell-sub a[aria-current] { background:color-mix(in srgb,var(--section) 13%,var(--panel)); color:var(--section); font-weight:650; }
 #bottomNav a[aria-current] { color:var(--section); }
 .eyebrow { color:var(--section); letter-spacing:.01em; }
-main .section-intro h1 { background:linear-gradient(90deg,var(--ink) 55%,color-mix(in srgb,var(--section) 75%,var(--ink)));
-  -webkit-background-clip:text; background-clip:text; color:transparent; }
 .primary, #networkView .primary {
   background:linear-gradient(135deg,var(--section),color-mix(in srgb,var(--section) 72%,var(--violet)));
   color:#fff; border-color:transparent; box-shadow:0 1px 2px color-mix(in srgb,var(--section) 30%,transparent);
@@ -149,3 +147,37 @@ main :not(#cloudView) :is(.reading-head h2, .reading-head h3)::before {
   background:color-mix(in srgb,var(--section) 6%,var(--panel)); border-color:color-mix(in srgb,var(--section) 20%,var(--line));
 }
 #overviewPane .egress-metrics dd, .probe-stats strong { color:color-mix(in srgb,var(--section) 70%,var(--ink)); }
+
+/* Incidents: resolved incidents are compact rows until opened; long-running incidents use amber. */
+.service-status.long-running { color:var(--amber); background:color-mix(in srgb,var(--amber) 14%,var(--panel)); }
+.service-status.long-running::before { background:var(--amber); }
+.incident-item[data-compact] :is(.incident-card-facts, .incident-card-excerpt, .incident-expand) { display:none; }
+.incident-item[data-compact] .incident-card-actions { display:none; }
+.incident-item[data-compact] summary { padding-block:10px; }
+.incident-item[data-compact] .incident-card-title { font-size:.92rem; font-weight:600; }
+.incident-item[data-compact]:hover { border-color:color-mix(in srgb,var(--section) 35%,var(--line)); }
+.incident-more { display:block; margin:14px auto 4px; min-width:220px; }
+
+/* Maintenance: long notices live in their own strip; calendar text stays readable. */
+.maint-long { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 0 12px; padding:10px 12px; border:1px dashed var(--line);
+  border-radius:12px; background:color-mix(in srgb,var(--panel) 70%,transparent); }
+.maint-long-title { font-size:.8rem; color:var(--muted); margin-inline-end:4px; }
+.maint-long-item { display:inline-flex; align-items:baseline; gap:6px; max-width:100%; padding:5px 10px; border-radius:999px; text-decoration:none;
+  color:var(--ink); font-size:.8rem; background:var(--soft); border:1px solid var(--line); }
+.maint-long-item span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:340px; }
+.maint-long-item small { color:var(--muted); white-space:nowrap; }
+.maint-calendar-item { font-size:.8rem; }
+.maint-calendar-item small, .maint-day-head small { font-size:.74rem; }
+
+/* AI status: cards keep their natural height; one column on phones. */
+#aiStatusGrid { align-items:start; }
+@media (max-width:640px) { #aiStatusGrid { grid-template-columns:minmax(0,1fr); } }
+
+/* Leak page: one action for all three self-checks. */
+.probe-toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:4px 0 12px; }
+.probe-toolbar p { margin:0; color:var(--muted); font-size:.84rem; }
+/* Device details: on wide screens two columns keep labels and values close together. */
+@media (min-width:900px) {
+  .device-card .detail-metrics { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:36px; }
+  .device-card .detail-metrics > div:nth-last-child(2):nth-child(odd) { border-bottom:0; }
+}

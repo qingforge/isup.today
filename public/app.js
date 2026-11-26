@@ -1669,3 +1669,5 @@ renderBaseline();
 renderProbeResults();
 renderMineRoute();
 render();
+// One action for the three independent self-checks on the leak page.
+$('runAllProbes').onclick=()=>{ for (const id of ['runDns','runRtc','runRelay']) if (!$(id).disabled) $(id).click(); };
