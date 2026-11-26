@@ -195,6 +195,8 @@ export async function pageResponse(request, env, {loadCloud} = {}) {
   headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
   if (!page?.indexable) headers.set('X-Robots-Tag', 'noindex, nofollow');
   headers.delete('Content-Length');
+  // Copied from the internal fetch of the shell; it does not describe this response.
+  headers.delete('cf-cache-status');
   return new Response(request.method === 'HEAD' ? null : rewritten.body, {status: page ? 200 : 404, headers});
 }
 
