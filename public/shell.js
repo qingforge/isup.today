@@ -19,12 +19,29 @@ function readFollowed(fallback=[]) {
   return new Set(Array.isArray(saved)?saved.filter(key=>typeof key==='string'):fallback);
 }
 let followed=readFollowed();
-const dictionaries = await Promise.all(['zh', 'en'].map(async lang => {
-  const response = await fetch('/i18n/' + lang + '.json');
-  return response.json();
-}));
+// Only the active language blocks start-up; the other one loads when the browser is idle (search matches
+// names in both languages, and switching language needs it).
+const dictionaries = [null, null];
+const dictionaryIndex = lang => lang === 'en' ? 1 : 0;
+const loadingDictionaries = new Map();
+function loadDictionary(lang) {
+  const index = dictionaryIndex(lang);
+  if (dictionaries[index]) return Promise.resolve(dictionaries[index]);
+  if (!loadingDictionaries.has(index)) {
+    loadingDictionaries.set(index, fetch('/i18n/' + (index ? 'en' : 'zh') + '.json').then(response => response.json())
+      .then(dictionary => (dictionaries[index] = dictionary))
+      .finally(() => loadingDictionaries.delete(index)));
+  }
+  return loadingDictionaries.get(index);
+}
+function preferredLanguage() {
+  return languageQuery() || (settings.language === 'system' ? (navigator.language.startsWith('en') ? 'en' : 'zh') : settings.language);
+}
+await loadDictionary(preferredLanguage());
+const idle = window.requestIdleCallback || (callback => setTimeout(callback, 2500));
+idle(() => void loadDictionary(preferredLanguage() === 'en' ? 'zh' : 'en').catch(() => {}));
 export function t(key, values = {}) {
-  const dictionary = dictionaries[document.documentElement.lang === 'en' ? 1 : 0];
+  const dictionary = dictionaries[dictionaryIndex(document.documentElement.lang)] || dictionaries.find(Boolean);
   const template = (values.n === 1 && dictionary[key + '_one']) || dictionary[key] || key;
   return template.replace(/\{(\w+)\}/g, (match, name) => values[name] ?? match);
 }
@@ -100,7 +117,7 @@ function anchor([key, href, , , color]) {
 }
 function matches(item, query, group) {
   const [name,url,description,,,,hosts] = item;
-  return [typeof url === 'string' ? url : '', description, hosts, ...dictionaries.flatMap(words=>[
+  return [typeof url === 'string' ? url : '', description, hosts, ...dictionaries.filter(Boolean).flatMap(words=>[
     words[name] || name, words[description], words[group],
   ])].some(value=>value?.toLowerCase().includes(query));
 }
@@ -405,7 +422,12 @@ function openServiceRequest() {
 }
 function applySettings() {
   const initial = languageQuery();
-  const language = initial || (settings.language === 'system' ? (navigator.language.startsWith('en') ? 'en' : 'zh') : settings.language);
+  const language = preferredLanguage();
+  if (!dictionaries[dictionaryIndex(language)]) {
+    // Switching to a language that has not loaded yet: apply once it arrives.
+    void loadDictionary(language).then(applySettings, () => {});
+    return;
+  }
   document.documentElement.lang = language === 'en' ? 'en' : 'zh-CN';
   document.documentElement.dataset.theme = settings.theme;
   for (const input of $('settings').querySelectorAll('input[type=radio]')) {

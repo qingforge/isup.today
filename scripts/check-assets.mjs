@@ -41,6 +41,25 @@ for (const file of readdirSync(root).filter(name => name.endsWith('.js') && name
   for (const target of imports(file)) if (!existsSync(join(root, target))) errors.push(`${file}: import ${target} does not exist`);
 }
 
+// Module preloads: every module reachable from index.html is announced up front so the browser fetches the
+// whole graph in parallel instead of discovering it one import level at a time.
+const htmlPath = join(root, 'index.html');
+const preloadPattern = /<!-- modulepreload:start -->[\s\S]*?<!-- modulepreload:end -->/;
+const preloadBlock = '<!-- modulepreload:start -->' +
+  [...reachable].filter(file => !entries.includes(file)).sort().map(file => `<link rel="modulepreload" href="/${file}">`).join('') +
+  '<!-- modulepreload:end -->';
+let indexHtml = readFileSync(htmlPath, 'utf8');
+const currentBlock = preloadPattern.exec(indexHtml)?.[0];
+if (currentBlock !== preloadBlock) {
+  if (fix) {
+    indexHtml = currentBlock ? indexHtml.replace(preloadPattern, preloadBlock) : indexHtml.replace('</head>', preloadBlock + '\n</head>');
+    writeFileSync(htmlPath, indexHtml);
+    console.log('updated index.html module preloads');
+  } else {
+    errors.push('index.html module preloads are out of date (run: npm run check:assets -- --fix)');
+  }
+}
+
 // 2 + 3
 const swPath = join(root, 'sw.js');
 let sw = readFileSync(swPath, 'utf8');

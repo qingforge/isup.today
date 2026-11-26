@@ -56,3 +56,14 @@ test('search finds regions by Chinese place name and cloud region code', async (
     await page.keyboard.press('Escape');
   }
 });
+
+test('IP lookup matches public lists on the server instead of downloading them', async ({page}) => {
+  const requested = [];
+  page.on('request', request => requested.push(new URL(request.url()).pathname));
+  await page.route(/stat\.ripe\.net|cloudflare-dns\.com|rdap\.|ip-api|ipinfo|ipapi/, route => route.abort());
+  await page.route('**/api/ip-lists?*', route => route.fulfill({json: {ip: '8.8.8.8', findings: [
+    {kind: 'tor', availability: 'fresh', checkedAt: '2026-11-26T05:00:00Z', match: false, range: null}]}}));
+  await page.goto('/#tools/ip?target=8.8.8.8');
+  await expect.poll(() => requested.includes('/api/ip-lists')).toBe(true);
+  expect(requested).not.toContain('/api/diagnostics/relays');
+});

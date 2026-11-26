@@ -44,3 +44,14 @@ test('pages never scroll sideways', async ({page}) => {
     expect(overflow, path).toBeLessThanOrEqual(0);
   }
 });
+
+test('only the active language pack blocks start-up, and switching language still works', async ({page}) => {
+  const packs = [];
+  page.on('request', request => { if (request.url().includes('/i18n/')) packs.push(new URL(request.url()).pathname); });
+  await page.goto('/');
+  await expect(page.locator('#cloudTitle')).toHaveText('全球云服务状态');
+  expect(packs[0]).toBe('/i18n/zh.json');
+  await page.click('#openSettings');
+  await page.locator('#settings input[name=language][value=en]').check({force: true});
+  await expect(page.locator('#cloudTitle')).toHaveText('Global cloud status');
+});

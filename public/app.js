@@ -1315,7 +1315,7 @@ async function registrationData(ip,signal) {
 }
 async function lookupIpOwnership(ip,signal) {
   const [routing,whois,geo,network,reverse,lists]=await Promise.allSettled([
-    routingInfo(ip),registrationData(ip,signal),geoInfo(ip),networkEvidence(ip),reverseDns(ip),loadRelayLists(),
+    routingInfo(ip),registrationData(ip,signal),geoInfo(ip),networkEvidence(ip),reverseDns(ip),listFindings(ip,signal),
   ]);
   signal.throwIfAborted();
   const data=valueOf(routing);
@@ -1328,7 +1328,21 @@ async function lookupIpOwnership(ip,signal) {
   return {available,partial:[routing,geo,network,reverse].some(result=>result.status==='rejected') || !whois.value?.fields.size,
     prefix:data?.prefix,asns,operators,registration:whois.value?.fields || new Map(),registrationSource:whois.value?.source,
     location:geo.value,ptr:reverse.value,network:network.value,responses,
-    lists:relayFindings(ip,lists.value)};
+    lists:lists.value || relayFindings(ip,null)};
+}
+// A looked-up address is matched against the public lists on the server (one small request) rather than
+// downloading every list; the full download remains a fallback if that endpoint is unavailable.
+async function listFindings(ip,signal) {
+  try {
+    const data=await json('/api/ip-lists?'+new URLSearchParams({ip}));
+    if (data?.ip===ip && Array.isArray(data.findings)) {
+      return Object.entries(ipListSources).map(([kind,{label}])=>{
+        const finding=data.findings.find(item=>item.kind===kind);
+        return {label,date:finding?.checkedAt,availability:finding?.availability,match:finding?.match ?? null,range:finding?.range ?? null};
+      });
+    }
+  } catch { signal?.throwIfAborted(); }
+  return relayFindings(ip,await loadRelayLists());
 }
 function openDetails(ip, host, trace={}) {
   const body=$('ipDetailsBody');
