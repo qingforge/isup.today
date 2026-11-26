@@ -318,7 +318,10 @@ function incidentCard(provider,event,open) {
   ]);
   facts.classList.add('incident-card-facts');
   facts.children[1].querySelector('dd').dataset.incidentDuration='';
-  trigger.append(heading,title,facts);
+  // Compact rows still show the key facts on one line: duration, region and affected services.
+  const compactMeta=node('span',[incidentDuration(event,Date.now(),provider),scope,event.services.join(' · ')]
+    .filter(value=>value && value!=='—').join(' · '),'incident-compact-meta');
+  trigger.append(heading,title,compactMeta,facts);
   if (event.summary) {
     const text=node('span',event.summary,'incident-card-excerpt');
     text.lang='en';
