@@ -1,0 +1,26 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {measurementBody} from '../../worker/globalping.mjs';
+
+test('automatic single-probe tools use the visitor continent', () => {
+  const body = measurementBody({kind: 'trace', target: 'example.com'}, 'EU');
+  assert.deepEqual(body.locations, [{continent: 'EU', limit: 1}]);
+  assert.equal(body.limit, undefined);
+});
+
+test('an unknown continent falls back to any probe', () => {
+  assert.equal(measurementBody({kind: 'trace', target: 'example.com'}, 'XX').limit, 1);
+  assert.equal(measurementBody({kind: 'trace', target: 'example.com'}).limit, 1);
+});
+
+test('an explicit country wins over the visitor continent', () => {
+  assert.deepEqual(measurementBody({kind: 'port', target: 'example.com', port: 443, scope: 'DE'}, 'NA').locations, [{country: 'DE', limit: 1}]);
+});
+
+test('private, loopback and malformed targets are rejected', () => {
+  for (const target of ['127.0.0.1', '10.0.0.1', '192.168.1.1', 'localhost', '', 'a b']) {
+    assert.equal(measurementBody({kind: 'gping', target}, 'NA'), null, target);
+  }
+  assert.equal(measurementBody({kind: 'port', target: 'example.com', port: 70000}), null);
+  assert.equal(measurementBody({kind: 'nmap', target: 'example.com'}), null);
+});
