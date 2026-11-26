@@ -255,6 +255,12 @@ export async function lookupIpLists(request,env,context) {
       match:list.entries?.length ? Boolean(matched) : null,range:matched};
   });
   const relay=findings.find(finding=>finding.kind==='relay' && finding.match);
-  if (relay) relay.geo=await relayGeography(ip).catch(()=>null);
+  if (relay) {
+    // Streaming Apple's 12 MB list is slow on a cold edge cache. Answer within a few seconds and let the lookup
+    // finish in the background so the next request is fast.
+    const lookup=relayGeography(ip).catch(()=>null);
+    relay.geo=await Promise.race([lookup,new Promise(resolve=>setTimeout(()=>resolve(null),4000))]);
+    if (!relay.geo) context.waitUntil(lookup);
+  }
   return Response.json({ip,findings},{headers:privateCache});
 }
