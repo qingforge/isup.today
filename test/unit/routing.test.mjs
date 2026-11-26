@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {incidentIdFromPath, incidentPath} from '../../public/incident-path.js';
-import {headTags, pageRoute, robots, sitemap, sitemapPaths} from '../../worker/pages.mjs';
+import {headTags, pageLanguage, pageRoute, robots, sitemap, sitemapPaths} from '../../worker/pages.mjs';
 
 test('incident permalinks never contain a colon and round-trip', () => {
   const arn = 'aws:arn:aws:health:me-central-1::event/MULTIPLE_SERVICES/AWS_MULTIPLE_SERVICES_OPERATIONAL_ISSUE/X_5E6B8_EF2498889B5';
@@ -54,6 +54,19 @@ test('head tags escape untrusted titles', () => {
     locale: 'zh_CN', indexable: true, image: 'https://isup.today/i.png'});
   assert.ok(!html.includes('<script>'));
   assert.match(html, /&quot;&gt;&lt;script&gt;/);
-  assert.match(html, /hreflang="en" href="https:\/\/isup\.today\/x\?lang=en"/);
+  assert.match(html, /hreflang="en" href="https:\/\/isup\.today\/x"/);
+  assert.match(html, /hreflang="zh-CN" href="https:\/\/isup\.today\/x\?lang=zh"/);
   assert.match(headTags({title: 't', description: 'd', canonical: 'c', locale: 'x', indexable: false, image: 'i'}), /noindex/);
+});
+
+test('pages default to English and serve Chinese when asked for or preferred', () => {
+  const at = path => new URL(path, 'https://isup.today');
+  assert.equal(pageLanguage(at('/'), ''), 'en');
+  assert.equal(pageLanguage(at('/'), 'fr-FR,fr;q=0.9'), 'en');
+  assert.equal(pageLanguage(at('/'), 'zh-CN,zh;q=0.9,en;q=0.8'), 'zh');
+  assert.equal(pageLanguage(at('/'), 'en-US,en;q=0.9,zh;q=0.8'), 'en');
+  assert.equal(pageLanguage(at('/'), 'de;q=1,zh-TW;q=0.7,en;q=0.5'), 'zh');
+  assert.equal(pageLanguage(at('/?lang=zh'), 'en-US'), 'zh');
+  assert.equal(pageLanguage(at('/?lang=en'), 'zh-CN'), 'en');
+  assert.equal(pageLanguage(at('/?lang=xx'), 'zh-CN'), 'zh');
 });

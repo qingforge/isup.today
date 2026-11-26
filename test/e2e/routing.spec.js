@@ -26,13 +26,19 @@ test('legacy incident permalinks redirect once to a colon-free URL', async ({pag
 });
 
 test('routes get their own server-rendered title, canonical and Open Graph tags', async ({request}) => {
-  const html = await (await request.get('/status/ai')).text();
-  expect(html).toContain('<title>AI 服务官方状态 · isup.today</title>');
+  // English is the default.
+  const html = await (await request.get('/status/ai', {headers: {'Accept-Language': 'en-US'}})).text();
+  expect(html).toContain('<html lang="en"');
+  expect(html).toContain('<title>AI service status · isup.today</title>');
   expect(html).toContain('<link rel="canonical" href="https://isup.today/status/ai">');
   expect(html).toContain('property="og:title"');
-  const en = await (await request.get('/status/ai?lang=en')).text();
-  expect(en).toContain('<html lang="en"');
-  expect(en).toContain('<title>AI service status · isup.today</title>');
+  // Chinese for ?lang=zh or a browser that prefers Chinese.
+  for (const [path, headers] of [['/status/ai?lang=zh', {}], ['/status/ai', {'Accept-Language': 'zh-CN,zh;q=0.9'}]]) {
+    const zh = await (await request.get(path, {headers})).text();
+    expect(zh).toContain('<html lang="zh-CN"');
+    expect(zh).toContain('<title>AI 服务官方状态 · isup.today</title>');
+    expect(zh).toContain('<link rel="canonical" href="https://isup.today/status/ai?lang=zh">');
+  }
 });
 
 test('robots.txt and sitemap.xml are real files', async ({request}) => {

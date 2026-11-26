@@ -35,7 +35,7 @@ function loadDictionary(lang) {
   return loadingDictionaries.get(index);
 }
 function preferredLanguage() {
-  return languageQuery() || (settings.language === 'system' ? (navigator.language.startsWith('en') ? 'en' : 'zh') : settings.language);
+  return languageQuery() || (settings.language === 'system' ? (navigator.language.toLowerCase().startsWith('zh') ? 'zh' : 'en') : settings.language);
 }
 await loadDictionary(preferredLanguage());
 const idle = window.requestIdleCallback || (callback => setTimeout(callback, 2500));

@@ -117,6 +117,19 @@ export function sitemap() {
 
 const escapeAttr = value => String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
+// English is the default; Chinese is served for ?lang=zh or when the browser prefers Chinese.
+export function pageLanguage(url, acceptLanguage = '') {
+  const query = url.searchParams.get('lang');
+  if (query === 'en' || query === 'zh') return query;
+  const preferences = acceptLanguage.split(',').map((part, index) => {
+    const [tag, ...params] = part.trim().toLowerCase().split(';');
+    const q = Number(params.find(param => param.trim().startsWith('q='))?.split('=')[1] ?? 1);
+    return {tag, q: Number.isFinite(q) ? q : 0, index};
+  }).filter(item => item.tag && item.q > 0).sort((a, b) => b.q - a.q || a.index - b.index);
+  const first = preferences.find(item => item.tag.startsWith('zh') || item.tag.startsWith('en') || item.tag === '*');
+  return first?.tag.startsWith('zh') ? 'zh' : 'en';
+}
+
 export function headTags({title, description, canonical, locale, indexable, image}) {
   const tags = [
     `<link rel="canonical" href="${escapeAttr(canonical)}">`,
@@ -133,8 +146,8 @@ export function headTags({title, description, canonical, locale, indexable, imag
   ];
   if (indexable) {
     const base = canonical.split('?')[0];
-    tags.push(`<link rel="alternate" hreflang="zh-CN" href="${escapeAttr(base)}">`,
-      `<link rel="alternate" hreflang="en" href="${escapeAttr(base + '?lang=en')}">`,
+    tags.push(`<link rel="alternate" hreflang="en" href="${escapeAttr(base)}">`,
+      `<link rel="alternate" hreflang="zh-CN" href="${escapeAttr(base + '?lang=zh')}">`,
       `<link rel="alternate" hreflang="x-default" href="${escapeAttr(base)}">`);
   } else {
     tags.push('<meta name="robots" content="noindex, nofollow">');
@@ -163,8 +176,8 @@ export async function pageResponse(request, env, {loadCloud} = {}) {
     if (id) return Response.redirect(new URL(incidentPath(id) + url.search, url).href, 301);
   }
   const page = pageRoute(url.pathname);
-  const lang = url.searchParams.get('lang') === 'en' ? 'en' : 'zh';
-  let {title, description} = (page?.meta ?? meta.notfound)[lang] ?? (page?.meta ?? meta.notfound).zh;
+  const lang = pageLanguage(url, request.headers.get('Accept-Language') || '');
+  let {title, description} = (page?.meta ?? meta.notfound)[lang] ?? (page?.meta ?? meta.notfound).en;
   if (page?.incident) {
     const event = await incidentTitle(page.incident, loadCloud);
     if (event?.title) {
@@ -174,7 +187,7 @@ export async function pageResponse(request, env, {loadCloud} = {}) {
   }
   const fullTitle = title + ' · ' + site;
   const canonicalPath = page ? (url.pathname.length > 1 ? url.pathname.replace(/\/+$/, '') : '/') : url.pathname;
-  const canonical = origin + canonicalPath + (lang === 'en' ? '?lang=en' : '');
+  const canonical = origin + canonicalPath + (lang === 'zh' ? '?lang=zh' : '');
   const shell = await env.ASSETS.fetch(new Request(new URL('/', url), {headers: {Accept: 'text/html'}}));
   if (!shell.ok) return shell;
   const head = headTags({title: fullTitle, description, canonical, locale: lang === 'en' ? 'en_US' : 'zh_CN',
@@ -189,6 +202,8 @@ export async function pageResponse(request, env, {loadCloud} = {}) {
   headers.set('Content-Type', 'text/html; charset=utf-8');
   headers.set('Cache-Control', 'public, max-age=0, must-revalidate');
   headers.set('X-Content-Type-Options', 'nosniff');
+  headers.set('Vary', 'Accept-Language');
+  headers.set('Content-Language', lang === 'en' ? 'en' : 'zh-CN');
   headers.set('Referrer-Policy', 'no-referrer');
   headers.set('X-Frame-Options', 'DENY');
   headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');

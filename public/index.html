@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<script>(function(){try{var s=JSON.parse(localStorage.getItem('isup-settings')||'{}');if(s.theme)document.documentElement.dataset.theme=s.theme;}catch{}if(location.pathname!=='/'||location.hash||/^(?:en)/i.test(navigator.language||''))document.documentElement.setAttribute('data-hydrating','');setTimeout(function(){document.documentElement.removeAttribute('data-hydrating');},1500);})();</script>
+<script>(function(){var s={};try{s=JSON.parse(localStorage.getItem('isup-settings')||'{}')||{};if(s.theme)document.documentElement.dataset.theme=s.theme;}catch(e){}var q=new URLSearchParams(location.search).get('lang');var lang=q==='zh'||q==='en'?q:s.language==='zh'||s.language==='en'?s.language:/^zh/i.test(navigator.language||'')?'zh':'en';if(location.pathname!=='/'||location.hash||lang!=='zh')document.documentElement.setAttribute('data-hydrating','');setTimeout(function(){document.documentElement.removeAttribute('data-hydrating');},1500);})();</script>
 <meta name="referrer" content="no-referrer"><meta name="theme-color" content="#07080b">
 <meta name="description" content="全球主流云服务状态、事件与浏览器出口检测。">
 <title>全球云服务状态 · isup.today</title><link rel="icon" href="/media/activity.svg">
