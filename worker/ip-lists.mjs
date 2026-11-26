@@ -223,7 +223,8 @@ async function currentLists(request,env,context) {
     if (!checkedAt || !entries?.length || now-checkedAt>retention) {
       return {kind,availability:'unavailable',entries:null,checkedAt:null};
     }
-    const fresh=checkedAt>=attemptedAt && now-checkedAt<intervalFor(kind);
+    // Lists refresh from a 15-minute cron, so data can be up to one cron period past its interval and still be current.
+    const fresh=checkedAt>=attemptedAt && now-checkedAt<intervalFor(kind)+15*60000;
     return {kind,availability:fresh?'fresh':'stale',entries,checkedAt:new Date(checkedAt).toISOString()};
   });
   const appleIndex=lists.findIndex(list=>list.kind==='relay');
