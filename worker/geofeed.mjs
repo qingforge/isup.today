@@ -107,6 +107,56 @@ export function bestEntry(lines,ip,scope) {
   return matcher.result();
 }
 
+// RIPEstat's whois data call returns registry records as key/value lists for every RIR. It is the fallback when
+// RDAP cannot be reached. Accepts "geofeed: <url>", "Comment: Geofeed https://…" and "remarks: Geofeed: https://…".
+export function whoisGeofeed(records) {
+  for (const record of Array.isArray(records)?records:[]) {
+    const fields=(Array.isArray(record)?record:[]).map(item=>[String(item?.key || '').toLowerCase(),String(item?.value || '')]);
+    let scope=null;
+    for (const [key,value] of fields) {
+      if (['inetnum','inet6num','netrange'].includes(key)) {
+        const [start,end]=value.split(/\s+-\s+/).map(part=>address(part.trim()));
+        if (start && end && start.includes(':')===end.includes(':')) scope={v6:start.includes(':'),start:ipBits(start),end:ipBits(end)};
+        else if (key==='inet6num') scope=cidrRange(value) && {...cidrRange(value)};
+      }
+      if (key==='cidr' && !scope) scope=cidrRange(value.split(',')[0]);
+    }
+    const urls=fields.flatMap(([key,value])=>{
+      if (key==='geofeed') return [value.trim()];
+      const match=['comment','remarks'].includes(key) && /^\s*geofeed:?\s+(https:\/\/\S+)\s*$/i.exec(value);
+      return match?[match[1]]:[];
+    }).filter(safeFeedUrl);
+    if (scope || urls.length) {
+      const range=scope && {start:scope.start,end:scope.end};
+      return {urls:[...new Set(urls)],scope:range,range:fields.find(([key])=>['inetnum','inet6num','netrange'].includes(key))?.[1] || null};
+    }
+  }
+  return null;
+}
+
+async function feedResult(ip,feed,scope,network,signal) {
+  try {
+    const matcher=entryMatcher(ip,scope);
+    for await (const line of feedLines(feed,signal)) matcher.add(line);
+    const entry=matcher.result();
+    return entry ? {status:'found',network,feed:{url:feed},entry} : {status:'notListed',network,feed:{url:feed}};
+  } catch (error) {
+    return {status:'feedUnavailable',network,feed:{url:feed},detail:error.status?'HTTP '+error.status:'fetch'};
+  }
+}
+
+export async function ripestatLookup(ip,signal) {
+  const response=await fetch('https://stat.ripe.net/data/whois/data.json?'+new URLSearchParams({resource:ip}),
+    {headers:{Accept:'application/json'},signal,cf:{cacheEverything:true,cacheTtlByStatus:{'200-299':3600,'400-599':0}}});
+  if (!response.ok) throw Object.assign(Error('HTTP '+response.status),{status:response.status,url:response.url});
+  const data=await response.json();
+  const found=whoisGeofeed(data?.data?.records);
+  if (!found) return {status:'none'};
+  const network={handle:'',range:found.range,registry:'stat.ripe.net (whois)'};
+  for (const feed of found.urls) return feedResult(ip,feed,found.scope,network,signal);
+  return {status:'none'};
+}
+
 // ---- network side ----
 
 // Registries occasionally fail transiently between Cloudflare and their origin (for example HTTP 525, a failed
@@ -164,6 +214,15 @@ async function* feedLines(url,signal) {
 }
 
 async function lookup(ip,signal) {
+  try {
+    return await rdapLookup(ip,signal);
+  } catch (error) {
+    // RDAP servers are sometimes unreachable from Cloudflare (HTTP 520/525); RIPEstat carries the same records.
+    console.warn('RDAP unavailable, using RIPEstat whois',error.message);
+    return ripestatLookup(ip,signal);
+  }
+}
+async function rdapLookup(ip,signal) {
   const base=await registryFor(ip,signal);
   if (!base) return {status:'noRegistry'};
   let url=new URL('ip/'+encodeURIComponent(ip),base).href;
@@ -180,16 +239,7 @@ async function lookup(ip,signal) {
     const scope=recordRange(record);
     const network={handle:String(record.handle || '').slice(0,80),range:scope?`${record.startAddress} - ${record.endAddress}`:null,
       registry:new URL(url).hostname};
-    for (const feed of geofeedUrls(record)) {
-      try {
-        const matcher=entryMatcher(ip,scope);
-        for await (const line of feedLines(feed,signal)) matcher.add(line);
-        const entry=matcher.result();
-        return entry ? {status:'found',network,feed:{url:feed},entry} : {status:'notListed',network,feed:{url:feed}};
-      } catch (error) {
-        return {status:'feedUnavailable',network,feed:{url:feed},detail:error.status?'HTTP '+error.status:'fetch'};
-      }
-    }
+    for (const feed of geofeedUrls(record)) return feedResult(ip,feed,scope,network,signal);
     url=upLink(record);
   }
   return {status:'none'};
