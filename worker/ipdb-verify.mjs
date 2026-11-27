@@ -161,8 +161,23 @@ export async function locationFeedback(request,env) {
 // Cron: measure a few queued geofeed samples (migrations/0011_geo_verify_queue.sql). Four samples of five probes
 // every 15 minutes is at most 80 Globalping tests an hour, well inside the registered quota with room for the
 // visitors' own checks. The verdict, stored with its feed, becomes the feed's reputation in the next build.
+const SAMPLING_STATUS_KEY='ipdb:sampling:last';
+// The last sampling run, kept in KV for /api/health (96 small writes a day).
+async function recordRun(env,run) {
+  try { await env.SHARE_RESULTS?.put(SAMPLING_STATUS_KEY,JSON.stringify({...run,at:new Date().toISOString()})); } catch {}
+  return run;
+}
+export async function lastSamplingRun(env) {
+  try { return JSON.parse(await env.SHARE_RESULTS?.get(SAMPLING_STATUS_KEY) || 'null'); } catch { return null; }
+}
+
 export async function consumeGeoQueue(env,batch=4) {
   if (!env.OBSERVATIONS) return {measured:0};
+  const run=await consumeBatch(env,batch).catch(error=>({measured:0,error:String(error.message).slice(0,200)}));
+  return recordRun(env,run);
+}
+
+async function consumeBatch(env,batch) {
   let rows;
   try {
     ({results:rows}=await env.OBSERVATIONS.prepare(
@@ -171,7 +186,8 @@ export async function consumeGeoQueue(env,batch=4) {
     console.warn('geo_verify_queue unavailable',error.message);
     return {measured:0};
   }
-  let measured=0;
+  let measured=0, failed=0, quota=0;
+  const errors=[];
   await Promise.all(rows.map(async row=>{
     let claim=null;
     try { claim=JSON.parse(row.claim); } catch {}
@@ -183,7 +199,9 @@ export async function consumeGeoQueue(env,batch=4) {
       measured++;
     } catch (error) {
       // Out of quota: leave the sample for a later run.
-      if (error.quota) return;
+      if (error.quota) { quota++; return; }
+      failed++;
+      errors.push(String(error.message).slice(0,120));
       status='failed';
     }
     try {
@@ -194,5 +212,5 @@ export async function consumeGeoQueue(env,batch=4) {
       await env.OBSERVATIONS.prepare('UPDATE geo_verify_queue SET status=?, measured_at=? WHERE id=?').bind(status,Date.now(),row.id).run();
     } catch (error) { console.warn('geo sample write failed',error.message); }
   }));
-  return {measured};
+  return {picked:rows.length,measured,failed,quota,errors:errors.slice(0,3)};
 }

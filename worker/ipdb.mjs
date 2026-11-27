@@ -112,7 +112,9 @@ export async function samplingSummary(env) {
       env.OBSERVATIONS.prepare('SELECT status, COUNT(*) AS n FROM geo_verify_queue GROUP BY status').all(),
       env.OBSERVATIONS.prepare(`SELECT verdict, COUNT(*) AS n FROM geo_checks WHERE feed IS NOT NULL GROUP BY verdict`).all(),
     ]);
-    return {queue:Object.fromEntries(queue.results.map(r=>[r.status,r.n])),feedChecks:Object.fromEntries(checks.results.map(r=>[r.verdict,r.n]))};
+    const {lastSamplingRun}=await import('./ipdb-verify.mjs');
+    return {queue:Object.fromEntries(queue.results.map(r=>[r.status,r.n])),feedChecks:Object.fromEntries(checks.results.map(r=>[r.verdict,r.n])),
+      lastRun:await lastSamplingRun(env)};
   } catch { return null; }
 }
 
