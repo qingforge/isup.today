@@ -20,7 +20,8 @@ import {consumeAlerts,enqueueAlerts} from './alert-delivery.mjs';
 import {regionIds} from '../public/region-history.js';
 import {apiNotFound,pageResponse,robots,sitemap} from './pages.mjs';
 import {geofeedLookup} from './geofeed.mjs';
-import {asnLookup,ipBulk,ipLookup,prefixLookup} from './ipdb.mjs';
+import {asnLookup,currentGeo,ipBulk,ipLookup,manifestSummary,prefixLookup} from './ipdb.mjs';
+import {locationFeedback,verifyLocation} from './ipdb-verify.mjs';
 
 const freshMs = 2 * 60 * 1000;
 const retainSeconds = 24 * 60 * 60;
@@ -137,7 +138,10 @@ export default {
     if (url.pathname === '/api/tools/asn') return asnInfo(request);
     if (url.pathname === '/api/tools/geofeed') return geofeedLookup(request);
     if (url.pathname === '/api/ip/bulk') return ipBulk(request,env,context);
+    if (url.pathname.startsWith('/api/ip/') && url.pathname.endsWith('/verify')) return verifyLocation(request,env,ip=>currentGeo(env,url.origin,ip));
+    if (url.pathname.startsWith('/api/ip/') && url.pathname.endsWith('/feedback')) return locationFeedback(request,env);
     if (url.pathname.startsWith('/api/ip/')) return ipLookup(request,env,context);
+    if (url.pathname==='/api/ipdb/manifest') return manifestSummary(request,env);
     if (url.pathname.startsWith('/api/prefix/')) return prefixLookup(request,env);
     if (url.pathname.startsWith('/api/asn/')) return asnLookup(request,env);
     if (url.pathname === '/api/diagnostics/relays') return relayLists(request,env,context);

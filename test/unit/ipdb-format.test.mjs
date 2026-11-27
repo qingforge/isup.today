@@ -89,3 +89,13 @@ test('RIPEstat whois records become the live registration summary', async () => 
     registrant:'Google LLC',range:'8.8.8.0 - 8.8.8.255',source:'stat.ripe.net (whois)'});
   assert.equal(whoisRegistration([[{key:'route',value:'8.8.8.0/24'}]]),null);
 });
+
+test('historical versions are picked by id or date', async () => {
+  const {pickVersion}=await import('../../worker/ipdb.mjs');
+  const data={current:'20261127T1209Z',versions:{'20261125T0217Z':{key:'a'},'20261126T0217Z':{key:'b'},'20261127T1209Z':{key:'c'}}};
+  assert.equal(pickVersion(data).key,'c');
+  assert.equal(pickVersion(data,'2026-11-26').version,'20261126T0217Z');
+  assert.equal(pickVersion(data,'20261126T0100Z').version,'20261125T0217Z');
+  assert.equal(pickVersion(data,'2026-11-01'),null);
+  assert.equal(pickVersion(data,'yesterday'),null);
+});

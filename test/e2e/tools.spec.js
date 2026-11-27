@@ -135,3 +135,30 @@ test('the IP tool shows origin AS, operator and RPKI from the IP database', asyn
   await expect(facts).toContainText('Google LLC');
   await expect(facts.locator('> div', {hasText: 'RPKI 起源校验'})).toContainText('AS15169 · RPKI 有效');
 });
+
+test('the IP tool measures the location and accepts a correction', async ({page}) => {
+  await page.route(/stat\.ripe\.net|cloudflare-dns\.com|rdap\.|ip-api|ipinfo|ipapi/, route => route.abort());
+  await page.route('**/api/ip-lists?*', route => route.fulfill({json: {ip: '193.0.6.139', findings: []}}));
+  await page.route('**/api/tools/geofeed?*', route => route.fulfill({json: {ip: '193.0.6.139', status: 'none'}}));
+  await page.route('**/api/ip/bulk', route => route.fulfill({json: {build: {version: '20261127T0217Z'}, results: {'193.0.6.139': {
+    ip: '193.0.6.139', registry: {rir: 'ripencc', cc: 'NL'}, network: null, routing: null,
+    geo: {level: 'city', cc: 'NL', region: 'North Holland', city: 'Amsterdam', lat: 52.37, lon: 4.89, radiusKm: 100,
+      confidence: 0.45, rule: 'db-single', sources: ['dbip', 'registry']}}}}}));
+  await page.route('**/api/ip/193.0.6.139/verify', route => route.fulfill({json: {verdict: 'located',
+    located: {city: 'Amsterdam', country: 'NL', lat: 52.37, lon: 4.9, radiusKm: 120}, answered: 5}}));
+  let report = null;
+  await page.route('**/api/ip/193.0.6.139/feedback', route => { report = route.request().postDataJSON(); return route.fulfill({json: {accepted: true}}); });
+  await page.goto('/#tools/ip?target=193.0.6.139');
+  const facts = page.locator('.ip-ownership-facts').first();
+  await expect(facts.locator('> div', {hasText: '估计地区'})).toContainText('Amsterdam', {timeout: 20000});
+  await expect(facts.locator('> div', {hasText: '估计地区'})).toContainText('±100 km');
+  await expect(facts.locator('> div', {hasText: '估计地区'})).toContainText('isup.today IPDB · DB-IP / RIR');
+  await page.getByRole('button', {name: '实测校验位置'}).click();
+  await expect(page.locator('.ip-verify [role=status]').first()).toContainText('实测定位：Amsterdam（NL），误差不超过 120 km');
+  await page.locator('.ip-verify summary').click();
+  await page.locator('.ip-verify input[name=cc]').fill('nl');
+  await page.locator('.ip-verify input[name=city]').fill('Amsterdam');
+  await page.getByRole('button', {name: '提交'}).click();
+  await expect(page.locator('.ip-verify small')).toContainText('已收到');
+  expect(report).toEqual({cc: 'nl', city: 'Amsterdam'});
+});

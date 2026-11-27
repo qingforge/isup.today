@@ -13,7 +13,7 @@ use format::{
     dict_section, fixed_section, interval_rows, DictBuilder, Inputs, Reader, Section, KEY_U32, KEY_U64, SEC_ASN,
     SEC_DASN, SEC_DATTR, SEC_DGEO, SEC_DORIG, SEC_DREG, SEC_DUPS, SEC_IV4, SEC_IV6, SEC_R4, SEC_R6,
 };
-use overlay::{Claim, Interval, ATTR, GEO, GEO_SOURCE, NONE_ROUTE, REG, ROUTE};
+use overlay::{Claim, Interval, ADJUST, ATTR, GEO, GEO_SOURCE, NONE_ROUTE, REG, ROUTE};
 use routing::{Route, FLAG_MOAS, FLAG_OTHER_ORIGIN_SUBPREFIX, FLAG_PARTIAL, FLAG_ROV_INVALID, NO_PARENT};
 use serde_json::{json, Value};
 use sources::RawClaim;
@@ -104,21 +104,24 @@ fn route_row(route: &Route, orig: u32, ups: u32) -> (u64, Vec<u8>) {
 }
 
 /// Replaces the geo source layers by the fused geo id and merges neighbours that became identical.
-fn fuse_geo(intervals: Vec<Interval>, geo: &geo::GeoData, reg_cc: &HashMap<u32, (Option<String>, bool)>, anycast_attr: &std::collections::HashSet<u32>,
-    dict: &mut DictBuilder, cache: &mut HashMap<[u32; 6], u32>, levels: &mut BTreeMap<String, u64>) -> Result<Vec<Interval>> {
+#[allow(clippy::too_many_arguments)]
+fn fuse_geo(intervals: Vec<Interval>, geo: &geo::GeoData, adjusts: &[geo::Adjust], reg_cc: &HashMap<u32, (Option<String>, bool)>,
+    anycast_attr: &std::collections::HashSet<u32>, dict: &mut DictBuilder, cache: &mut HashMap<[u32; 7], u32>,
+    levels: &mut BTreeMap<String, u64>) -> Result<Vec<Interval>> {
     let mut out: Vec<Interval> = Vec::with_capacity(intervals.len() / 2);
     for interval in intervals {
         let ids = interval.ids;
         let src = [ids[GEO_SOURCE], ids[GEO_SOURCE + 1], ids[GEO_SOURCE + 2], ids[GEO_SOURCE + 3]];
         let anycast = anycast_attr.contains(&ids[ATTR]);
-        let key = [src[0], src[1], src[2], src[3], ids[REG], anycast as u32];
+        let key = [src[0], src[1], src[2], src[3], ids[REG], anycast as u32, ids[ADJUST]];
         let geo_id = match cache.get(&key) {
             Some(&id) => id,
             None => {
                 // Special-purpose addresses (private, documentation, …) have no location.
                 let (cc, special) = reg_cc.get(&ids[REG]).map_or((None, false), |(c, s)| (c.as_deref(), *s));
                 let points = [0, 1, 2, 3].map(|i| geo.points[i].get(src[i]));
-                let value = if special { None } else { geo::fuse(points, cc, anycast) };
+                let adjust = ids[ADJUST].checked_sub(1).and_then(|i| adjusts.get(i as usize));
+                let value = if special { None } else { geo::adjusted(geo::fuse(points, cc, anycast), adjust) };
                 let id = match value {
                     Some(v) => {
                         *levels.entry(format!("{}:{}", v["level"].as_str().unwrap_or(""), v["rule"].as_str().unwrap_or(""))).or_default() += 1;
@@ -166,6 +169,15 @@ pub fn assemble(claims: Claims, routing: Routing, geo_data: geo::GeoData, asns: 
     intern_layer(claims.registry, REG, &mut reg, &mut v4, &mut v6)?;
     intern_layer(claims.attributes, ATTR, &mut attr, &mut v4, &mut v6)?;
     let geo_rows = geo_data.rows;
+    let adjust_count = geo_data.adjustments.len();
+    let adjusts: Vec<geo::Adjust> = geo_data.adjustments.iter().map(|(_, a)| a.clone()).collect();
+    for (i, (keys, adjust)) in geo_data.adjustments.iter().enumerate() {
+        let claim = Claim { start: keys.start as u64, end: keys.end as u64, layer: ADJUST as u8, priority: adjust.priority(), value: i as u32 + 1 };
+        match keys.family {
+            Family::V4 => v4.push(claim),
+            Family::V6 => v6.push(claim),
+        }
+    }
     for c in &geo_data.claims {
         let claim = Claim { start: c.keys.start as u64, end: c.keys.end as u64, layer: (GEO_SOURCE + c.source) as u8, priority: 1, value: c.point };
         match c.keys.family {
@@ -263,14 +275,14 @@ pub fn assemble(claims: Claims, routing: Routing, geo_data: geo::GeoData, asns: 
     }
 
     let (mut cache, mut levels) = (HashMap::new(), BTreeMap::new());
-    let iv4 = fuse_geo(overlay::flatten(&v4), &geo_data, &reg_cc, &anycast_attr, &mut geo, &mut cache, &mut levels)?;
+    let iv4 = fuse_geo(overlay::flatten(&v4), &geo_data, &adjusts, &reg_cc, &anycast_attr, &mut geo, &mut cache, &mut levels)?;
     drop(v4);
-    let iv6 = fuse_geo(overlay::flatten(&v6), &geo_data, &reg_cc, &anycast_attr, &mut geo, &mut cache, &mut levels)?;
+    let iv6 = fuse_geo(overlay::flatten(&v6), &geo_data, &adjusts, &reg_cc, &anycast_attr, &mut geo, &mut cache, &mut levels)?;
     drop(v6);
     let stats = json!({
         "layers": ["registry", "attributes", "routing", "geo"],
         "geoRows": {"geofeed": geo_rows[0], "dbip": geo_rows[1], "ip2location": geo_rows[2], "ipinfo": geo_rows[3]},
-        "geoEntries": geo.len(), "geoRules": levels,
+        "geoEntries": geo.len(), "geoRules": levels, "geoAdjustments": adjust_count,
         "v4Intervals": iv4.len(), "v6Intervals": iv6.len(),
         "registryEntries": reg.len(), "attributeEntries": attr.len(),
         "v4Routes": routing.v4.len(), "v6Routes": routing.v6.len(),

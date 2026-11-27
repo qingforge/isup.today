@@ -60,6 +60,8 @@ pub struct GeoData {
     pub claims: Vec<GeoClaim>,
     pub points: [Points; 4],
     pub rows: [u64; 4],
+    /// Overrides, measured checks and visitor reports, by network.
+    pub adjustments: Vec<(KeyRange, Adjust)>,
 }
 
 /// One CSV line with quoted fields (no embedded newlines in these files).
@@ -196,6 +198,112 @@ impl GeoData {
         }
         Ok(())
     }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Adjustments from the feedback loop (D1 tables exported by the workflow): curated overrides, measured checks and
+// visitor reports. They are applied after fusion, in that order of priority.
+
+#[derive(Clone, Debug)]
+pub enum Adjust {
+    /// A curated geo value with its reason.
+    Override(Value),
+    /// A Globalping probe within ~150 km placed the target in its city.
+    Located { cc: String, city: String, lat: f64, lon: f64, radius_km: u32 },
+    /// Probe RTTs ruled out the database location.
+    Falsified,
+    /// Probes far apart all reached the target too fast for one location.
+    Anycast,
+    /// Three or more independent visitors reported the same place.
+    Feedback { cc: String, city: Option<String> },
+}
+
+impl Adjust {
+    pub fn priority(&self) -> u8 {
+        match self {
+            Adjust::Override(_) => 3,
+            Adjust::Located { .. } | Adjust::Falsified | Adjust::Anycast => 2,
+            Adjust::Feedback { .. } => 1,
+        }
+    }
+}
+
+pub fn adjusted(base: Option<Value>, adjust: Option<&Adjust>) -> Option<Value> {
+    let Some(adjust) = adjust else { return base };
+    match adjust {
+        Adjust::Override(v) => {
+            let mut v = v.clone();
+            v["rule"] = json!("override");
+            v["sources"] = json!(["curated"]);
+            Some(v)
+        }
+        Adjust::Anycast => Some(json!({"level": "anycast", "anycast": true, "confidence": 0.9, "rule": "measured-anycast", "sources": ["globalping"]})),
+        Adjust::Located { cc, city, lat, lon, radius_km } => Some(json!({
+            "level": "city", "cc": cc, "region": null, "city": city, "lat": (lat * 100.0).round() / 100.0, "lon": (lon * 100.0).round() / 100.0,
+            "radiusKm": radius_km, "confidence": 0.95, "rule": "measured", "sources": ["globalping"],
+        })),
+        Adjust::Falsified => base.map(|mut v| {
+            // The measured RTTs rule out the database's city; keep only the country, flagged.
+            if v["level"] == "city" || v["level"] == "region" {
+                for key in ["region", "city", "lat", "lon", "radiusKm"] {
+                    v[key] = Value::Null;
+                }
+                v["level"] = json!("country");
+                v["confidence"] = json!(0.4);
+                v["rule"] = json!("measured-conflict");
+                v["conflict"] = json!(true);
+            }
+            v
+        }),
+        Adjust::Feedback { cc, city } => {
+            if base.as_ref().is_some_and(|v| v["cc"] == json!(cc) && (city.is_none() || v["city"] == json!(city))) {
+                return base;
+            }
+            Some(json!({
+                "level": if city.is_some() { "city" } else { "country" }, "cc": cc, "region": null, "city": city,
+                "lat": null, "lon": null, "radiusKm": city.as_ref().map(|_| 50), "confidence": 0.6,
+                "rule": "feedback", "sources": ["visitors"],
+            }))
+        }
+    }
+}
+
+/// Reads the workflow's export of the D1 feedback tables: {"checks":[…],"feedback":[…],"overrides":[…]}.
+pub fn adjustments(data: &Value) -> Vec<(KeyRange, Adjust)> {
+    let mut out = Vec::new();
+    for row in data["overrides"].as_array().into_iter().flatten() {
+        let (Some(prefix), Some(geo)) = (row["prefix"].as_str(), row["geo"].as_str()) else { continue };
+        let (Some((family, a, b, _)), Ok(v)) = (cidr(prefix), serde_json::from_str::<Value>(geo)) else { continue };
+        if v.is_object() {
+            out.push((to_keys(family, a, b), Adjust::Override(v)));
+        }
+    }
+    for row in data["checks"].as_array().into_iter().flatten() {
+        let Some((family, a, b, _)) = row["network"].as_str().and_then(cidr) else { continue };
+        let result: Value = row["result"].as_str().and_then(|r| serde_json::from_str(r).ok()).unwrap_or(Value::Null);
+        let adjust = match row["verdict"].as_str() {
+            Some("anycast") => Adjust::Anycast,
+            Some("falsified") => Adjust::Falsified,
+            Some("located") => {
+                let l = &result["located"];
+                let (Some(lat), Some(lon), Some(cc)) = (l["lat"].as_f64(), l["lon"].as_f64(), l["country"].as_str()) else { continue };
+                Adjust::Located { cc: cc.to_owned(), city: l["city"].as_str().unwrap_or("").to_owned(), lat, lon,
+                    radius_km: l["radiusKm"].as_u64().unwrap_or(150) as u32 }
+            }
+            _ => continue,
+        };
+        out.push((to_keys(family, a, b), adjust));
+    }
+    for row in data["feedback"].as_array().into_iter().flatten() {
+        let Some((family, a, b, _)) = row["network"].as_str().and_then(cidr) else { continue };
+        let Some(cc) = row["cc"].as_str().and_then(country) else { continue };
+        if row["reporters"].as_u64().unwrap_or(0) < 3 {
+            continue;
+        }
+        let city = row["city"].as_str().map(str::trim).filter(|c| !c.is_empty()).map(str::to_owned);
+        out.push((to_keys(family, a, b), Adjust::Feedback { cc, city }));
+    }
+    out
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -344,6 +452,27 @@ mod tests {
         assert_eq!(g.claims.len(), 1);
         assert_eq!(g.claims[0].keys.family, Family::V4);
         assert_eq!(g.claims[0].keys.start, 0x0100_0000);
+    }
+
+    #[test]
+    fn adjustments_apply_in_priority_order() {
+        let data = json!({
+            "overrides": [{"prefix": "192.0.2.0/24", "geo": "{\"level\":\"city\",\"cc\":\"NL\",\"city\":\"Delft\"}"}],
+            "checks": [
+                {"network": "198.51.100.0/24", "verdict": "located", "result": "{\"located\":{\"lat\":50.1,\"lon\":8.7,\"city\":\"Frankfurt\",\"country\":\"DE\",\"radiusKm\":140}}"},
+                {"network": "203.0.113.0/24", "verdict": "falsified", "result": "{}"},
+                {"network": "203.0.112.0/24", "verdict": "consistent", "result": "{}"}
+            ],
+            "feedback": [{"network": "100.64.0.0/24", "cc": "fr", "city": "Paris", "reporters": 3}, {"network": "100.64.1.0/24", "cc": "FR", "reporters": 2}]
+        });
+        let list = adjustments(&data);
+        assert_eq!(list.len(), 4, "consistent checks and thin feedback are ignored");
+        let base = json!({"level": "city", "cc": "DE", "city": "Berlin", "region": "Berlin", "lat": 52.5, "lon": 13.4, "radiusKm": 100, "rule": "db-single"});
+        assert_eq!(adjusted(Some(base.clone()), Some(&list[0].1)).unwrap()["city"], "Delft");
+        assert_eq!(adjusted(Some(base.clone()), Some(&list[1].1)).unwrap()["rule"], "measured");
+        let f = adjusted(Some(base.clone()), Some(&list[2].1)).unwrap();
+        assert_eq!((f["level"].as_str(), f["city"].is_null(), f["conflict"].as_bool()), (Some("country"), true, Some(true)));
+        assert_eq!(adjusted(Some(base), Some(&list[3].1)).unwrap()["rule"], "feedback");
     }
 
     #[test]

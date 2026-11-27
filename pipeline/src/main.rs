@@ -97,6 +97,11 @@ fn load_geo(src: &Path) -> Result<GeoData> {
     if src.join("ipinfo-lite.csv.gz").exists() {
         geo.ipinfo(gz("ipinfo-lite.csv.gz")?)?;
     }
+    let measured = src.join("feedback-loop.json");
+    if measured.exists() {
+        let data: Value = serde_json::from_str(&std::fs::read_to_string(measured)?)?;
+        geo.adjustments = ipdb::geo::adjustments(&data);
+    }
     for name in ["starlink", "digitalocean", "linode", "apple-private-relay"] {
         let p = src.join(format!("geofeed-{name}.csv"));
         if p.exists() {

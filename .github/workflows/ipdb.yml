@@ -75,6 +75,14 @@ jobs:
           GEO_CACHE: ~/.cache/ipdb-geo
         run: pipeline/fetch-light.sh "$RUNNER_TEMP/src"
 
+      - name: Export the feedback loop
+        if: env.PUBLISH == 'true'
+        env:
+          CF_TOKEN: ${{ secrets.IPDB_CF_API_TOKEN }}
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          D1: ${{ secrets.CLOUDFLARE_D1_ID }}
+        run: node pipeline/feedback-export.mjs "$RUNNER_TEMP/src/feedback-loop.json"
+
       - name: Read the published manifest
         if: env.PUBLISH == 'true'
         env:

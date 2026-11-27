@@ -7,13 +7,14 @@
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
 
-/// REG, GEO (the fused value, filled after flattening), ATTR, ROUTE, then one layer per geo source.
-pub const LAYERS: usize = 8;
+/// REG, GEO (the fused value, filled after flattening), ATTR, ROUTE, one layer per geo source, then adjustments.
+pub const LAYERS: usize = 9;
 pub const REG: usize = 0;
 pub const GEO: usize = 1;
 pub const ATTR: usize = 2;
 pub const ROUTE: usize = 3;
 pub const GEO_SOURCE: usize = 4;
+pub const ADJUST: usize = 8;
 pub const NONE_ROUTE: u32 = u32::MAX;
 
 /// 24 bytes: keys fit in u64 (IPv4 addresses, IPv6 upper halves), which keeps tens of millions of claims small.
