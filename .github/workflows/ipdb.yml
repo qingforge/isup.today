@@ -6,6 +6,7 @@ name: IP database
 on:
   schedule:
     - cron: '17 2 * * *'
+    - cron: '27 21 * * *' # temporary: one-off check that scheduled runs fire; removed after it runs
   workflow_dispatch:
   pull_request:
     paths:
