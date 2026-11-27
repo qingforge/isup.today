@@ -3,7 +3,7 @@ import globals from 'globals';
 
 // Correctness-focused rules. The code base uses a compact house style, so formatting is not enforced here.
 export default [
-  {ignores: ['node_modules/', '.wrangler/', 'dist/', 'docs/', 'test-results/', 'playwright-report/']},
+  {ignores: ['node_modules/', '.wrangler/', 'dist/', 'docs/', 'test-results/', 'playwright-report/', 'pipeline/target/']},
   js.configs.recommended,
   {
     files: ['public/**/*.js'],
@@ -18,7 +18,7 @@ export default [
     languageOptions: {ecmaVersion: 2025, sourceType: 'module', globals: {...globals.serviceworker, HTMLRewriter: 'readonly'}},
   },
   {
-    files: ['scripts/**/*.mjs', 'test/**/*.{js,mjs}', '*.config.js'],
+    files: ['scripts/**/*.mjs', 'pipeline/**/*.mjs', 'test/**/*.{js,mjs}', '*.config.js'],
     languageOptions: {ecmaVersion: 2025, sourceType: 'module', globals: {...globals.node}},
   },
   {

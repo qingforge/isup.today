@@ -20,6 +20,7 @@ import {consumeAlerts,enqueueAlerts} from './alert-delivery.mjs';
 import {regionIds} from '../public/region-history.js';
 import {apiNotFound,pageResponse,robots,sitemap} from './pages.mjs';
 import {geofeedLookup} from './geofeed.mjs';
+import {ipBulk,ipLookup} from './ipdb.mjs';
 
 const freshMs = 2 * 60 * 1000;
 const retainSeconds = 24 * 60 * 60;
@@ -135,6 +136,8 @@ export default {
     if (url.pathname === '/api/tools/bgp') return registryQuery(request,'bgp');
     if (url.pathname === '/api/tools/asn') return asnInfo(request);
     if (url.pathname === '/api/tools/geofeed') return geofeedLookup(request);
+    if (url.pathname === '/api/ip/bulk') return ipBulk(request,env,context);
+    if (url.pathname.startsWith('/api/ip/')) return ipLookup(request,env,context);
     if (url.pathname === '/api/diagnostics/relays') return relayLists(request,env,context);
     if (url.pathname === '/api/ip-lists') return lookupIpLists(request,env,context);
     if (url.pathname === '/api/diagnostics/connection') return connectionDetails(request);

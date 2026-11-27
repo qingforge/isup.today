@@ -11,13 +11,17 @@
     {"name":"ALERT_WRITE","namespace_id":"87105","simple":{"limit":30,"period":60}},
     {"name":"ALERT_TEST","namespace_id":"87106","simple":{"limit":3,"period":60}},
     {"name":"SERVICE_SUGGEST_WRITE","namespace_id":"87107","simple":{"limit":4,"period":60}},
-    {"name":"PORT_SCAN","namespace_id":"87108","simple":{"limit":1,"period":60}}
+    {"name":"PORT_SCAN","namespace_id":"87108","simple":{"limit":1,"period":60}},
+    {"name":"IP_LOOKUP","namespace_id":"87109","simple":{"limit":60,"period":60}},
+    {"name":"IP_BULK","namespace_id":"87110","simple":{"limit":30,"period":60}}
   ],
   // Local Wrangler storage. Bind an owned KV namespace before configuring production.
   "kv_namespaces": [{"binding":"SHARE_RESULTS","id":"00000000000000000000000000000001"}],
   "d1_databases": [
     {"binding":"OBSERVATIONS","database_name":"isup-observations","database_id":"00000000-0000-0000-0000-000000000002"}
   ],
+  // Private bucket holding the IP database (docs/ipdb-format.md). Built daily by .github/workflows/ipdb.yml.
+  "r2_buckets": [{"binding":"IPDB","bucket_name":"isup-ipdb"}],
   "queues": {
     "producers": [{"binding":"ALERT_QUEUE","queue":"isup-alert-deliveries"}],
     "consumers": [{"queue":"isup-alert-deliveries","max_batch_size":5,"max_batch_timeout":2,"max_retries":3}]

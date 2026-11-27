@@ -97,3 +97,24 @@ test('the IP tool shows the Apple relay node location and a missing geofeed hone
   await expect(page.locator('#toolsView .verdict-location')).toContainText('London');
   await expect(page.locator('.ip-ownership-facts > div', {hasText: '运营商声明位置'})).toContainText('未发布 geofeed');
 });
+
+test('the IP tool takes published cloud ranges from the IP database', async ({page}) => {
+  await page.route(/stat\.ripe\.net|cloudflare-dns\.com|rdap\.|ip-api|ipinfo|ipapi/, route => route.abort());
+  await page.route('**/api/ip-lists?*', route => route.fulfill({json: {ip: '3.5.140.1', findings: []}}));
+  await page.route('**/api/tools/geofeed?*', route => route.fulfill({json: {ip: '3.5.140.1', status: 'none'}}));
+  // The bundled snapshot must not be needed when the database answers.
+  let snapshotRequested = false;
+  await page.route('**/data/cloud-ip-ranges.json', route => { snapshotRequested = true; return route.abort(); });
+  let bulkBody = null;
+  await page.route('**/api/ip/bulk', route => {
+    bulkBody = route.request().postDataJSON();
+    return route.fulfill({json: {build: {version: '20261127T0217Z'}, results: {'3.5.140.1': {ip: '3.5.140.1',
+      registry: {rir: 'arin', cc: 'US', status: 'allocated'}, geo: null, route: null,
+      network: {cloud: {provider: 'AWS', region: 'ap-northeast-2', services: ['EC2']}}}}}});
+  });
+  await page.goto('/#tools/ip?target=3.5.140.1');
+  await expect(page.locator('#toolsView .network-verdict')).toHaveAttribute('data-category', 'cloud', {timeout: 20000});
+  await expect(page.locator('#toolsView')).toContainText('AWS · ap-northeast-2');
+  expect(bulkBody).toEqual({ips: ['3.5.140.1']});
+  expect(snapshotRequested).toBe(false);
+});

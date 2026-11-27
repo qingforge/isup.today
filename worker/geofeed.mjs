@@ -6,35 +6,15 @@
 // RDAP server, walking up to covering networks, and only accept feed entries inside the range of the registry object
 // that referenced the feed, so a feed cannot claim someone else's addresses (RFC 9092 section 5).
 import {address,ipBits,publicAddress} from '../public/ip-address.js';
+import {cidrRange,fetchRdapJson,rdapBaseFor,recordRange,registryHosts,upLink} from './rdap-ip.mjs';
 
-const registryHosts=new Set(['rdap.arin.net','rdap.db.ripe.net','rdap.apnic.net','rdap.lacnic.net','rdap.afrinic.net']);
-const bootstrapUrls={4:'https://data.iana.org/rdap/ipv4.json',6:'https://data.iana.org/rdap/ipv6.json'};
+export {cidrRange,recordRange,upLink};
 const maxHops=3;
 const maxFeedBytes=24*1024*1024;
 const resultSeconds=6*3600;
 const headers={'X-Content-Type-Options':'nosniff'};
 
 // ---- pure helpers (unit tested) ----
-
-export function cidrRange(cidr) {
-  const [raw,length]=String(cidr).trim().split('/');
-  const ip=address(raw);
-  if (!ip) return null;
-  const v6=ip.includes(':');
-  const width=v6?128:32;
-  const bits=length===undefined?width:Number(length);
-  if (!Number.isInteger(bits) || bits<0 || bits>width || (length!==undefined && !/^\d{1,3}$/.test(length))) return null;
-  const shift=BigInt(width-bits);
-  const start=ipBits(ip)>>shift<<shift;
-  return {v6,bits,start,end:start+(1n<<shift)-1n};
-}
-
-// Registry objects describe their extent as start/end addresses (and sometimes cidr0 blocks).
-export function recordRange(record) {
-  const start=address(record?.startAddress), end=address(record?.endAddress);
-  if (!start || !end || start.includes(':')!==end.includes(':')) return null;
-  return {v6:start.includes(':'),start:ipBits(start),end:ipBits(end)};
-}
 
 export function geofeedUrls(record) {
   const urls=[];
@@ -62,14 +42,6 @@ export function safeFeedUrl(value) {
   } catch {
     return false;
   }
-}
-
-export function upLink(record) {
-  const links=Array.isArray(record?.links)?record.links:[];
-  // Prefer the plain parent link over "active"-filtered or top-level variants.
-  const exact=links.find(link=>String(link?.rel || '').trim()==='rdap-up') ||
-    links.find(link=>String(link?.rel || '').trim()==='up');
-  return exact?.href || null;
 }
 
 // Parses one RFC 8805 line: prefix,country,region,city,postal.
@@ -159,37 +131,6 @@ export async function ripestatLookup(ip,signal) {
 
 // ---- network side ----
 
-// Registries occasionally fail transiently between Cloudflare and their origin (for example HTTP 525, a failed
-// TLS handshake, seen from rdap.arin.net). One quick retry without edge caching recovers those.
-async function fetchJson(url,signal) {
-  const accept={Accept:'application/rdap+json, application/json'};
-  let response=await fetch(url,{headers:accept,signal,cf:{cacheEverything:true,cacheTtlByStatus:{'200-299':3600,'400-599':0}}});
-  if (response.status>=500) {
-    await response.body?.cancel();
-    await new Promise(resolve=>setTimeout(resolve,400));
-    response=await fetch(url,{headers:accept,signal});
-  }
-  if (!response.ok) throw Object.assign(Error('HTTP '+response.status),{status:response.status,url});
-  return response.json();
-}
-
-async function registryFor(ip,signal) {
-  const v6=ip.includes(':');
-  const bootstrap=await fetchJson(bootstrapUrls[v6?6:4],signal);
-  const value=ipBits(ip);
-  let best=null;
-  for (const [prefixes,urls] of bootstrap.services || []) {
-    for (const prefix of prefixes) {
-      const range=cidrRange(prefix);
-      if (range && range.v6===v6 && value>=range.start && value<=range.end && (!best || range.bits>best.bits)) {
-        const base=(urls || []).find(url=>url.startsWith('https://'));
-        if (base) best={bits:range.bits,base:base.endsWith('/')?base:base+'/'};
-      }
-    }
-  }
-  return best?.base || null;
-}
-
 async function* feedLines(url,signal) {
   const response=await fetch(url,{headers:{Accept:'text/csv, application/geofeed+csv, text/plain'},redirect:'follow',signal,
     cf:{cacheEverything:true,cacheTtlByStatus:{'200-299':86400,'400-599':0}}});
@@ -223,14 +164,14 @@ async function lookup(ip,signal) {
   }
 }
 async function rdapLookup(ip,signal) {
-  const base=await registryFor(ip,signal);
+  const base=await rdapBaseFor(ip,signal);
   if (!base) return {status:'noRegistry'};
   let url=new URL('ip/'+encodeURIComponent(ip),base).href;
   for (let hop=0;hop<=maxHops && url;hop++) {
     if (!registryHosts.has(new URL(url).hostname)) break;
     let record;
     try {
-      record=await fetchJson(url,signal);
+      record=await fetchRdapJson(url,signal);
     } catch (error) {
       // The address's own record is required; a covering network that cannot be read only ends the search.
       if (hop===0) throw error;

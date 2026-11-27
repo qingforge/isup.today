@@ -1210,6 +1210,49 @@ function cloudRanges() {
   });
   return rangeData;
 }
+// The site's IP database (POST /api/ip/bulk). Lookups made within a short window are sent together, at most ten per
+// request. Resolves to the database record, or null when the database is unavailable so callers fall back to the
+// bundled snapshots. Addresses sent here are not logged or cached by the Worker.
+const ipdbPending=[];
+const ipdbResults=new Map();
+let ipdbTimer=null;
+let ipdbDownUntil=0;
+function ipdbProfile(ip) {
+  if (Date.now()<ipdbDownUntil) return Promise.resolve(null);
+  if (!ipdbResults.has(ip)) {
+    ipdbResults.set(ip,new Promise(resolve=>{
+      ipdbPending.push({ip,resolve,attempts:0});
+      scheduleIpdb();
+    }));
+  }
+  return ipdbResults.get(ip);
+}
+function scheduleIpdb() {
+  if (ipdbPending.length>=10) { clearTimeout(ipdbTimer); ipdbTimer=null; flushIpdb(); }
+  else if (!ipdbTimer) ipdbTimer=setTimeout(()=>{ ipdbTimer=null; flushIpdb(); },30);
+}
+async function flushIpdb() {
+  const batch=ipdbPending.splice(0,10);
+  if (!batch.length) return;
+  if (ipdbPending.length) scheduleIpdb();
+  let results=null;
+  try {
+    const response=await fetch('/api/ip/bulk',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',
+      referrerPolicy:'no-referrer',body:JSON.stringify({ips:[...new Set(batch.map(item=>item.ip))]}),signal:AbortSignal.timeout(9000)});
+    if (response.ok) results=(await response.json())?.results || null;
+    else if (response.status===503) ipdbDownUntil=Date.now()+60000;
+  } catch {}
+  for (const item of batch) {
+    const record=results?.[item.ip];
+    if (record?.deferred && item.attempts<1) {
+      ipdbPending.push({...item,attempts:item.attempts+1});
+      scheduleIpdb();
+    } else {
+      if (!record || record.error || record.deferred) ipdbResults.delete(item.ip);
+      item.resolve(record && !record.error && !record.deferred ? record : null);
+    }
+  }
+}
 const routeCache=new Map();
 const geoCache=new Map();
 const asnCache=new Map();
@@ -1248,8 +1291,13 @@ function peeringDbType(asn) {
   return memoRequest(peeringCache,String(asn),()=>json('/api/tools/asn?asn='+encodeURIComponent(asn)));
 }
 async function networkEvidence(ip) {
-  const [ranges, routing, types]=await Promise.allSettled([cloudRanges(),routingInfo(ip),loadAsnTypes()]);
-  const matches=ranges.status==='fulfilled' ? matchingRanges(ip,ranges.value) : [];
+  const [routing, types, database]=await Promise.allSettled([routingInfo(ip),loadAsnTypes(),ipdbProfile(ip)]);
+  const record=database.status==='fulfilled' ? database.value : null;
+  // Published cloud ranges come from the IP database; the bundled snapshot is only a fallback.
+  let ranges=null;
+  if (!record) ranges=await cloudRanges().catch(()=>null);
+  const cloud=record?.network?.cloud;
+  const matches=record ? (cloud ? [{name:cloud.provider,region:cloud.region}] : []) : ranges ? matchingRanges(ip,ranges) : [];
   const asns=originAsns(valueOf(routing));
   const snapshot=types.status==='fulfilled' ? types.value : null;
   const hosting=asns.filter(asn=>snapshot?.hosting.includes(Number(asn)));
@@ -1281,8 +1329,9 @@ async function networkEvidence(ip) {
       }
     } catch {}
   }
-  return {kind,evidence,cloud:matches.map(item=>item.name).join('、'),cloudNames:matches.map(item=>item.name),peeringType,
-    rangesAvailable:ranges.status==='fulfilled',hosting,access,version:snapshot?.version,
+  return {kind,evidence,cloud:matches.map(item=>item.region ? item.name+' · '+item.region : item.name).join('、'),
+    cloudNames:matches.map(item=>item.name),cloudRegion:matches[0]?.region || null,peeringType,
+    rangesAvailable:Boolean(record || ranges),hosting,access,version:snapshot?.version,
     asnClass:hosting.length && access.length?'mixed':hosting.length?'hosting':access.length?'isp':null};
 }
 // Public lists are matched in the browser so egress addresses are not sent anywhere for this.
