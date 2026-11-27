@@ -1,4 +1,5 @@
 import {alertKinds,channelEnabled} from './alert-transports.mjs';
+import {ipdbHealth} from './ipdb.mjs';
 
 const headers={'Cache-Control':'public, max-age=30','X-Content-Type-Options':'nosniff'};
 const minute=60000;
@@ -49,8 +50,8 @@ export async function siteHealth(request,env,context,fetcher=fetch) {
   const cache=globalThis.caches?.default;
   const cached=await cache?.match(key).catch(()=>null);
   if (cached) return cached;
-  const [probe,alerts]=await Promise.all([probeQuota(fetcher),alertHealth(env)]);
-  const response=Response.json({probe,alerts},{headers});
+  const [probe,alerts,ipdb]=await Promise.all([probeQuota(fetcher),alertHealth(env),ipdbHealth(env)]);
+  const response=Response.json({probe,alerts,ipdb},{headers});
   if (cache) context.waitUntil(cache.put(key,response.clone()).catch(()=>{}));
   return response;
 }

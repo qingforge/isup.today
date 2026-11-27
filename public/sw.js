@@ -1,4 +1,4 @@
-const shellCache = 'isup-shell-f21b3d4fb2d8';
+const shellCache = 'isup-shell-1a34f29db195';
 const statusCache = 'isup-public-status-v1';
 const statusPath = '/api/status';
 const shell = [
@@ -14,7 +14,7 @@ const shell = [
   '/speed.js', '/speed-measure.js', '/device-info.js', '/probes.js', '/dns-compare.js', '/port-groups.js', '/scan-results.js',
   '/rule-export.js', '/incident-path.js', '/incident-tiers.js', '/egress-pools.js', '/network-profile.js', '/network-verdict.js', '/toolbox.js', '/probe-results.js', '/http-results.js', '/http-target.js', '/registry-results.js', '/ip-ownership.js', '/ip-address.js', '/ip-lists.js', '/egress-assessment.js', '/discovery.js',
   '/i18n/en.json', '/i18n/zh.json',
-  '/data/apple-relay.json', '/data/asn-types.json', '/data/cloud-ip-ranges.json', '/data/region-heuristics.json',
+  '/data/apple-relay.json', '/data/region-heuristics.json',
   '/media/app-192.png', '/media/app-512.png', '/media/activity.svg', '/media/alibaba.svg',
   '/media/aws.svg', '/media/azure.svg', '/media/claude.svg', '/media/cloud.svg',
   '/media/cloudflare.svg', '/media/external-link.svg', '/media/filter.svg', '/media/gcp.svg',

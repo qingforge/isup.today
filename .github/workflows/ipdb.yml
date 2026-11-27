@@ -54,11 +54,34 @@ jobs:
           cmp "$RUNNER_TEMP/fixture/ipdb-mini.bin" test/fixtures/ipdb-mini.bin
           cmp "$RUNNER_TEMP/fixture/ipdb-mini.expect.json" test/fixtures/ipdb-mini.expect.json
 
+      # Monthly city databases are kept between runs; the key changes each month.
+      - name: Restore the geolocation cache
+        if: env.PUBLISH == 'true'
+        id: geo-month
+        run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+      - name: Cache geolocation databases
+        if: env.PUBLISH == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ipdb-geo
+          key: ipdb-geo-${{ steps.geo-month.outputs.month }}
+
       - name: Download sources
         if: env.PUBLISH == 'true'
         env:
           PEERINGDB_API_KEY: ${{ secrets.PEERINGDB_API_KEY }}
+          IP2LOCATION_TOKEN: ${{ secrets.IP2LOCATION_TOKEN }}
+          IPINFO_TOKEN: ${{ secrets.IPINFO_TOKEN }}
+          GEO_CACHE: ~/.cache/ipdb-geo
         run: pipeline/fetch-light.sh "$RUNNER_TEMP/src"
+
+      - name: Export the feedback loop
+        if: env.PUBLISH == 'true'
+        env:
+          CF_TOKEN: ${{ secrets.IPDB_CF_API_TOKEN }}
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          D1: ${{ secrets.CLOUDFLARE_D1_ID }}
+        run: node pipeline/feedback-export.mjs "$RUNNER_TEMP/src/feedback-loop.json"
 
       - name: Read the published manifest
         if: env.PUBLISH == 'true'
@@ -71,7 +94,7 @@ jobs:
           ENDPOINT: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
         run: |
           if aws s3 cp "s3://$BUCKET/ipdb/manifest.json" "$RUNNER_TEMP/previous-manifest.json" --endpoint-url "$ENDPOINT" --only-show-errors; then
-            jq '.versions[.current].counts' "$RUNNER_TEMP/previous-manifest.json" > "$RUNNER_TEMP/previous-stats.json"
+            jq '.versions[.current] | .counts + {layers}' "$RUNNER_TEMP/previous-manifest.json" > "$RUNNER_TEMP/previous-stats.json"
           else
             echo "No published manifest yet; this is the first version."
           fi
@@ -81,12 +104,12 @@ jobs:
         run: |
           echo "VERSION=$(date -u +%Y%m%dT%H%MZ)" >> "$GITHUB_ENV"
           ipdb=pipeline/target/release/ipdb
-          $ipdb build --src "$RUNNER_TEMP/src" --asn-types public/data/asn-types.json --out "$RUNNER_TEMP/ipdb.bin" \
+          $ipdb build --src "$RUNNER_TEMP/src" --asn-types pipeline/data/asn-types.json --out "$RUNNER_TEMP/ipdb.bin" \
             --stats "$RUNNER_TEMP/stats.json" --open-data
           $ipdb verify "$RUNNER_TEMP/ipdb.bin" --golden pipeline/golden.json --stats "$RUNNER_TEMP/stats.json" \
-            --previous "$RUNNER_TEMP/previous-stats.json"
+            --previous "$RUNNER_TEMP/previous-stats.json" --probes "$RUNNER_TEMP/src/atlas-probes.jsonl"
           jq 'del(.sources, .cloudSamples)' "$RUNNER_TEMP/stats.json"
-          rm -rf "$RUNNER_TEMP/src/rib"
+          rm -rf "$RUNNER_TEMP/src/rib" "$RUNNER_TEMP/src"/*.csv "$RUNNER_TEMP/src"/*.gz
 
       # The database file goes first and the manifest last, so the Worker only ever sees complete versions.
       - name: Publish to R2

@@ -2,6 +2,7 @@
 
 pub mod addr;
 pub mod format;
+pub mod geo;
 pub mod overlay;
 pub mod routing;
 pub mod sources;
@@ -12,7 +13,7 @@ use format::{
     dict_section, fixed_section, interval_rows, DictBuilder, Inputs, Reader, Section, KEY_U32, KEY_U64, SEC_ASN,
     SEC_DASN, SEC_DATTR, SEC_DGEO, SEC_DORIG, SEC_DREG, SEC_DUPS, SEC_IV4, SEC_IV6, SEC_R4, SEC_R6,
 };
-use overlay::{Claim, ATTR, NONE_ROUTE, REG, ROUTE};
+use overlay::{Claim, Interval, ADJUST, ATTR, GEO, GEO_SOURCE, NONE_ROUTE, REG, ROUTE};
 use routing::{Route, FLAG_MOAS, FLAG_OTHER_ORIGIN_SUBPREFIX, FLAG_PARTIAL, FLAG_ROV_INVALID, NO_PARENT};
 use serde_json::{json, Value};
 use sources::RawClaim;
@@ -70,7 +71,7 @@ pub struct Assembled {
 fn intern_layer(list: Vec<RawClaim>, layer: usize, dict: &mut DictBuilder, v4: &mut Vec<Claim>, v6: &mut Vec<Claim>) -> Result<()> {
     for raw in list {
         let value = dict.intern(&raw.value.to_string())?;
-        let claim = Claim { start: raw.keys.start, end: raw.keys.end, layer, priority: raw.priority, value };
+        let claim = Claim { start: raw.keys.start as u64, end: raw.keys.end as u64, layer: layer as u8, priority: raw.priority, value };
         match raw.keys.family {
             Family::V4 => v4.push(claim),
             Family::V6 => v6.push(claim),
@@ -102,16 +103,88 @@ fn route_row(route: &Route, orig: u32, ups: u32) -> (u64, Vec<u8>) {
     (key, b)
 }
 
-pub fn assemble(claims: Claims, routing: Routing, asns: &AsnData, open_data: bool, created_unix: u32, block: usize) -> Result<Assembled> {
+/// Replaces the geo source layers by the fused geo id and merges neighbours that became identical.
+#[allow(clippy::too_many_arguments)]
+fn fuse_geo(intervals: Vec<Interval>, geo: &geo::GeoData, adjusts: &[geo::Adjust], reg_cc: &HashMap<u32, (Option<String>, bool)>,
+    anycast_attr: &std::collections::HashSet<u32>, dict: &mut DictBuilder, cache: &mut HashMap<[u32; 7], u32>,
+    levels: &mut BTreeMap<String, u64>) -> Result<Vec<Interval>> {
+    let mut out: Vec<Interval> = Vec::with_capacity(intervals.len() / 2);
+    for interval in intervals {
+        let ids = interval.ids;
+        let src = [ids[GEO_SOURCE], ids[GEO_SOURCE + 1], ids[GEO_SOURCE + 2], ids[GEO_SOURCE + 3]];
+        let anycast = anycast_attr.contains(&ids[ATTR]);
+        let key = [src[0], src[1], src[2], src[3], ids[REG], anycast as u32, ids[ADJUST]];
+        let geo_id = match cache.get(&key) {
+            Some(&id) => id,
+            None => {
+                // Special-purpose addresses (private, documentation, …) have no location.
+                let (cc, special) = reg_cc.get(&ids[REG]).map_or((None, false), |(c, s)| (c.as_deref(), *s));
+                let points = [0, 1, 2, 3].map(|i| geo.points[i].get(src[i]));
+                let adjust = ids[ADJUST].checked_sub(1).and_then(|i| adjusts.get(i as usize));
+                let value = if special { None } else { geo::adjusted(geo::fuse(points, cc, anycast), adjust) };
+                let id = match value {
+                    Some(v) => {
+                        *levels.entry(format!("{}:{}", v["level"].as_str().unwrap_or(""), v["rule"].as_str().unwrap_or(""))).or_default() += 1;
+                        dict.intern(&v.to_string())?
+                    }
+                    None => 0,
+                };
+                cache.insert(key, id);
+                id
+            }
+        };
+        let mut merged = [0u32; overlay::LAYERS];
+        merged[REG] = ids[REG];
+        merged[GEO] = geo_id;
+        merged[ATTR] = ids[ATTR];
+        merged[ROUTE] = ids[ROUTE];
+        match out.last() {
+            Some(last) if last.ids == merged => {}
+            _ => out.push(Interval { start: interval.start, ids: merged }),
+        }
+    }
+    Ok(out)
+}
+
+pub fn assemble(claims: Claims, routing: Routing, geo_data: geo::GeoData, asns: &AsnData, open_data: bool, created_unix: u32, block: usize) -> Result<Assembled> {
     let mut reg = DictBuilder::new(block);
-    let geo = DictBuilder::new(block);
+    let mut geo = DictBuilder::new(block);
     let mut attr = DictBuilder::new(block);
     let mut orig = DictBuilder::new(block);
     let mut ups = DictBuilder::new(block);
     let mut dasn = DictBuilder::new(block);
     let (mut v4, mut v6) = (Vec::new(), Vec::new());
+    // Registry country per registry id (None for special-purpose ranges), and the attribute ids of anycast ranges.
+    let mut reg_cc: HashMap<u32, (Option<String>, bool)> = HashMap::new();
+    for raw in &claims.registry {
+        let id = reg.intern(&raw.value.to_string())?;
+        reg_cc.insert(id, (raw.value["cc"].as_str().map(str::to_owned), raw.value["special"].is_string()));
+    }
+    let mut anycast_attr = std::collections::HashSet::new();
+    for raw in &claims.attributes {
+        if raw.value["cloud"]["anycast"].as_bool() == Some(true) {
+            anycast_attr.insert(attr.intern(&raw.value.to_string())?);
+        }
+    }
     intern_layer(claims.registry, REG, &mut reg, &mut v4, &mut v6)?;
     intern_layer(claims.attributes, ATTR, &mut attr, &mut v4, &mut v6)?;
+    let geo_rows = geo_data.rows;
+    let adjust_count = geo_data.adjustments.len();
+    let adjusts: Vec<geo::Adjust> = geo_data.adjustments.iter().map(|(_, a)| a.clone()).collect();
+    for (i, (keys, adjust)) in geo_data.adjustments.iter().enumerate() {
+        let claim = Claim { start: keys.start as u64, end: keys.end as u64, layer: ADJUST as u8, priority: adjust.priority(), value: i as u32 + 1 };
+        match keys.family {
+            Family::V4 => v4.push(claim),
+            Family::V6 => v6.push(claim),
+        }
+    }
+    for c in &geo_data.claims {
+        let claim = Claim { start: c.keys.start as u64, end: c.keys.end as u64, layer: (GEO_SOURCE + c.source) as u8, priority: 1, value: c.point };
+        match c.keys.family {
+            Family::V4 => v4.push(claim),
+            Family::V6 => v6.push(claim),
+        }
+    }
 
     // Routes: one record each, plus a route-layer claim so the interval index points at the most specific route.
     let mut originated: HashMap<u32, (u32, u32)> = HashMap::new();
@@ -155,7 +228,7 @@ pub fn assemble(claims: Claims, routing: Routing, asns: &AsnData, open_data: boo
             let ups_id = if route.upstreams.is_empty() { 0 } else { ups.intern(&json!(route.upstreams).to_string())? };
             route_rows[family_index].push(route_row(route, orig_id, ups_id));
             let keys = to_keys(route.prefix.family, route.prefix.start, route.prefix.end());
-            let claim = Claim { start: keys.start, end: keys.end, layer: ROUTE, priority: 1, value: index as u32 };
+            let claim = Claim { start: keys.start as u64, end: keys.end as u64, layer: ROUTE as u8, priority: 1, value: index as u32 };
             if family_index == 0 { v4.push(claim) } else { v6.push(claim) }
         }
     }
@@ -201,9 +274,15 @@ pub fn assemble(claims: Claims, routing: Routing, asns: &AsnData, open_data: boo
         asn_rows.push((asn as u64, bytes));
     }
 
-    let iv4 = overlay::flatten(&v4);
-    let iv6 = overlay::flatten(&v6);
+    let (mut cache, mut levels) = (HashMap::new(), BTreeMap::new());
+    let iv4 = fuse_geo(overlay::flatten(&v4), &geo_data, &adjusts, &reg_cc, &anycast_attr, &mut geo, &mut cache, &mut levels)?;
+    drop(v4);
+    let iv6 = fuse_geo(overlay::flatten(&v6), &geo_data, &adjusts, &reg_cc, &anycast_attr, &mut geo, &mut cache, &mut levels)?;
+    drop(v6);
     let stats = json!({
+        "layers": ["registry", "attributes", "routing", "geo"],
+        "geoRows": {"geofeed": geo_rows[0], "dbip": geo_rows[1], "ip2location": geo_rows[2], "ipinfo": geo_rows[3]},
+        "geoEntries": geo.len(), "geoRules": levels, "geoAdjustments": adjust_count,
         "v4Intervals": iv4.len(), "v6Intervals": iv6.len(),
         "registryEntries": reg.len(), "attributeEntries": attr.len(),
         "v4Routes": routing.v4.len(), "v6Routes": routing.v6.len(),

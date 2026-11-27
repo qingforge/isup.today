@@ -109,8 +109,8 @@
       "info": null
     }
   ],
-  "bytes": 30339,
-  "indexRegionLen": 3464,
+  "bytes": 31086,
+  "indexRegionLen": 3560,
   "lookups": [
     {
       "geo": null,
@@ -120,10 +120,19 @@
       "routing": null
     },
     {
-      "geo": null,
+      "geo": {
+        "anycast": true,
+        "confidence": 0.8,
+        "level": "anycast",
+        "rule": "anycast",
+        "sources": [
+          "cloud"
+        ]
+      },
       "ip": "1.1.1.1",
       "network": {
         "cloud": {
+          "anycast": true,
           "provider": "Cloudflare",
           "region": null,
           "services": []
@@ -168,7 +177,22 @@
       "routing": null
     },
     {
-      "geo": null,
+      "geo": {
+        "cc": "US",
+        "city": "Ashburn",
+        "confidence": 0.75,
+        "lat": 39.05,
+        "level": "city",
+        "lon": -77.49,
+        "radiusKm": 25,
+        "region": "Virginia",
+        "rule": "db-agree",
+        "sources": [
+          "dbip",
+          "ip2location",
+          "ipinfo"
+        ]
+      },
       "ip": "8.0.0.0",
       "network": null,
       "registry": {
@@ -202,7 +226,22 @@
       }
     },
     {
-      "geo": null,
+      "geo": {
+        "cc": "US",
+        "city": "Ashburn",
+        "confidence": 0.45,
+        "lat": 39.04,
+        "level": "city",
+        "lon": -77.49,
+        "radiusKm": 100,
+        "region": "Virginia",
+        "rule": "db-single",
+        "sources": [
+          "dbip",
+          "ipinfo",
+          "registry"
+        ]
+      },
       "ip": "8.5.0.1",
       "network": {
         "cloud": {
@@ -244,7 +283,20 @@
       }
     },
     {
-      "geo": null,
+      "geo": {
+        "cc": "US",
+        "city": "New York",
+        "confidence": 0.9,
+        "lat": null,
+        "level": "city",
+        "lon": null,
+        "radiusKm": 25,
+        "region": "US-NY",
+        "rule": "geofeed",
+        "sources": [
+          "geofeed:example"
+        ]
+      },
       "ip": "8.5.7.9",
       "network": {
         "cloud": {
@@ -296,7 +348,22 @@
       }
     },
     {
-      "geo": null,
+      "geo": {
+        "cc": "US",
+        "city": "Ashburn",
+        "confidence": 0.45,
+        "lat": 39.04,
+        "level": "city",
+        "lon": -77.49,
+        "radiusKm": 100,
+        "region": "Virginia",
+        "rule": "db-single",
+        "sources": [
+          "dbip",
+          "ipinfo",
+          "registry"
+        ]
+      },
       "ip": "8.5.8.0",
       "network": {
         "cloud": {
@@ -338,7 +405,21 @@
       }
     },
     {
-      "geo": null,
+      "geo": {
+        "cc": "US",
+        "city": null,
+        "confidence": 0.5,
+        "lat": null,
+        "level": "country",
+        "lon": null,
+        "radiusKm": null,
+        "region": null,
+        "rule": "country-vote",
+        "sources": [
+          "ipinfo",
+          "registry"
+        ]
+      },
       "ip": "8.149.255.255",
       "network": null,
       "registry": {
@@ -372,7 +453,21 @@
       }
     },
     {
-      "geo": null,
+      "geo": {
+        "cc": "US",
+        "city": null,
+        "confidence": 0.5,
+        "lat": null,
+        "level": "country",
+        "lon": null,
+        "radiusKm": null,
+        "region": null,
+        "rule": "country-vote",
+        "sources": [
+          "ipinfo",
+          "registry"
+        ]
+      },
       "ip": "8.150.0.0",
       "network": null,
       "registry": {
@@ -404,7 +499,21 @@
       }
     },
     {
-      "geo": null,
+      "geo": {
+        "cc": "US",
+        "city": null,
+        "confidence": 0.5,
+        "lat": null,
+        "level": "country",
+        "lon": null,
+        "radiusKm": null,
+        "region": null,
+        "rule": "country-vote",
+        "sources": [
+          "ipinfo",
+          "registry"
+        ]
+      },
       "ip": "8.199.255.255",
       "network": null,
       "registry": {
@@ -436,7 +545,20 @@
       }
     },
     {
-      "geo": null,
+      "geo": {
+        "cc": "US",
+        "city": null,
+        "confidence": 0.5,
+        "lat": null,
+        "level": "country",
+        "lon": null,
+        "radiusKm": null,
+        "region": null,
+        "rule": "country-vote",
+        "sources": [
+          "ipinfo"
+        ]
+      },
       "ip": "8.200.0.0",
       "network": null,
       "registry": null,
@@ -497,7 +619,21 @@
       "routing": null
     },
     {
-      "geo": null,
+      "geo": {
+        "cc": "DE",
+        "city": null,
+        "confidence": 0.3,
+        "conflict": false,
+        "lat": null,
+        "level": "country",
+        "lon": null,
+        "radiusKm": null,
+        "region": null,
+        "rule": "registry",
+        "sources": [
+          "registry"
+        ]
+      },
       "ip": "2a00:1000::1",
       "network": null,
       "registry": {
@@ -511,7 +647,21 @@
       "routing": null
     },
     {
-      "geo": null,
+      "geo": {
+        "cc": "DE",
+        "city": "Frankfurt",
+        "confidence": 0.45,
+        "lat": 50.11,
+        "level": "city",
+        "lon": 8.68,
+        "radiusKm": 100,
+        "region": "Hesse",
+        "rule": "db-single",
+        "sources": [
+          "dbip",
+          "registry"
+        ]
+      },
       "ip": "2a00:1001::5",
       "network": {
         "cloud": {
@@ -553,7 +703,21 @@
       }
     },
     {
-      "geo": null,
+      "geo": {
+        "cc": "DE",
+        "city": "Frankfurt",
+        "confidence": 0.45,
+        "lat": 50.11,
+        "level": "city",
+        "lon": 8.68,
+        "radiusKm": 100,
+        "region": "Hesse",
+        "rule": "db-single",
+        "sources": [
+          "dbip",
+          "registry"
+        ]
+      },
       "ip": "2a00:1001:0:1::1",
       "network": {
         "cloud": {
@@ -595,7 +759,21 @@
       }
     },
     {
-      "geo": null,
+      "geo": {
+        "cc": "DE",
+        "city": "Frankfurt",
+        "confidence": 0.45,
+        "lat": 50.11,
+        "level": "city",
+        "lon": 8.68,
+        "radiusKm": 100,
+        "region": "Hesse",
+        "rule": "db-single",
+        "sources": [
+          "dbip",
+          "registry"
+        ]
+      },
       "ip": "2a00:1001:1::1",
       "network": null,
       "registry": {
@@ -629,7 +807,21 @@
       }
     },
     {
-      "geo": null,
+      "geo": {
+        "cc": "DE",
+        "city": null,
+        "confidence": 0.3,
+        "conflict": false,
+        "lat": null,
+        "level": "country",
+        "lon": null,
+        "radiusKm": null,
+        "region": null,
+        "rule": "registry",
+        "sources": [
+          "registry"
+        ]
+      },
       "ip": "2a00:10c7:ffff::1",
       "network": null,
       "registry": {

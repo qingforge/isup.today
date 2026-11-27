@@ -221,6 +221,7 @@
     <section class="reading about-card"><div class="about-head"><h2 data-copy="aboutScoring"></h2><small data-copy="aboutScoreBase"></small></div><dl id="aboutScoring" class="about-scoring"></dl><p class="about-note" data-copy="aboutScoreNote"></p></section>
     <section class="reading about-card"><div class="about-head"><h2 data-copy="aboutMethods"></h2></div><dl id="aboutMethods"></dl></section>
     <section class="reading about-card" id="aboutPrivacy"><div class="about-head"><h2 data-copy="aboutPrivacy"></h2></div><dl id="aboutPrivacyRows"></dl></section>
+    <section class="reading about-card" id="aboutIpdb"><div class="about-head"><h2 data-copy="aboutIpdb">IP 数据库</h2><small id="aboutIpdbVersion"></small></div><dl id="aboutIpdbRows" class="about-ipdb"></dl></section>
     <section class="reading about-card" id="aboutApi"><div class="about-head"><h2 data-copy="aboutApi"></h2></div><dl id="aboutApiRows" class="about-api"></dl></section>
     <section class="reading about-card about-health" id="aboutHealthCard"><div class="about-head"><h2 data-copy="aboutHealth"></h2><small data-copy="aboutCurrent"></small></div><dl id="aboutHealth"></dl></section>
   </div>
@@ -578,5 +579,5 @@
   </details>
 </dialog>
 <dialog id="ipDetails"><form method="dialog"><button class="close" aria-label="关闭" data-copy-aria-label="closeCheckDialog">×</button></form><h2 data-copy="ipDetailTitle">IP 详情</h2><div id="ipDetailsBody"></div></dialog>
-<dialog id="guide"><form method="dialog"><button class="close" aria-label="关闭" data-copy-aria-label="closeCheckDialog">×</button></form><h2 data-copy="usePrivacy">使用与隐私</h2><p data-copy="guideDirect">检测时，浏览器直接向目标站点发起 HTTPS 请求，读取该站点看到的出口 IP。</p><p data-copy="guideData">预期 IP 和检测明细保留在当前页面内存。已取得的出口历史保存在本机浏览器，可在检测页清除。双栈检测会请求 ipify。出口汇总会向 RIPE NCC 查询已取得的公网 IP；反向查询使用 Cloudflare。DNS 测试用 DNS Leak 的权威服务器观察解析器，WebRTC 会向 Cloudflare STUN 发送探测包。VPN 和代理名单在浏览器内匹配。网络类型同时参考公开云网段和 ip-api.dev 的开放 ASN 分类。定位结果为数据库估计。</p><p data-copy="guideScope">结果代表本次 HTTPS 请求。遇到跨域限制或超时，可尝试打开目标诊断地址并手动核验。服务目录同时收录共享供应商与可选功能，各客户端使用的端点会有所不同。</p></dialog>
+<dialog id="guide"><form method="dialog"><button class="close" aria-label="关闭" data-copy-aria-label="closeCheckDialog">×</button></form><h2 data-copy="usePrivacy">使用与隐私</h2><p data-copy="guideDirect">检测时，浏览器直接向目标站点发起 HTTPS 请求，读取该站点看到的出口 IP。</p><p data-copy="guideData">预期 IP 和检测明细保留在当前页面内存。已取得的出口历史保存在本机浏览器，可在检测页清除。双栈检测会请求 ipify。出口汇总会向本站 IP 数据库查询已取得的公网 IP（不记录、不缓存），数据库没有结果时再查询 RIPE NCC；反向查询使用 Cloudflare。DNS 测试用 DNS Leak 的权威服务器观察解析器，WebRTC 会向 Cloudflare STUN 发送探测包。VPN 和代理名单在浏览器内匹配。网络类型、云网段、起源 AS 和位置来自本站 IP 数据库（RIR、RIS/RouteViews、rpki-client、DB-IP、IP2Location LITE、IPinfo Lite、运营商 geofeed 等公开数据），位置为估计值并标注误差半径。</p><p data-copy="guideScope">结果代表本次 HTTPS 请求。遇到跨域限制或超时，可尝试打开目标诊断地址并手动核验。服务目录同时收录共享供应商与可选功能，各客户端使用的端点会有所不同。</p></dialog>
 </body></html>

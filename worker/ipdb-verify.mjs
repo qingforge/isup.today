@@ -1,0 +1,159 @@
+// Measured checks of the IP database's location (docs/ip-intelligence-plan.zh-CN.md §10.2), plus visitor feedback.
+//
+//   POST /api/ip/{ip}/verify    ping the address from Globalping probes and judge the database's location
+//   POST /api/ip/{ip}/feedback  {"cc":"DE","city":"Berlin"}: report where the address really is
+//
+// Results are stored in D1 (migrations/0010_ipdb.sql); the daily build turns them into claims.
+import {address,ipBits,publicAddress} from '../public/ip-address.js';
+
+const KM_PER_MS=100;      // light in fibre covers about 200 km per ms one way, so RTT r ms bounds distance by 100·r km
+const PROBE_SLACK_KM=50;  // probe positions are city-level
+const LOCATE_MS=1.5;      // a probe this close places the target in the probe's city (bound ≤ 150 km + slack)
+const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
+const reply=(body,status=200,extra)=>Response.json(body,{status,headers:{...headers,...extra}});
+
+export function distanceKm(a,b) {
+  const rad=Math.PI/180;
+  const h=Math.sin((b.lat-a.lat)*rad/2)**2+Math.cos(a.lat*rad)*Math.cos(b.lat*rad)*Math.sin((b.lon-a.lon)*rad/2)**2;
+  return 6371*2*Math.asin(Math.min(1,Math.sqrt(h)));
+}
+
+// The /24 (IPv4) or /48 (IPv6) a verdict applies to.
+export function networkOf(ip) {
+  const v6=ip.includes(':');
+  const bits=ipBits(ip);
+  if (!v6) return [24n,16n,8n].map(shift=>String((bits>>shift)&255n)).join('.')+'.0/24';
+  const hi=(bits>>80n).toString(16).padStart(12,'0');
+  return [hi.slice(0,4),hi.slice(4,8),hi.slice(8,12)].map(group=>group.replace(/^0+(?=.)/,'')).join(':')+'::/48';
+}
+
+// Judges a location claim from per-probe minimum RTTs.
+// probes: [{lat, lon, city, country, rtt}] (rtt = minimum over packets, ms; null when no reply)
+// claim: {lat, lon} or null
+export function judge(probes,claim) {
+  const answered=probes.filter(p=>Number.isFinite(p.rtt) && Number.isFinite(p.lat) && Number.isFinite(p.lon));
+  if (answered.length<2) return {verdict:'unmeasurable',answered:answered.length};
+  // Anycast: two probes both too close to the target to be as far apart as they are. For a unicast target,
+  // dist(p1,p2) <= dist(p1,T)+dist(T,p2) <= 100·(r1+r2), so a larger separation is impossible.
+  for (let i=0;i<answered.length;i++) {
+    for (let j=i+1;j<answered.length;j++) {
+      const a=answered[i], b=answered[j];
+      if (distanceKm(a,b)>KM_PER_MS*(a.rtt+b.rtt)+2*PROBE_SLACK_KM) {
+        return {verdict:'anycast',answered:answered.length,evidence:[a,b].map(p=>({city:p.city,country:p.country,rtt:p.rtt}))};
+      }
+    }
+  }
+  const nearest=answered.reduce((best,p)=>p.rtt<best.rtt?p:best);
+  // Falsification uses upper bounds only (no subtraction of access delay), so it never rejects a true location;
+  // two probes must agree so that one mislocated probe cannot reject a claim.
+  let violations=[];
+  if (claim && Number.isFinite(claim.lat) && Number.isFinite(claim.lon)) {
+    violations=answered.filter(p=>distanceKm(p,claim)>KM_PER_MS*p.rtt+PROBE_SLACK_KM)
+      .map(p=>({city:p.city,country:p.country,rtt:p.rtt,distanceKm:Math.round(distanceKm(p,claim))}));
+  }
+  const located=nearest.rtt<=LOCATE_MS ? {lat:nearest.lat,lon:nearest.lon,city:nearest.city,country:nearest.country,
+    radiusKm:Math.round(KM_PER_MS*nearest.rtt+PROBE_SLACK_KM)} : null;
+  if (violations.length>=2) return {verdict:'falsified',answered:answered.length,violations,located};
+  if (located) return {verdict:'located',answered:answered.length,located};
+  return {verdict:'consistent',answered:answered.length,nearest:{city:nearest.city,country:nearest.country,rtt:nearest.rtt,
+    boundKm:Math.round(KM_PER_MS*nearest.rtt+PROBE_SLACK_KM)}};
+}
+
+function probesFrom(measurement) {
+  return (measurement?.results || []).map(entry=>{
+    const probe=entry.probe || {};
+    const stats=entry.result?.stats;
+    const timings=(entry.result?.timings || []).map(t=>t.rtt).filter(Number.isFinite);
+    const rtt=Number.isFinite(stats?.min) ? stats.min : timings.length ? Math.min(...timings) : null;
+    return {lat:probe.latitude,lon:probe.longitude,city:probe.city || null,country:probe.country || null,rtt};
+  });
+}
+
+async function measure(env,ip,claim,signal) {
+  const auth=env.GLOBALPING_TOKEN ? {Authorization:'Bearer '+env.GLOBALPING_TOKEN} : {};
+  // Two probes in the claimed country (to confirm or locate) and three spread worldwide (to falsify and to catch anycast).
+  const locations=[...(claim?.cc ? [{country:claim.cc,limit:2}] : []),{magic:'world',limit:claim?.cc?3:5}];
+  const created=await fetch('https://api.globalping.io/v1/measurements',{method:'POST',signal,
+    headers:{'Content-Type':'application/json',...auth},
+    body:JSON.stringify({type:'ping',target:ip,measurementOptions:{packets:3,...(ip.includes(':')?{ipVersion:6}:{})},locations})});
+  if (created.status===429) throw Object.assign(Error('Globalping quota'),{quota:true});
+  if (!created.ok) throw Error('Globalping HTTP '+created.status);
+  const {id}=await created.json();
+  for (let attempt=0;attempt<20;attempt++) {
+    await new Promise(resolve=>setTimeout(resolve,attempt?700:1200));
+    const response=await fetch('https://api.globalping.io/v1/measurements/'+encodeURIComponent(id),{headers:auth,signal});
+    if (!response.ok) continue;
+    const data=await response.json();
+    if (data.status!=='in-progress') return data;
+  }
+  throw Error('Globalping measurement timed out');
+}
+
+function ipFromPath(url,suffix) {
+  let raw='';
+  try { raw=decodeURIComponent(url.pathname.slice('/api/ip/'.length,-suffix.length)); } catch {}
+  return address(raw);
+}
+
+// POST /api/ip/{ip}/verify. `lookupGeo(ip)` returns the database's current geo value for the address.
+export async function verifyLocation(request,env,lookupGeo) {
+  if (request.method!=='POST') return new Response(null,{status:405,headers:{...headers,Allow:'POST'}});
+  const ip=ipFromPath(new URL(request.url),'/verify');
+  if (!ip || !publicAddress(ip)) return reply({error:'ipInvalid'},400);
+  if (request.headers.get('sec-fetch-site')==='cross-site') return reply({error:'verifyInvalid'},403);
+  const key=request.headers.get('cf-connecting-ip') || 'local';
+  if (env.PROBE_CREATE && !(await env.PROBE_CREATE.limit({key})).success) return reply({error:'probeQuota'},429,{'Retry-After':'60'});
+  const geo=await lookupGeo(ip).catch(()=>null);
+  const claim=geo?.lat!=null ? {lat:geo.lat,lon:geo.lon,cc:geo.cc} : geo?.cc ? {cc:geo.cc} : null;
+  let measurement;
+  try {
+    measurement=await measure(env,ip,claim,AbortSignal.any([request.signal,AbortSignal.timeout(25000)]));
+  } catch (error) {
+    return reply({error:error.quota?'probeQuota':'verifyUnavailable'},error.quota?429:502);
+  }
+  const probes=probesFrom(measurement);
+  const result=judge(probes,claim?.lat!=null?claim:null);
+  const network=networkOf(ip);
+  const body={ip,network,claim:geo ? {level:geo.level,cc:geo.cc,city:geo.city,lat:geo.lat,lon:geo.lon,rule:geo.rule} : null,
+    ...result,probes:probes.map(p=>({city:p.city,country:p.country,rtt:p.rtt})),measuredAt:new Date().toISOString()};
+  try {
+    await env.OBSERVATIONS?.prepare('INSERT INTO geo_checks(network,ip,verdict,claim,result,measured_at) VALUES (?,?,?,?,?,?)')
+      .bind(network,ip,result.verdict,JSON.stringify(body.claim),JSON.stringify(result),Date.now()).run();
+  } catch (error) { console.warn('geo_checks insert failed',error.message); }
+  return reply(body);
+}
+
+async function reporterHash(request,env) {
+  const salt=env.FEEDBACK_SALT || 'isup.today feedback';
+  const data=new TextEncoder().encode(salt+'|'+(request.headers.get('cf-connecting-ip') || 'local'));
+  return [...new Uint8Array(await crypto.subtle.digest('SHA-256',data))].slice(0,12).map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+
+// POST /api/ip/{ip}/feedback with {"cc":"DE","city":"Berlin"}. One report per reporter and network.
+export async function locationFeedback(request,env) {
+  if (request.method!=='POST') return new Response(null,{status:405,headers:{...headers,Allow:'POST'}});
+  const ip=ipFromPath(new URL(request.url),'/feedback');
+  if (!ip || !publicAddress(ip)) return reply({error:'ipInvalid'},400);
+  if (request.headers.get('sec-fetch-site')==='cross-site') return reply({error:'feedbackInvalid'},403);
+  const key=request.headers.get('cf-connecting-ip') || 'local';
+  if (env.VOTE_WRITE && !(await env.VOTE_WRITE.limit({key:'geo:'+key})).success) return reply({error:'feedbackLimit'},429,{'Retry-After':'60'});
+  let input;
+  try {
+    const text=await request.text();
+    if (text.length>512) throw Error('too large');
+    input=JSON.parse(text);
+  } catch { return reply({error:'feedbackInvalid'},400); }
+  const cc=String(input?.cc || '').toUpperCase();
+  const city=typeof input?.city==='string' ? input.city.trim().replace(/[\u0000-\u001f<>]/g,'').slice(0,80) : '';
+  if (!/^[A-Z]{2}$/.test(cc)) return reply({error:'feedbackInvalid'},400);
+  const network=networkOf(ip);
+  try {
+    await env.OBSERVATIONS.prepare(`INSERT INTO geo_feedback(network,reporter,cc,city,created_at) VALUES (?,?,?,?,?)
+      ON CONFLICT(network,reporter) DO UPDATE SET cc=excluded.cc,city=excluded.city,created_at=excluded.created_at`)
+      .bind(network,await reporterHash(request,env),cc,city || null,Date.now()).run();
+  } catch (error) {
+    console.warn('geo_feedback insert failed',error.message);
+    return reply({error:'feedbackUnavailable'},503);
+  }
+  return reply({network,accepted:true});
+}

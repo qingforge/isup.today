@@ -37,8 +37,8 @@ test('a lookup reads a bounded number of blocks', async () => {
   const index=parseIndex(file);
   const {load,reads}=loader(index);
   await lookup(index,'8.5.7.9',load);
-  // interval, registry, attributes, route, parent route, origins, upstreams
-  assert.ok(reads()<=7, reads()+' blocks');
+  // interval, registry, geo, attributes, route, parent route, origins, upstreams
+  assert.ok(reads()<=8, reads()+' blocks');
 });
 
 test('brief lookups skip upstreams and the parent route', async () => {
@@ -49,7 +49,8 @@ test('brief lookups skip upstreams and the parent route', async () => {
   const {upstreams,parent,...rest}=full.routing;
   assert.deepEqual(brief.routing,rest);
   assert.ok(upstreams.length && parent);
-  assert.ok(reads()<=5, reads()+' blocks');
+  // interval, registry, geo, attributes, route, origins
+  assert.ok(reads()<=6, reads()+' blocks');
 });
 
 test('ASN records match the Rust writer', async () => {
@@ -87,4 +88,14 @@ test('RIPEstat whois records become the live registration summary', async () => 
   assert.deepEqual(whoisRegistration(records),{handle:'NET-8-8-8-0-2',name:'GOGL',type:'Direct Allocation',country:null,
     registrant:'Google LLC',range:'8.8.8.0 - 8.8.8.255',source:'stat.ripe.net (whois)'});
   assert.equal(whoisRegistration([[{key:'route',value:'8.8.8.0/24'}]]),null);
+});
+
+test('historical versions are picked by id or date', async () => {
+  const {pickVersion}=await import('../../worker/ipdb.mjs');
+  const data={current:'20261127T1209Z',versions:{'20261125T0217Z':{key:'a'},'20261126T0217Z':{key:'b'},'20261127T1209Z':{key:'c'}}};
+  assert.equal(pickVersion(data).key,'c');
+  assert.equal(pickVersion(data,'2026-11-26').version,'20261126T0217Z');
+  assert.equal(pickVersion(data,'20261126T0100Z').version,'20261125T0217Z');
+  assert.equal(pickVersion(data,'2026-11-01'),null);
+  assert.equal(pickVersion(data,'yesterday'),null);
 });

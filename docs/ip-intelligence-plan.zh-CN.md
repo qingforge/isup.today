@@ -794,6 +794,46 @@ Actions runner 运行在云主机上，可以访问 `169.254.169.254` 这类元�
 - 每次冷启动的批量查询，在免费计划的 CPU 预算内约能完成 4 个 IP，其余返回 `deferred`，由前端最多重试 3 次（此时块已在 isolate 中缓存）。
 - ASPA 已读入（计数写在 manifest 中），路径校验留到后续阶段。
 
+### 14.3 P2 实施记录（2026-11-27）
+
+已完成：
+
+| 项 | 实现 |
+|---|---|
+| 来源 | DB-IP Lite City（约 780 万行，CC BY 4.0）、IP2Location LITE DB11、IPinfo Lite（后两者需要 token，CC BY-SA 4.0）、运营商 geofeed（Starlink、DigitalOcean、Linode、Apple Private Relay）、RIR 登记国家。月度大文件用 Actions 缓存，按月更新 |
+| 融合 | 每个来源单独占一个覆盖层，扒平后逐区间裁决：①Cloudflare 官方段标为 anycast；②运营商 geofeed 直接采用；③两库城市相距 ≤ 50 km 时取中点（db-agree）；④两库省份相同则给省级；⑤国家加权投票（每个库 2 分，登记国家 1 分，胜者至少 2 分且不少于第二名 2 倍），其他信号都一致时保留单库城市（db-single）；⑥退回登记国家并标记冲突。特殊用途地址不给位置 |
+| 真值校验 | 每次构建都用约 1.5 万个 RIPE Atlas 在线探针的位置计算精度，写入 manifest；国家准确率低于 85% 时不发布。只用 DB-IP 时实测：国家 97.1%，城市中位误差 15.3 km，72% 在 100 km 以内 |
+| 体积与资源 | 单版本约 77 MB（只有 DB-IP 时），构建约 90 秒，峰值内存约 3.6 GB。覆盖层的 claim 和事件压缩到 24 B 和 16 B |
+| 前端 | 位置、云网段和 ASN 分类改为来自数据库，显示误差半径和来源；anycast 地址显示为“多地宣告”。静态文件 `cloud-ip-ranges.json` 和 `asn-types.json` 已下线，ASN 数据集移到 `pipeline/data/` |
+
+与计划的差异：
+
+- Anycast Census 的许可是 CC BY-NC-SA 4.0，非商业条款与地理层的 CC BY-SA 不兼容，因此不使用。anycast 目前只来自 Cloudflare 官方段，加上 P3 的实测证伪。
+- 全量 WHOIS geofeed 发现、中国 netname 省级映射和云 Region 坐标表推迟：geofeed 发现依赖 P3 的抽检信誉机制；后两项需要人工维护的表。
+
+### 14.4 P3 实施记录（2026-11-27）
+
+| 项 | 实现 |
+|---|---|
+| 实测校验 | `POST /api/ip/{ip}/verify`：用 Globalping 探针 ping 目标（声称国家内 2 个探针、全球 3 个探针，各 3 个包，取最小 RTT），按 10.2 节判定：至少 2 个探针证伪才判为 `falsified`；RTT ≤ 1.5 ms 时 `located`；两个探针的距离超过两者 RTT 上界之和时 `anycast`；回复不足为 `unmeasurable`。结果写入 D1 `geo_checks`，限流复用 `PROBE_CREATE`，有 `GLOBALPING_TOKEN` 时使用注册额度 |
+| 访客纠错 | `POST /api/ip/{ip}/feedback`：只存网段（/24、/48）和加盐哈希后的报告者标识，同一网段每个报告者一条；构建时只采用 180 天内 ≥ 3 个独立报告一致的结果 |
+| 人工修正 | D1 `ipdb_overrides`，优先级最高 |
+| 回流 | 构建前用 D1 REST API（`IPDB_CF_API_TOKEN`）导出：30 天内各网段的最新实测、纠错和人工修正，成为第五个地理覆盖层，按“人工修正 > 实测 > 纠错”的优先级应用于融合结果。表不存在或凭据缺失时构建照常进行 |
+| 界面 | IP 工具页的位置行下有“实测校验位置”按钮和“位置不对？报告正确位置”表单 |
+
+与计划的差异：后台抽检队列（每日滚动抽检和 geofeed 信誉分）没有实现，因为全量 WHOIS geofeed 发现还没做；现有的运营商 geofeed 直接来自运营商，不需要信誉分。
+
+### 14.5 P4 实施记录（2026-11-27）
+
+| 项 | 实现 |
+|---|---|
+| 历史查询 | `/api/ip`、`/api/prefix`、`/api/asn` 支持 `?at=YYYY-MM-DD` 或版本号，取当时或之前最新的已保留版本；isolate 内最多缓存 3 个版本的索引区 |
+| 版本与许可 | `GET /api/ipdb/manifest`：当前版本、保留版本列表、各层规模、Atlas 精度报告、每个来源及其许可、位置层的 CC BY-SA 署名 |
+| 监控 | `/api/health` 增加 `ipdb`：当前版本的构建时长，超过 48 小时标为 `stale`；关于页的健康卡片和新的“IP 数据库”卡片显示版本、规模、精度和来源许可 |
+| 失败告警 | 定时构建失败时 GitHub 会通知仓库所有者；构建失败时线上继续使用上一版，健康检查会在 48 小时后显示 stale |
+
+未做：R2 自定义域加 Tiered Cache（需要在 Cloudflare 后台配置域名和 WAF 规则）。目前 Cache API 已经足够，R2 读取远低于免费额度。
+
 ## 15. 已知限制
 
 1. **住宅代理无法识别**，没有免费数据源能覆盖。

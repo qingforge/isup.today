@@ -7,20 +7,24 @@
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
 
-pub const LAYERS: usize = 4;
+/// REG, GEO (the fused value, filled after flattening), ATTR, ROUTE, one layer per geo source, then adjustments.
+pub const LAYERS: usize = 9;
 pub const REG: usize = 0;
 pub const GEO: usize = 1;
 pub const ATTR: usize = 2;
 pub const ROUTE: usize = 3;
+pub const GEO_SOURCE: usize = 4;
+pub const ADJUST: usize = 8;
 pub const NONE_ROUTE: u32 = u32::MAX;
 
+/// 24 bytes: keys fit in u64 (IPv4 addresses, IPv6 upper halves), which keeps tens of millions of claims small.
 #[derive(Clone, Copy, Debug)]
 pub struct Claim {
-    pub start: u128,
-    pub end: u128,
-    pub layer: usize,
-    pub priority: u8,
+    pub start: u64,
+    pub end: u64,
     pub value: u32,
+    pub layer: u8,
+    pub priority: u8,
 }
 
 /// One output interval: it starts at `start` and runs until the next interval's start.
@@ -37,21 +41,24 @@ fn empty_ids() -> [u32; LAYERS] {
 }
 
 pub fn flatten(claims: &[Claim]) -> Vec<Interval> {
-    // Events: (position, is_open, claim index). Closes sort before opens at the same position.
-    let mut events: Vec<(u128, bool, usize)> = Vec::with_capacity(claims.len() * 2);
+    // Events: (position, open flag, claim index), 16 bytes each. Closes sort before opens at the same position.
+    // A claim ending at u64::MAX never closes.
+    let mut events: Vec<(u64, bool, u32)> = Vec::with_capacity(claims.len() * 2);
     for (index, claim) in claims.iter().enumerate() {
         assert!(claim.start <= claim.end, "claim with start after end");
-        events.push((claim.start, true, index));
-        events.push((claim.end + 1, false, index));
+        events.push((claim.start, true, index as u32));
+        if claim.end < u64::MAX {
+            events.push((claim.end + 1, false, index as u32));
+        }
     }
     events.sort_unstable();
 
-    let mut active: Vec<BTreeSet<(Reverse<u8>, u128, usize)>> = (0..LAYERS).map(|_| BTreeSet::new()).collect();
-    let current = |active: &Vec<BTreeSet<(Reverse<u8>, u128, usize)>>| {
+    let mut active: Vec<BTreeSet<(Reverse<u8>, u64, u32)>> = (0..LAYERS).map(|_| BTreeSet::new()).collect();
+    let current = |active: &Vec<BTreeSet<(Reverse<u8>, u64, u32)>>| {
         let mut ids = empty_ids();
         for (layer, set) in active.iter().enumerate() {
             if let Some(&(_, _, index)) = set.iter().next() {
-                ids[layer] = claims[index].value;
+                ids[layer] = claims[index as usize].value;
             }
         }
         ids
@@ -63,21 +70,21 @@ pub fn flatten(claims: &[Claim]) -> Vec<Interval> {
         let position = events[i].0;
         while i < events.len() && events[i].0 == position {
             let (_, open, index) = events[i];
-            let claim = &claims[index];
+            let claim = &claims[index as usize];
             let key = (Reverse(claim.priority), claim.end - claim.start, index);
             if open {
-                active[claim.layer].insert(key);
+                active[claim.layer as usize].insert(key);
             } else {
-                active[claim.layer].remove(&key);
+                active[claim.layer as usize].remove(&key);
             }
             i += 1;
         }
         let ids = current(&active);
         let last = out.last_mut().unwrap();
-        if last.start == position {
+        if last.start == position as u128 {
             last.ids = ids;
         } else if last.ids != ids {
-            out.push(Interval { start: position, ids });
+            out.push(Interval { start: position as u128, ids });
         }
     }
     // A change at position 0 can leave two equal leading intervals after the in-place update above.
@@ -89,8 +96,8 @@ pub fn flatten(claims: &[Claim]) -> Vec<Interval> {
 mod tests {
     use super::*;
 
-    fn claim(start: u128, end: u128, layer: usize, priority: u8, value: u32) -> Claim {
-        Claim { start, end, layer, priority, value }
+    fn claim(start: u64, end: u64, layer: usize, priority: u8, value: u32) -> Claim {
+        Claim { start, end, layer: layer as u8, priority, value }
     }
 
     #[test]

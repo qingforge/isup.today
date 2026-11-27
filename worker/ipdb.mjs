@@ -43,9 +43,11 @@ class ByteLRU {
 const blocks=new ByteLRU(LRU_BYTES);
 const inflight=new Map();
 let manifestMemo={at:0,value:null};
-let openMemo=null; // {buildId, index}
+// Parsed index regions by build id (each about 130 KB); a few are kept for queries of older versions (?at=).
+const openMemo=new Map();
+const OPEN_VERSIONS=3;
 
-async function manifest(env) {
+async function manifestData(env) {
   if (!env.IPDB) return null;
   if (manifestMemo.value && Date.now()-manifestMemo.at<MANIFEST_MS) return manifestMemo.value;
   const object=await env.IPDB.get(MANIFEST_KEY);
@@ -53,8 +55,27 @@ async function manifest(env) {
   const data=await object.json();
   const current=data?.versions?.[data.current];
   if (data?.format!==2 || !current?.key || !current.buildId || !(current.indexRegionLen>0)) throw Error('Invalid IPDB manifest');
-  manifestMemo={at:Date.now(),value:{version:data.current,...current}};
-  return manifestMemo.value;
+  manifestMemo={at:Date.now(),value:data};
+  return data;
+}
+
+// The version to read: the current one, or for `at` (a version id or a YYYY-MM-DD date) the newest version built
+// at or before it. Returns null when no such version is kept.
+export function pickVersion(data,at) {
+  const ids=Object.keys(data?.versions || {}).sort();
+  if (!at) return data?.current && data.versions[data.current] ? {version:data.current,...data.versions[data.current]} : null;
+  let limit;
+  if (/^\d{8}T\d{4}Z$/.test(at)) limit=at;
+  else if (/^\d{4}-\d{2}-\d{2}$/.test(at) && Number.isFinite(Date.parse(at+'T00:00:00Z'))) limit=at.replaceAll('-','')+'T2359Z';
+  else return null;
+  const id=ids.filter(v=>v<=limit).at(-1);
+  return id ? {version:id,...data.versions[id]} : null;
+}
+
+async function manifest(env,at) {
+  const data=await manifestData(env);
+  if (!data) return null;
+  return pickVersion(data,at);
 }
 
 // Compressed bytes of [offset, offset+length) of the current file, through the colo cache.
@@ -75,16 +96,18 @@ async function rangeBytes(env,origin,version,name,offset,length) {
   return bytes;
 }
 
-async function open(env,origin) {
-  const version=await manifest(env);
+async function open(env,origin,at) {
+  const version=await manifest(env,at);
   if (!version) return null;
-  if (openMemo?.buildId!==version.buildId) {
+  let index=openMemo.get(version.buildId);
+  if (!index) {
     const bytes=await rangeBytes(env,origin,version,'index',0,version.indexRegionLen);
-    const index=parseIndex(bytes);
+    index=parseIndex(bytes);
     if (index.buildId!==version.buildId) throw Error('IPDB build id mismatch');
-    openMemo={buildId:version.buildId,index};
+    openMemo.set(version.buildId,index);
+    while (openMemo.size>OPEN_VERSIONS) openMemo.delete(openMemo.keys().next().value);
   }
-  return {version,index:openMemo.index};
+  return {version,index};
 }
 
 // A block loader for one request. `budget` limits how many blocks it may decompress (LRU hits are free).
@@ -177,9 +200,10 @@ export async function ipLookup(request,env,context) {
     return Response.json({error:'ipRateLimit'},{status:429,headers:{...noStore,'Retry-After':'60'}});
   }
   const live=url.searchParams.get('live')==='1' && publicAddress(ip);
+  const at=url.searchParams.get('at');
   let db;
-  try { db=await open(env,url.origin); } catch (error) { console.warn('IPDB unavailable',error.message); }
-  if (!db) return Response.json({error:'ipdbUnavailable'},{status:503,headers:noStore});
+  try { db=await open(env,url.origin,at); } catch (error) { console.warn('IPDB unavailable',error.message); }
+  if (!db) return at ? Response.json({error:'ipdbVersionNotKept'},{status:404,headers:noStore}) : Response.json({error:'ipdbUnavailable'},{status:503,headers:noStore});
   const {load}=blockLoader(env,url.origin,db);
   const result=await lookup(db.index,ip,load);
   const body={...result,build:buildInfo(db.version)};
@@ -230,8 +254,8 @@ export async function ipBulk(request,env,context) {
 async function limited(request,env) {
   return env.IP_LOOKUP && !(await env.IP_LOOKUP.limit({key:clientKey(request)})).success;
 }
-async function database(env,origin) {
-  try { return await open(env,origin); } catch (error) { console.warn('IPDB unavailable',error.message); return null; }
+async function database(env,origin,at) {
+  try { return await open(env,origin,at); } catch (error) { console.warn('IPDB unavailable',error.message); return null; }
 }
 const unavailable=()=>Response.json({error:'ipdbUnavailable'},{status:503,headers:noStore});
 const rateLimited=()=>Response.json({error:'ipRateLimit'},{status:429,headers:{...noStore,'Retry-After':'60'}});
@@ -247,7 +271,7 @@ export async function prefixLookup(request,env) {
   const query=prefixKey(raw);
   if (!query) return Response.json({error:'prefixInvalid'},{status:400,headers:noStore});
   if (await limited(request,env)) return rateLimited();
-  const db=await database(env,url.origin);
+  const db=await database(env,url.origin,url.searchParams.get('at'));
   if (!db) return unavailable();
   const {load}=blockLoader(env,url.origin,db,PREFIX_BLOCK_BUDGET);
   const {index}=db;
@@ -301,10 +325,45 @@ export async function asnLookup(request,env) {
   const raw=url.pathname.slice('/api/asn/'.length).replace(/^AS/i,'');
   if (!/^[1-9]\d{0,9}$/.test(raw) || Number(raw)>4294967295) return Response.json({error:'asnInvalid'},{status:400,headers:noStore});
   if (await limited(request,env)) return rateLimited();
-  const db=await database(env,url.origin);
+  const db=await database(env,url.origin,url.searchParams.get('at'));
   if (!db) return unavailable();
   const {load}=blockLoader(env,url.origin,db);
   const info=await asnInfo(db.index,Number(raw),load);
   if (!info) return Response.json({error:'asnNotFound',build:buildInfo(db.version)},{status:404,headers:{...headers,'Cache-Control':'public, max-age=3600'}});
   return cached({...info,build:buildInfo(db.version)});
+}
+
+// The geo value the database holds for an address (used by the measured check).
+export async function currentGeo(env,origin,ip) {
+  const db=await database(env,origin);
+  if (!db) return null;
+  const {load}=blockLoader(env,origin,db);
+  return (await lookup(db.index,ip,load,{brief:true})).geo;
+}
+
+// GET /api/ipdb/manifest: the current version, kept versions, sources with licences and the quality report.
+export async function manifestSummary(request,env) {
+  if (request.method!=='GET') return new Response(null,{status:405,headers:{...headers,Allow:'GET'}});
+  let data=null;
+  try { data=await manifestData(env); } catch (error) { console.warn('IPDB manifest unavailable',error.message); }
+  if (!data) return unavailable();
+  const current=data.versions[data.current];
+  return Response.json({
+    current:data.current,createdAt:current.createdUnix?new Date(current.createdUnix*1000).toISOString():null,
+    bytes:current.bytes,openData:Boolean(current.openData),layers:current.layers || null,counts:current.counts,
+    quality:current.quality || null,sources:current.sources.map(({name,license})=>({name,license})),
+    versions:Object.keys(data.versions).sort(),
+    license:{geo:'CC BY-SA 4.0',attribution:['IP Geolocation by DB-IP (https://db-ip.com)','IP2Location LITE (https://lite.ip2location.com)','IPinfo Lite (https://ipinfo.io)']},
+  },{headers:{...headers,'Cache-Control':'public, max-age=300'}});
+}
+
+// Freshness for /api/health: the age of the current version.
+export async function ipdbHealth(env) {
+  try {
+    const data=await manifestData(env);
+    const current=data?.versions?.[data.current];
+    if (!current?.createdUnix) return {state:'unavailable'};
+    const ageHours=Math.round((Date.now()/1000-current.createdUnix)/360)/10;
+    return {state:ageHours>48?'stale':'fresh',version:data.current,ageHours};
+  } catch { return {state:'unavailable'}; }
 }

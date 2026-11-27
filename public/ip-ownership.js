@@ -47,6 +47,67 @@ function geofeedValue(feed) {
   if (feed.status==='found') return [feed.place,feed.entry?.prefix].filter(Boolean).join(' · ');
   return t('geofeedStatus_'+(feed.status || 'unavailable'));
 }
+// Measured check and location report. State is kept per address so a repaint of the result keeps it.
+const verifyState=new Map();
+function verifyText(result) {
+  if (result.error) return t(result.error==='probeQuota'?'ipVerifyQuota':'ipVerifyFailed');
+  const place=p=>p?.city || p?.country || '?';
+  switch (result.verdict) {
+    case 'located': return t('ipVerify_located',{city:place(result.located),country:result.located.country || '',radius:result.located.radiusKm});
+    case 'consistent': return t('ipVerify_consistent',{city:place(result.nearest),rtt:result.nearest.rtt.toFixed(1),bound:result.nearest.boundKm});
+    case 'falsified': return t('ipVerify_falsified',{n:result.violations.length});
+    case 'anycast': return t('ipVerify_anycast');
+    default: return t('ipVerify_unmeasurable');
+  }
+}
+async function postJson(url,body) {
+  const response=await fetch(url,{method:'POST',credentials:'omit',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(body || {}),signal:AbortSignal.timeout(30000)});
+  const data=await response.json().catch(()=>({}));
+  return response.ok ? data : {error:data.error || 'failed'};
+}
+function verifyControls(ip) {
+  const box=node('div',null,'ip-verify');
+  const state=verifyState.get(ip) || {};
+  const output=node('p',state.pending?t('ipVerifyRunning'):state.result?verifyText(state.result):null);
+  output.setAttribute('role','status');
+  const measure=node('button',t('ipVerifyLocation'),'secondary');
+  measure.type='button';
+  measure.disabled=Boolean(state.pending);
+  measure.onclick=async()=>{
+    verifyState.set(ip,{pending:true});
+    measure.disabled=true;
+    output.textContent=t('ipVerifyRunning');
+    const result=await postJson('/api/ip/'+encodeURIComponent(ip)+'/verify').catch(()=>({error:'failed'}));
+    verifyState.set(ip,{result});
+    output.textContent=verifyText(result);
+    measure.disabled=false;
+  };
+  const report=node('details');
+  report.append(node('summary',t('ipFeedbackTitle')));
+  const form=node('form');
+  const cc=node('input');
+  Object.assign(cc,{name:'cc',required:true,maxLength:2,pattern:'[A-Za-z]{2}',placeholder:t('ipFeedbackCountry'),autocomplete:'off'});
+  cc.setAttribute('aria-label',t('ipFeedbackCountry'));
+  const city=node('input');
+  Object.assign(city,{name:'city',maxLength:80,placeholder:t('ipFeedbackCity'),autocomplete:'off'});
+  city.setAttribute('aria-label',t('ipFeedbackCity'));
+  const send=node('button',t('ipFeedbackSend'),'secondary');
+  const done=node('small');
+  done.setAttribute('role','status');
+  form.append(cc,city,send);
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    send.disabled=true;
+    const result=await postJson('/api/ip/'+encodeURIComponent(ip)+'/feedback',{cc:cc.value.trim(),city:city.value.trim()}).catch(()=>({error:'failed'}));
+    done.textContent=t(result.accepted?'ipFeedbackThanks':'ipFeedbackFailed');
+    send.disabled=false;
+  };
+  report.append(form,done);
+  box.append(measure,output,report);
+  return box;
+}
+
 function renderResult(ip,data,formatLocation) {
   const {network,prefix,asns,operators,registration,location,ptr,responses}=data;
   const registry=data.registrationSource || factSource.whois;
@@ -70,7 +131,7 @@ function renderResult(ip,data,formatLocation) {
     ['ipRegistryAllocation',registration.get('nettype') || registration.get('status'),registry,'confirmed'],
     ['ipOperatorGeofeed',geofeedValue(data.geofeed),data.geofeed?.feed?.url ? 'Geofeed · '+new URL(data.geofeed.feed.url).hostname : 'Geofeed',
       data.geofeed?.status==='found'?'confirmed':'missing'],
-    ['ipGeoTitleSummary',location?formatLocation(location):null,factSource.geo,'estimate'],
+    ['ipGeoTitleSummary',location?formatLocation(location):null,data.geoSource || factSource.geo,'estimate'],
   ]));
   if (data.lists?.length) {
     article.append(node('h3',t('exitSecurity'),'ip-ownership-list-heading'),factRows(data.lists.map(({label,match,date,availability,range})=>{
@@ -83,6 +144,7 @@ function renderResult(ip,data,formatLocation) {
     })));
   }
   const raw=rawIpResponses(responses);
+  if (data.location?.source?.startsWith('isup.today IPDB')) article.append(verifyControls(ip));
   if (raw) article.append(raw);
   return article;
 }

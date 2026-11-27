@@ -34,7 +34,7 @@ export function renderAboutCopy() {
   descriptionRows('aboutPrivacyRows',['local','worker','thirdParty'].map(key=>[t('aboutPrivacy_'+key),t('aboutAccess_'+key)]));
   descriptionRows('aboutApiRows',[
     ['GET /api/status',t('aboutApi_cloud')],['GET /api/incidents?vendor=&region=',t('aboutApi_incidents')],
-    ['GET /api/health',t('aboutApi_health')],['GET /api/ip/{ip}',t('aboutApi_ip')],['GET /api/prefix/{cidr}',t('aboutApi_prefix')],['GET /api/asn/{asn}',t('aboutApi_asn')],['GET /api/ip-lists?ip=',t('aboutApi_ipLists')],['GET /api/ai-status',t('aboutApi_ai')],
+    ['GET /api/health',t('aboutApi_health')],['GET /api/ip/{ip}',t('aboutApi_ip')],['GET /api/prefix/{cidr}',t('aboutApi_prefix')],['GET /api/asn/{asn}',t('aboutApi_asn')],['GET /api/ipdb/manifest',t('aboutApi_manifest')],['POST /api/ip/{ip}/verify',t('aboutApi_verify')],['POST /api/ip/{ip}/feedback',t('aboutApi_feedback')],['GET /api/ip-lists?ip=',t('aboutApi_ipLists')],['GET /api/ai-status',t('aboutApi_ai')],
     ['GET /api/maintenance',t('aboutApi_maintenance')],['GET /api/observe',t('observeNav')],['GET /api/region-history?region=',t('regionVendorTrends')],['GET /api/tools/rdap?target=',t('whois')],
     ['GET /api/tools/bgp?target=',t('bgp')],['GET /feed.xml?w=',t('aboutApi_rss')],
     ['GET /badge/{type}/{id}.svg',t('watchBadge')],
@@ -103,6 +103,7 @@ function renderHealth() {
   const cloudTone=offline || !loading && !fresh?'degraded':!loading && fresh===total?'operational':'unknown';
   const quota=offline?null:health?.probe;
   const alerts=offline?null:health?.alerts;
+  const ipdb=offline?null:health?.ipdb;
   const clock=at=>formatTime(at,{timeStyle:'short'});
   const quotaStatus=quota ? t('aboutHealthQuota',{n:quota.remaining,total:quota.limit}) :
     t(offline || healthRequest ? onlineState : 'aboutHealth_unknown');
@@ -120,7 +121,38 @@ function renderHealth() {
     healthCard('probe',t('aboutHealth_probe'),quotaStatus,quotaInfo,quota ? quota.remaining ? 'operational' : 'degraded' : 'unknown'),
     healthCard('alerts',t('aboutHealth_alerts'),alertStatus,[channels,alertInfo].filter(Boolean).join(' · '),
       alerts?.state==='collecting' && alerts.recentDelivery ? 'operational' : alerts?.state==='stale'?'degraded':'unknown'),
+    healthCard('ipdb',t('aboutHealth_ipdb'),ipdb?.version ? t('aboutHealthIpdb_'+ipdb.state,{hours:ipdb.ageHours,version:ipdb.version}) :
+      t(offline || healthRequest ? onlineState : 'aboutHealthIpdb_unavailable'),t('aboutHealthIpdbScope'),
+      ipdb?.state==='fresh'?'operational':ipdb?.state==='stale'?'degraded':'unknown'),
   );
+}
+
+// The IP database card: version, size, accuracy against RIPE Atlas, and every source with its licence.
+let ipdbManifest=null;
+function renderIpdb() {
+  const card=byId('aboutIpdbRows');
+  if (!card) return;
+  const m=ipdbManifest;
+  if (!m) { card.replaceChildren(); byId('aboutIpdbVersion').textContent=navigator.onLine?t('getting'):t('aboutHealthOffline'); return; }
+  byId('aboutIpdbVersion').textContent=t('aboutIpdbVersion',{version:m.current,time:formatTime(m.createdAt,{dateStyle:'medium',timeStyle:'short'})});
+  const q=m.quality;
+  const pct=v=>Number.isFinite(v)?(v*100).toFixed(1):'—';
+  const number=n=>Number.isFinite(n)?n.toLocaleString(document.documentElement.lang):'—';
+  descriptionRows('aboutIpdbRows',[
+    [t('aboutIpdbCounts'),t('aboutIpdbCountsValue',{routes:number((m.counts?.v4Routes || 0)+(m.counts?.v6Routes || 0)),asns:number(m.counts?.asns),
+      intervals:number((m.counts?.v4Intervals || 0)+(m.counts?.v6Intervals || 0))})],
+    ...(q ? [[t('aboutIpdbQuality'),t('aboutIpdbQualityValue',{country:pct(q.countryAccuracy),median:q.cityMedianKm ?? '—',within:pct(q.cityWithin100Km),n:number(q.countryChecked)})]] : []),
+    [t('aboutIpdbSources'),m.sources.map(source=>source.name+' — '+source.license).join('\n')],
+    ['CC BY-SA 4.0',t('aboutIpdbLicense',{names:(m.license?.attribution || []).join(' · ')})],
+  ]);
+}
+async function refreshIpdb() {
+  if (ipdbManifest || !navigator.onLine) return renderIpdb();
+  try {
+    const response=await fetch('/api/ipdb/manifest',{credentials:'omit',signal:AbortSignal.timeout(9000)});
+    if (response.ok) ipdbManifest=await response.json();
+  } catch {}
+  renderIpdb();
 }
 
 export async function refreshAboutHealth() {
@@ -129,6 +161,7 @@ export async function refreshAboutHealth() {
   healthRequest=request;
   lastCheck=Date.now();
   renderHealth();
+  refreshIpdb();
   try {
     const response=await request;
     if (!response.ok) throw Error('HTTP '+response.status);
@@ -137,7 +170,8 @@ export async function refreshAboutHealth() {
       throw Error('Invalid health response');
     }
     const {probe}=data;
-    health={alerts:data.alerts,probe:probe?.limit>0 && Number.isFinite(probe.remaining) ? probe : null};
+    health={alerts:data.alerts,probe:probe?.limit>0 && Number.isFinite(probe.remaining) ? probe : null,
+      ipdb:['fresh','stale'].includes(data.ipdb?.state) && /^\d{8}T\d{4}Z$/.test(data.ipdb.version || '') ? data.ipdb : null};
   } catch {
     health=null;
   } finally {

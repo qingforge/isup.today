@@ -76,3 +76,55 @@ optional afrinic.db.gz https://ftp.afrinic.net/pub/dbase/afrinic.db.gz
 if [ -n "${PEERINGDB_API_KEY:-}" ]; then extra_headers=(--header "Authorization: Api-Key $PEERINGDB_API_KEY"); fi
 optional peeringdb-net.json 'https://www.peeringdb.com/api/net?fields=asn,name,info_type'
 extra_headers=()
+
+# Geolocation. Large monthly databases are cached across runs in $GEO_CACHE (restored by actions/cache).
+cache_dir=${GEO_CACHE:-}
+cache_dir=${cache_dir/#\~/$HOME}
+cached() {
+  local name=$1; shift
+  if [ -n "$cache_dir" ] && [ -s "$cache_dir/$name" ]; then cp "$cache_dir/$name" "$dir/$name"; echo "cached $name"; return 0; fi
+  "$@" || return 1
+  if [ -n "$cache_dir" ]; then mkdir -p "$cache_dir" && cp "$dir/$name" "$cache_dir/$name"; fi
+}
+dbip() {
+  fetch dbip-city-lite.csv.gz "https://download.db-ip.com/free/dbip-city-lite-$(date -u +%Y-%m).csv.gz" \
+    "https://download.db-ip.com/free/dbip-city-lite-$(date -u -d '-1 month' +%Y-%m).csv.gz"
+}
+cached dbip-city-lite.csv.gz dbip
+
+ip2location() {
+  [ -n "${IP2LOCATION_TOKEN:-}" ] || { echo "IP2LOCATION_TOKEN not set" >&2; return 1; }
+  fetch ip2location.zip "https://www.ip2location.com/download/?token=${IP2LOCATION_TOKEN}&file=DB11LITECSVIPV6" || return 1
+  # The service answers errors as a short text body; only a real archive with the CSV is accepted.
+  unzip -p "$dir/ip2location.zip" '*.CSV' > "$dir/ip2location-lite-db11.csv" 2>/dev/null && [ -s "$dir/ip2location-lite-db11.csv" ] \
+    || { echo "IP2Location download is not a database archive: $(head -c 120 "$dir/ip2location.zip")" >&2; rm -f "$dir/ip2location-lite-db11.csv"; return 1; }
+  rm -f "$dir/ip2location.zip"
+}
+cached ip2location-lite-db11.csv ip2location || echo "optional source ip2location-lite-db11.csv skipped" >&2
+
+ipinfo() {
+  [ -n "${IPINFO_TOKEN:-}" ] || { echo "IPINFO_TOKEN not set" >&2; return 1; }
+  fetch ipinfo-lite.csv.gz "https://ipinfo.io/data/ipinfo_lite.csv.gz?token=${IPINFO_TOKEN}" || return 1
+  gzip -t "$dir/ipinfo-lite.csv.gz" 2>/dev/null || { echo "IPinfo download is not gzip" >&2; rm -f "$dir/ipinfo-lite.csv.gz"; return 1; }
+}
+cached ipinfo-lite.csv.gz ipinfo || echo "optional source ipinfo-lite.csv.gz skipped" >&2
+
+# Operator geofeeds (RFC 8805), published by the networks themselves.
+optional geofeed-starlink.csv https://geoip.starlinkisp.net/feed.csv
+optional geofeed-digitalocean.csv https://digitalocean.com/geo/google.csv
+optional geofeed-linode.csv https://geoip.linode.com/
+optional geofeed-apple-private-relay.csv https://mask-api.icloud.com/egress-ip-ranges.csv
+
+# Ground truth for the quality report: connected RIPE Atlas probes with their stated positions.
+atlas() {
+  local url="https://atlas.ripe.net/api/v2/probes/?status=1&page_size=500&fields=id,address_v4,address_v6,country_code,geometry,is_anchor"
+  : > "$dir/atlas-probes.jsonl"
+  while [ -n "$url" ] && [ "$url" != "null" ]; do
+    curl --fail --silent --show-error --proto '=https' --max-time 120 --retry 2 -o "$dir/atlas-page.json" "$url" || return 1
+    jq -c '.results[]' "$dir/atlas-page.json" >> "$dir/atlas-probes.jsonl"
+    url=$(jq -r '.next' "$dir/atlas-page.json")
+  done
+  rm -f "$dir/atlas-page.json"
+  echo "fetched atlas-probes.jsonl ($(wc -l <"$dir/atlas-probes.jsonl") probes)"
+}
+atlas || { rm -f "$dir/atlas-probes.jsonl"; echo "optional source atlas-probes.jsonl skipped" >&2; }
