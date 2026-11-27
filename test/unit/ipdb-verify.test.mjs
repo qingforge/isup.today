@@ -77,3 +77,26 @@ test('the geofeed sampling cron measures pending samples and records them with t
     globalThis.setTimeout=realTimeout;
   }
 });
+
+test('measurements of IPv6 addresses send no ipVersion, which Globalping refuses for address targets', async () => {
+  const {consumeGeoQueue}=await import('../../worker/ipdb-verify.mjs');
+  const bodies=[];
+  const db={prepare() { return {bind() { return {
+    all:async()=>({results:[{id:1,network:'2001:db8:1::/48',ip:'2001:db8:1::1',feed:'f',claim:JSON.stringify({cc:'DE',lat:50.11,lon:8.68})}]}),
+    run:async()=>{},
+  }; }}; }};
+  const realFetch=globalThis.fetch, realTimeout=globalThis.setTimeout;
+  globalThis.setTimeout=(fn)=>realTimeout(fn,0);
+  globalThis.fetch=async(url,init)=>{
+    if (init?.method==='POST') { bodies.push(JSON.parse(init.body)); return Response.json({id:'m1'}); }
+    return Response.json({status:'finished',results:[]});
+  };
+  try {
+    await consumeGeoQueue({OBSERVATIONS:db});
+    assert.equal(bodies[0].target,'2001:db8:1::1');
+    assert.equal(bodies[0].measurementOptions.ipVersion,undefined);
+  } finally {
+    globalThis.fetch=realFetch;
+    globalThis.setTimeout=realTimeout;
+  }
+});
