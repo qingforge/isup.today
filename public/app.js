@@ -1460,7 +1460,9 @@ async function lookupIpOwnership(ip,signal) {
     asns,holders:operators,asnClass:network.value?.asnClass,ptr:reverse.value || [],
     peeringdb:network.value?.peeringType || (!network.value?.asnClass && asns[0] ? (await peeringDbType(asns[0]).catch(()=>null))?.infoType : '') || ''});
   // Location stated by the operator (geofeed) or by Apple for its relay slices outranks database estimates.
-  const relayGeo=findings.find(item=>item.kind==='relay' && item.match)?.geo;
+  const relayMatch=findings.find(item=>item.kind==='relay' && item.match);
+  // A cold server may answer before Apple's geography is ready; one follow-up request is then usually warm.
+  const relayGeo=relayMatch?.geo || (relayMatch ? (await relayLocation(ip))?.geo : null);
   const feed=operatorGeo.value;
   if (relayGeo) profile.location={kind:'relay',place:placeLabel(relayGeo)};
   else if (feed?.status==='found') profile.location={kind:'operator',place:placeLabel(feed.entry)};

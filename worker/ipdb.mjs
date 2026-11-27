@@ -120,11 +120,43 @@ async function liveRegistration(ip,origin,signal) {
     if (hit) return hit.json();
   } catch {}
   let result=null;
-  for await (const {url,record} of walkUp(ip,signal,{maxHops:0})) result=summarizeNetwork(record,url);
+  try {
+    for await (const {url,record} of walkUp(ip,signal,{maxHops:0})) result=summarizeNetwork(record,url);
+  } catch (error) {
+    // RDAP servers are sometimes unreachable from Cloudflare (HTTP 520/525); RIPEstat carries the same records.
+    console.warn('RDAP unavailable, using RIPEstat whois',error.message);
+    result=await ripestatRegistration(ip,signal);
+  }
   if (result) {
     try { await cache?.put(key,Response.json(result,{headers:{'Cache-Control':'max-age='+LIVE_SECONDS}})); } catch {}
   }
   return result;
+}
+
+// The same fields as summarizeNetwork(), from RIPEstat's whois data call (key/value records for every RIR).
+export function whoisRegistration(records) {
+  const text=(value,max=140)=>typeof value==='string' && value.trim() ? value.trim().slice(0,max) : null;
+  for (const record of Array.isArray(records)?records:[]) {
+    const fields=new Map();
+    for (const item of Array.isArray(record)?record:[]) {
+      const key=String(item?.key || '').toLowerCase();
+      if (!fields.has(key) && typeof item?.value==='string') fields.set(key,item.value);
+    }
+    const range=fields.get('inetnum') || fields.get('inet6num') || fields.get('netrange');
+    if (!range) continue;
+    const country=String(fields.get('country') || '').trim().toUpperCase();
+    return {handle:text(fields.get('nethandle') || range,80),name:text(fields.get('netname'),80),
+      type:text(fields.get('status') || fields.get('nettype'),60),country:/^[A-Z]{2}$/.test(country)?country:null,
+      registrant:text(fields.get('org-name') || fields.get('orgname') || fields.get('descr')),range:text(range,100),
+      source:'stat.ripe.net (whois)'};
+  }
+  return null;
+}
+async function ripestatRegistration(ip,signal) {
+  const response=await fetch('https://stat.ripe.net/data/whois/data.json?'+new URLSearchParams({resource:ip}),
+    {headers:{Accept:'application/json'},signal,cf:{cacheEverything:true,cacheTtlByStatus:{'200-299':3600,'400-599':0}}});
+  if (!response.ok) throw Object.assign(Error('HTTP '+response.status),{status:response.status});
+  return whoisRegistration((await response.json())?.data?.records);
 }
 
 function clientKey(request) {

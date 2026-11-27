@@ -46,3 +46,12 @@ test('interval keys', () => {
   assert.deepEqual(ipKey('::ffff:1.2.3.4'),{v6:true,key:0n});
   assert.equal(ipKey('not-an-ip'),null);
 });
+
+test('RIPEstat whois records become the live registration summary', async () => {
+  const {whoisRegistration}=await import('../../worker/ipdb.mjs');
+  const records=[[{key:'NetRange',value:'8.8.8.0 - 8.8.8.255'},{key:'NetName',value:'GOGL'},{key:'NetHandle',value:'NET-8-8-8-0-2'},
+    {key:'NetType',value:'Direct Allocation'},{key:'OrgName',value:'Google LLC'}],[{key:'OrgId',value:'GOGL'}]];
+  assert.deepEqual(whoisRegistration(records),{handle:'NET-8-8-8-0-2',name:'GOGL',type:'Direct Allocation',country:null,
+    registrant:'Google LLC',range:'8.8.8.0 - 8.8.8.255',source:'stat.ripe.net (whois)'});
+  assert.equal(whoisRegistration([[{key:'route',value:'8.8.8.0/24'}]]),null);
+});

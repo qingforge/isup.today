@@ -35,9 +35,17 @@ export function upLink(record) {
   return exact?.href || null;
 }
 
+// Registries occasionally fail transiently between Cloudflare and their origin (for example HTTP 525, a failed
+// TLS handshake, seen from rdap.arin.net). One quick retry without edge caching recovers those.
 export async function fetchRdapJson(url,signal) {
-  const response=await fetch(url,{headers:{Accept:'application/rdap+json, application/json'},signal,cf:{cacheTtl:3600,cacheEverything:true}});
-  if (!response.ok) throw Object.assign(Error('HTTP '+response.status),{status:response.status});
+  const accept={Accept:'application/rdap+json, application/json'};
+  let response=await fetch(url,{headers:accept,signal,cf:{cacheEverything:true,cacheTtlByStatus:{'200-299':3600,'400-599':0}}});
+  if (response.status>=500) {
+    await response.body?.cancel();
+    await new Promise(resolve=>setTimeout(resolve,400));
+    response=await fetch(url,{headers:accept,signal});
+  }
+  if (!response.ok) throw Object.assign(Error('HTTP '+response.status),{status:response.status,url});
   return response.json();
 }
 
@@ -60,13 +68,20 @@ export async function rdapBaseFor(ip,signal) {
 }
 
 // Yields {url, record} for the network holding the address, then each covering network, up to maxHops parents.
+// The address's own record is required (its failure throws); a covering network that cannot be read ends the walk.
 export async function* walkUp(ip,signal,{maxHops=3}={}) {
   const base=await rdapBaseFor(ip,signal);
   if (!base) return;
   let url=new URL('ip/'+encodeURIComponent(ip),base).href;
   for (let hop=0;hop<=maxHops && url;hop++) {
     if (!registryHosts.has(new URL(url).hostname)) return;
-    const record=await fetchRdapJson(url,signal);
+    let record;
+    try {
+      record=await fetchRdapJson(url,signal);
+    } catch (error) {
+      if (hop===0) throw error;
+      return;
+    }
     yield {url,record};
     url=upLink(record);
   }

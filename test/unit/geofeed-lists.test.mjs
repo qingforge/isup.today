@@ -74,3 +74,19 @@ test('a Spamhaus DROP match is a high-risk netblock and outranks other lists', (
   assert.equal(profile.confidence, 'high');
   assert.equal(profile.source, 'Spamhaus DROP');
 });
+
+test('RIPEstat whois records yield the geofeed URL and range for every spelling', async () => {
+  const {whoisGeofeed} = await import('../../worker/geofeed.mjs');
+  // Shapes from stat.ripe.net/data/whois for 104.22.0.1 (ARIN), 9.9.9.9 (ARIN) and 193.32.249.1 (RIPE).
+  const cloudflare = whoisGeofeed([[{key: 'NetRange', value: '104.16.0.0 - 104.31.255.255'}, {key: 'CIDR', value: '104.16.0.0/12'},
+    {key: 'Comment', value: 'Geofeed: https://api.cloudflare.com/local-ip-ranges.csv'}]]);
+  assert.deepEqual(cloudflare.urls, ['https://api.cloudflare.com/local-ip-ranges.csv']);
+  assert.equal(cloudflare.range, '104.16.0.0 - 104.31.255.255');
+  assert.equal(bestEntry(['104.22.0.0/24,IN,,Chandigarh,'], '104.22.0.1', cloudflare.scope).city, 'Chandigarh');
+  assert.deepEqual(whoisGeofeed([[{key: 'NetRange', value: '9.9.9.0 - 9.9.9.255'}, {key: 'Comment', value: 'Geofeed https://www.pch.net/geofeed.csv'}]]).urls,
+    ['https://www.pch.net/geofeed.csv']);
+  assert.deepEqual(whoisGeofeed([[{key: 'inetnum', value: '193.32.249.0 - 193.32.249.255'},
+    {key: 'geofeed', value: 'https://www.31173.se/esab-networks-geo-location.csv'}]]).urls, ['https://www.31173.se/esab-networks-geo-location.csv']);
+  assert.deepEqual(whoisGeofeed([[{key: 'NetRange', value: '151.101.0.0 - 151.101.255.255'}]]).urls, []);
+  assert.equal(whoisGeofeed([]), null);
+});
