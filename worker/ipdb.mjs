@@ -104,6 +104,18 @@ export async function usageSummary(env) {
     return {month,r2Reads:row.r2,cacheHits:row.cache,r2ReadsToday:row.r2Today,budget:R2_MONTHLY_BUDGET};
   } catch { return null; }
 }
+// Progress of the geofeed sampling queue and the checks it produced (migrations/0011_geo_verify_queue.sql).
+export async function samplingSummary(env) {
+  if (!env.OBSERVATIONS) return null;
+  try {
+    const [queue,checks]=await Promise.all([
+      env.OBSERVATIONS.prepare('SELECT status, COUNT(*) AS n FROM geo_verify_queue GROUP BY status').all(),
+      env.OBSERVATIONS.prepare(`SELECT verdict, COUNT(*) AS n FROM geo_checks WHERE feed IS NOT NULL GROUP BY verdict`).all(),
+    ]);
+    return {queue:Object.fromEntries(queue.results.map(r=>[r.status,r.n])),feedChecks:Object.fromEntries(checks.results.map(r=>[r.verdict,r.n]))};
+  } catch { return null; }
+}
+
 async function overBudget(env) {
   if (Date.now()-monthReads.at>10*60000) {
     monthReads={at:Date.now(),value:(await usageSummary(env))?.r2Reads ?? monthReads.value};
@@ -438,6 +450,7 @@ export async function ipdbHealth(env) {
     const current=data?.versions?.[data.current];
     if (!current?.createdUnix) return {state:'unavailable'};
     const ageHours=Math.round((Date.now()/1000-current.createdUnix)/360)/10;
-    return {state:ageHours>48?'stale':'fresh',version:data.current,ageHours,usage:await usageSummary(env)};
+    const [usage,sampling]=await Promise.all([usageSummary(env),samplingSummary(env)]);
+    return {state:ageHours>48?'stale':'fresh',version:data.current,ageHours,usage,sampling};
   } catch { return {state:'unavailable'}; }
 }

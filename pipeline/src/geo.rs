@@ -398,8 +398,15 @@ pub fn fuse(points: [Option<&Point>; 5], registry_cc: Option<&str>, anycast: boo
             }));
         }
     }
+    // Two databases that agree within 50 km outrank an unvetted whois geofeed: measured against RIPE Atlas, such
+    // feeds often describe a PoP rather than the users (83% within 100 km against 93% for agreeing databases).
+    let databases_agree = match (dbip, i2l) {
+        (Some(a), Some(b)) => a.cc == b.cc && !a.city.is_empty() && coords(a).zip(coords(b)).is_some_and(|(pa, pb)| km(pa, pb) <= 50.0),
+        _ => false,
+    };
     // A whois geofeed without measured reputation counts only where it agrees with the databases.
     let feed = match feed {
+        Some(f) if f.provisional && databases_agree => None,
         Some(f) if f.provisional => {
             let agrees_city = [dbip, i2l].into_iter().flatten().any(|p| p.cc == f.cc && same_name(&p.city, &f.city));
             let agrees_cc = [dbip, i2l, ipinfo].into_iter().flatten().any(|p| p.cc == f.cc) || registry_cc == Some(f.cc.as_str());
@@ -566,6 +573,9 @@ mod tests {
         assert_eq!(fuse([Some(&feed), Some(&nl), None, None, None], None, false, None).unwrap()["rule"], "geofeed");
         let utrecht = p("NL", "Utrecht", "Utrecht", 52.09, 5.12);
         assert_eq!(fuse([Some(&feed), Some(&utrecht), None, None, None], None, false, None).unwrap()["rule"], "geofeed-country");
+        // Agreeing databases outrank a provisional feed even when one of them names the feed's city.
+        let nl2 = p("NL", "North Holland", "Amsterdam", 52.36, 4.91);
+        assert_eq!(fuse([Some(&feed), Some(&nl), Some(&nl2), None, None], None, false, None).unwrap()["rule"], "db-agree");
         let de = p("DE", "Berlin", "Berlin", 52.5, 13.4);
         assert_eq!(fuse([Some(&feed), Some(&de), None, None, None], Some("DE"), false, None).unwrap()["rule"], "db-single", "an unsupported provisional feed is ignored");
         let cn = p("CN", "", "", 0.0, 0.0);
