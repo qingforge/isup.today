@@ -210,6 +210,37 @@ pub fn autnum_names(objects: &[Vec<(String, String)>], names: &mut std::collecti
     }
 }
 
+/// RIPE NCC's list of all ASN names (ftp.ripe.net/ripe/asnames/asn.txt): "15169 GOOGLE - Google LLC, US".
+/// Fills ASNs the registry dumps do not name (ARIN, LACNIC, and AFRINIC when its dump is unreachable); the
+/// organisation part goes to the descr slot so registry and PeeringDB names keep precedence, and address-like
+/// text is dropped.
+pub fn asn_names_txt(text: &str, names: &mut std::collections::HashMap<u32, (String, Option<String>, Option<String>)>) -> usize {
+    let mut added = 0;
+    for line in text.lines() {
+        let Some((num, rest)) = line.split_once(' ') else { continue };
+        let Ok(asn) = num.parse::<u32>() else { continue };
+        if names.contains_key(&asn) {
+            continue;
+        }
+        // Drop the trailing ", CC".
+        let body = match rest.rsplit_once(", ") {
+            Some((b, cc)) if cc.len() == 2 && cc.bytes().all(|c| c.is_ascii_uppercase()) => b,
+            _ => rest,
+        };
+        let (name, org) = match body.split_once(" - ") {
+            Some((n, o)) => (n.trim(), Some(o.trim())),
+            None => (body.trim(), None),
+        };
+        if name.is_empty() || name == "-Reserved AS-" || name.starts_with("-Private") {
+            continue;
+        }
+        let org = org.filter(|o| !o.is_empty() && !address_like(o) && *o != name).map(|o| o.chars().take(120).collect());
+        names.insert(asn, (name.chars().take(80).collect(), None, org));
+        added += 1;
+    }
+    added
+}
+
 /// Collects (provider, prefix) -> regions and services, then emits one claim per prefix.
 #[derive(Default)]
 pub struct CloudRanges {
@@ -305,6 +336,23 @@ pub fn fastly(cloud: &mut CloudRanges, data: &Value) -> usize {
     n
 }
 
+/// Azure ServiceTags: the regional "AzureCloud.<region>" tags together cover Azure's public ranges by region.
+pub fn azure(cloud: &mut CloudRanges, data: &Value) -> usize {
+    let mut n = 0;
+    for tag in data["values"].as_array().into_iter().flatten() {
+        let name = tag["name"].as_str().unwrap_or("");
+        let region = tag["properties"]["region"].as_str().unwrap_or("");
+        if !name.starts_with("AzureCloud.") || region.is_empty() {
+            continue;
+        }
+        for prefix in tag["properties"]["addressPrefixes"].as_array().into_iter().flatten().filter_map(|v| v.as_str()) {
+            cloud.add("Microsoft Azure", prefix, Some(region), None);
+            n += 1;
+        }
+    }
+    n
+}
+
 pub fn plain_list(cloud: &mut CloudRanges, provider: &str, text: &str) -> usize {
     let mut n = 0;
     for line in text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
@@ -374,6 +422,31 @@ mod tests {
         assert!(address_like("12 Main Road"));
         assert!(!address_like("CHINANET backbone network"));
         assert!(!address_like("Akamai Technologies"));
+    }
+
+    #[test]
+    fn asn_name_list() {
+        let mut names = std::collections::HashMap::new();
+        names.insert(3333, ("RIPE-NCC-AS".to_string(), None, None));
+        let text = "15169 GOOGLE - Google LLC, US\n3333 OTHER - Other, NL\n4134 CHINANET-BACKBONE - No.31,Jin-rong Street, CN\n37100 SEACOM-AS, MU\n64512 -Private Use AS-, ZZ\n";
+        assert_eq!(asn_names_txt(text, &mut names), 3);
+        assert_eq!(names[&15169], ("GOOGLE".to_string(), None, Some("Google LLC".to_string())));
+        assert_eq!(names[&3333].0, "RIPE-NCC-AS", "registry names win");
+        assert_eq!(names[&4134].2, None, "address-like organisations are dropped");
+        assert_eq!(names[&37100].0, "SEACOM-AS");
+    }
+
+    #[test]
+    fn azure_regional_tags() {
+        let data = serde_json::json!({"values": [
+            {"name": "AzureCloud.eastus", "properties": {"region": "eastus", "addressPrefixes": ["20.42.0.0/17", "2603:1030:210::/47"]}},
+            {"name": "AzureCloud", "properties": {"region": "", "addressPrefixes": ["20.0.0.0/8"]}},
+            {"name": "Storage.eastus", "properties": {"region": "eastus", "addressPrefixes": ["20.38.98.0/24"]}}
+        ]});
+        let mut cloud = CloudRanges::default();
+        assert_eq!(azure(&mut cloud, &data), 2);
+        let (claims, _) = cloud.claims();
+        assert_eq!(claims[0].value["cloud"]["region"], "eastus");
     }
 
     #[test]

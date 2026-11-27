@@ -1,6 +1,7 @@
 //! ipdb — build, inspect and verify isup.today IP database files.
 //!
-//!   ipdb build   --src DIR --asn-types FILE --out FILE --stats FILE [--open-data] [--block BYTES]
+//!   ipdb build   --src DIR --asn-types FILE --out FILE --stats FILE [--cloud-regions FILE] [--open-data] [--block BYTES]
+//!   ipdb discover --src DIR
 //!   ipdb lookup  FILE IP|ASn...
 //!   ipdb verify  FILE --golden FILE --stats FILE [--previous FILE] [--max-bytes N] [--probes FILE]
 //!   ipdb fixture DIR
@@ -29,6 +30,7 @@ fn main() -> Result<()> {
         Some("lookup") => lookup(&args[1..]),
         Some("verify") => verify(&args[1..]),
         Some("fixture") => fixture(&args[1..]),
+        Some("discover") => discover(&args[1..]),
         _ => bail!("usage: ipdb build|lookup|verify|fixture …"),
     }
 }
@@ -76,6 +78,8 @@ const SOURCES: &[Source] = &[
     opt("apnic-organisation", "apnic.db.organisation.gz", "APNIC whois terms of use"),
     opt("afrinic-db", "afrinic.db.gz", "AFRINIC whois terms of use"),
     opt("peeringdb-net", "peeringdb-net.json", "PeeringDB Acceptable Use Policy"),
+    opt("ripe-asnames", "asn-names.txt", "RIPE NCC list of AS names, public"),
+    opt("azure-service-tags", "azure-service-tags.json", "Microsoft Azure Service Tags (public)"),
     req("dbip-city-lite", "dbip-city-lite.csv.gz", "CC BY 4.0, IP Geolocation by DB-IP (https://db-ip.com)"),
     opt("ip2location-lite-db11", "ip2location-lite-db11.csv", "CC BY-SA 4.0, IP2Location LITE (https://lite.ip2location.com)"),
     opt("ipinfo-lite", "ipinfo-lite.csv.gz", "CC BY-SA 4.0, IPinfo Lite (https://ipinfo.io)"),
@@ -86,8 +90,83 @@ const SOURCES: &[Source] = &[
 ];
 
 /// Reads the geolocation sources; the city database is required, the rest are added when present.
-fn load_geo(src: &Path) -> Result<GeoData> {
+/// Feed reputation from measured samples: Beta(2,1) prior updated with passes and failures. Returns
+/// Some(true) for trusted, Some(false) for distrusted and None while provisional.
+pub fn reputation(pass: u64, fail: u64) -> Option<bool> {
+    let n = (pass + fail) as f64;
+    let mean = (2.0 + pass as f64) / (3.0 + n);
+    let lower = mean - 1.2816 * (mean * (1.0 - mean) / (n + 3.0)).sqrt();
+    if n >= 3.0 && lower >= 0.8 {
+        Some(true)
+    } else if n >= 5.0 && mean < 0.5 {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+fn parse_range(start: &str, end: &str) -> Option<(ipdb::addr::Family, u128, u128)> {
+    let (fa, a) = ipdb::addr::parse_ip(start)?;
+    let (fb, b) = ipdb::addr::parse_ip(end)?;
+    (fa == fb && a <= b).then_some((fa, a, b))
+}
+
+/// Whois-discovered geofeeds (`ipdb discover` + geofeed-crawl.mjs): each crawled feed restricted to its scope.
+fn load_whois_geofeeds(src: &Path, geo: &mut GeoData, feedback: &Value) -> Result<Value> {
+    let (Ok(feeds), Ok(index)) = (std::fs::read_to_string(src.join("geofeeds.json")), std::fs::read_to_string(src.join("geofeed-index.json"))) else {
+        return Ok(json!({"feeds": 0}));
+    };
+    let feeds: Value = serde_json::from_str(&feeds)?;
+    let index: Value = serde_json::from_str(&index)?;
+    let mut trust: HashMap<String, Option<bool>> = HashMap::new();
+    for row in feedback["reputation"].as_array().into_iter().flatten() {
+        if let Some(feed) = row["feed"].as_str() {
+            trust.insert(feed.to_owned(), reputation(row["pass"].as_u64().unwrap_or(0), row["fail"].as_u64().unwrap_or(0)));
+        }
+    }
+    let (mut used, mut entries, mut trusted, mut distrusted) = (0u64, 0u64, 0u64, 0u64);
+    for feed in feeds.as_array().into_iter().flatten() {
+        let Some(url) = feed["url"].as_str() else { continue };
+        let Some(file) = index[url].as_str() else { continue };
+        let host = url.split('/').nth(2).unwrap_or("whois").to_owned();
+        let state = trust.get(&host).copied().flatten();
+        if state == Some(false) {
+            distrusted += 1;
+            continue;
+        }
+        let mut scope: Vec<(ipdb::addr::Family, u128, u128)> = feed["ranges"].as_array().into_iter().flatten()
+            .filter_map(|r| parse_range(r[0].as_str()?, r[1].as_str()?)).collect();
+        scope.sort();
+        let Ok(handle) = std::fs::File::open(file) else { continue };
+        entries += geo.geofeed_scoped(&host, BufReader::new(handle), Some(&scope), state != Some(true))?;
+        used += 1;
+        if state == Some(true) {
+            trusted += 1;
+        }
+    }
+    Ok(json!({"feeds": used, "entries": entries, "trusted": trusted, "distrusted": distrusted}))
+}
+
+fn load_geo(src: &Path, cloud_regions: Option<&Path>) -> Result<GeoData> {
     let mut geo = GeoData::default();
+    if let Some(path) = cloud_regions {
+        let table: Value = serde_json::from_str(&std::fs::read_to_string(path).context("reading cloud regions")?)?;
+        for (provider, regions) in table.as_object().into_iter().flatten().filter(|(k, _)| !k.starts_with('_')) {
+            for (region, site) in regions.as_object().into_iter().flatten() {
+                if let (Some(city), Some(cc), Some(lat), Some(lon)) = (site[0].as_str(), site[1].as_str(), site[2].as_f64(), site[3].as_f64()) {
+                    geo.cloud_regions.insert((provider.clone(), region.clone()), ipdb::geo::CloudSite { city: city.into(), cc: cc.into(), lat, lon });
+                }
+            }
+        }
+    }
+    if let Ok(text) = std::fs::read_to_string(src.join("cn-provinces.json")) {
+        let rows: Value = serde_json::from_str(&text)?;
+        let list: Vec<(ipdb::addr::Family, u128, u128, &str)> = rows.as_array().into_iter().flatten().filter_map(|r| {
+            let (f, a, b) = parse_range(r[0].as_str()?, r[1].as_str()?)?;
+            Some((f, a, b, ipdb::whois::province_name(r[2].as_str()?)?))
+        }).collect();
+        geo.provinces(&list);
+    }
     let gz = |name: &str| -> Result<BufReader<MultiGzDecoder<std::fs::File>>> { Ok(BufReader::new(MultiGzDecoder::new(std::fs::File::open(src.join(name))?))) };
     geo.dbip(gz("dbip-city-lite.csv.gz")?)?;
     ensure!(geo.rows[ipdb::geo::DBIP] > 1_000_000, "DB-IP has only {} rows", geo.rows[ipdb::geo::DBIP]);
@@ -98,10 +177,11 @@ fn load_geo(src: &Path) -> Result<GeoData> {
         geo.ipinfo(gz("ipinfo-lite.csv.gz")?)?;
     }
     let measured = src.join("feedback-loop.json");
-    if measured.exists() {
-        let data: Value = serde_json::from_str(&std::fs::read_to_string(measured)?)?;
-        geo.adjustments = ipdb::geo::adjustments(&data);
-    }
+    let feedback: Value = if measured.exists() { serde_json::from_str(&std::fs::read_to_string(measured)?)? } else { Value::Null };
+    geo.recently_checked = feedback["recentFeeds"].as_array().into_iter().flatten().filter_map(|f| f.as_str().map(str::to_owned)).collect();
+    geo.adjustments = ipdb::geo::adjustments(&feedback);
+    let whois_feeds = load_whois_geofeeds(src, &mut geo, &feedback)?;
+    eprintln!("whois geofeeds: {whois_feeds}");
     for name in ["starlink", "digitalocean", "linode", "apple-private-relay"] {
         let p = src.join(format!("geofeed-{name}.csv"));
         if p.exists() {
@@ -150,6 +230,11 @@ fn load_asn_data(src: &Path, asn_types: &Path, delegated_texts: &[String]) -> Re
         let before = data.names.len();
         sources::autnum_names(&objects, &mut data.names);
         counts.insert(files[0], data.names.len() - before);
+    }
+    let asn_list = src.join("asn-names.txt");
+    if asn_list.exists() {
+        let added = sources::asn_names_txt(&std::fs::read_to_string(asn_list)?, &mut data.names);
+        counts.insert("asn-names.txt", added);
     }
     let pdb = src.join("peeringdb-net.json");
     if pdb.exists() {
@@ -205,7 +290,8 @@ fn build(args: &[String]) -> Result<()> {
     // RIBs parse in parallel with the rest of the source handling.
     let rib_paths: Vec<String> = ribs.iter().map(|p| p.to_string_lossy().to_string()).collect();
     let geo_src = src.clone();
-    let geo_handle = std::thread::spawn(move || load_geo(&geo_src));
+    let cloud_regions = option(args, "--cloud-regions").map(PathBuf::from);
+    let geo_handle = std::thread::spawn(move || load_geo(&geo_src, cloud_regions.as_deref()));
     let rib_handle = std::thread::spawn(move || -> Result<Vec<routing::RibAgg>> {
         std::thread::scope(|s| {
             let handles: Vec<_> = rib_paths.iter().map(|p| s.spawn(move || routing::parse_rib(p))).collect();
@@ -238,6 +324,9 @@ fn build(args: &[String]) -> Result<()> {
     cloud_counts.insert("Google Cloud", sources::gcp(&mut cloud, &json_file("gcp-cloud.json")?));
     cloud_counts.insert("Oracle Cloud", sources::oracle(&mut cloud, &json_file("oracle-public-ip-ranges.json")?));
     cloud_counts.insert("Fastly", sources::fastly(&mut cloud, &json_file("fastly-public-ip-list.json")?));
+    if src.join("azure-service-tags.json").exists() {
+        cloud_counts.insert("Microsoft Azure", sources::azure(&mut cloud, &json_file("azure-service-tags.json")?));
+    }
     let cf = sources::plain_list(&mut cloud, "Cloudflare", &read(&src, "cloudflare-ips-v4.txt")?)
         + sources::plain_list(&mut cloud, "Cloudflare", &read(&src, "cloudflare-ips-v6.txt")?);
     cloud_counts.insert("Cloudflare", cf);
@@ -265,8 +354,10 @@ fn build(args: &[String]) -> Result<()> {
     let assembled = assemble(claims, Routing { v4, v6 }, geo, &asns, open_data, created, block)?;
     let built = format::write(assembled.inputs)?;
     std::fs::write(&out, &built.bytes)?;
+    std::fs::write(src.join("geo-queue.json"), serde_json::to_string(&assembled.samples)?)?;
 
     let mut stats = assembled.stats;
+    stats["geoSamplesQueued"] = json!(assembled.samples.len());
     let extra = json!({
         "format": format::FORMAT, "buildId": built.build_id, "createdUnix": created, "bytes": built.bytes.len(),
         "indexRegionLen": built.index_region_len, "openData": open_data, "blockBytes": block,
@@ -279,6 +370,48 @@ fn build(args: &[String]) -> Result<()> {
     }
     std::fs::write(&stats_path, serde_json::to_string_pretty(&stats)?)?;
     eprintln!("built {} ({} bytes) in {}s", out.display(), built.bytes.len(), started.elapsed().as_secs());
+    Ok(())
+}
+
+/// Whois dumps present in the source directory, with whether to scan them for Chinese province netnames.
+const WHOIS_DUMPS: [(&str, bool); 4] =
+    [("ripe.db.inetnum.gz", false), ("ripe.db.inet6num.gz", false), ("apnic.db.inetnum.gz", true), ("apnic.db.inet6num.gz", true)];
+
+fn merge_ranges(mut ranges: Vec<ipdb::whois::Range>) -> Vec<ipdb::whois::Range> {
+    ranges.sort();
+    let mut out: Vec<ipdb::whois::Range> = Vec::with_capacity(ranges.len());
+    for r in ranges {
+        match out.last_mut() {
+            Some(last) if last.family == r.family && r.start <= last.end.saturating_add(1) => last.end = last.end.max(r.end),
+            _ => out.push(r),
+        }
+    }
+    out
+}
+
+/// ipdb discover --src DIR: writes DIR/geofeeds.json (geofeed URL -> merged scope ranges) for the crawler and
+/// DIR/cn-provinces.json (ranges whose Chinese carrier netname names a province) for the build.
+fn discover(args: &[String]) -> Result<()> {
+    let src = PathBuf::from(required(args, "--src")?);
+    let started = Instant::now();
+    let mut d = ipdb::whois::Discovery::default();
+    for (file, provinces) in WHOIS_DUMPS {
+        let p = src.join(file);
+        if p.exists() {
+            d.read(BufReader::new(MultiGzDecoder::new(std::fs::File::open(&p)?)), provinces)?;
+        } else {
+            eprintln!("whois dump {file} not present");
+        }
+    }
+    let text = |f: ipdb::addr::Family, v: u128| ipdb::addr::format_ip(f, v);
+    let feeds: Vec<Value> = d.feeds.into_iter().map(|(url, ranges)| {
+        let ranges: Vec<Value> = merge_ranges(ranges).into_iter().map(|r| json!([text(r.family, r.start), text(r.family, r.end)])).collect();
+        json!({"url": url, "ranges": ranges})
+    }).collect();
+    let provinces: Vec<Value> = d.provinces.iter().map(|(r, code)| json!([text(r.family, r.start), text(r.family, r.end), code])).collect();
+    std::fs::write(src.join("geofeeds.json"), serde_json::to_string(&feeds)?)?;
+    std::fs::write(src.join("cn-provinces.json"), serde_json::to_string(&provinces)?)?;
+    eprintln!("discovered {} geofeed URLs and {} province ranges in {} objects ({}s)", feeds.len(), provinces.len(), d.objects, started.elapsed().as_secs());
     Ok(())
 }
 
@@ -496,4 +629,18 @@ fn fixture(args: &[String]) -> Result<()> {
     std::fs::write(dir.join("ipdb-mini.expect.json"), serde_json::to_string_pretty(&doc)? + "\n")?;
     eprintln!("fixture written to {}", dir.display());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::reputation;
+
+    #[test]
+    fn feed_reputation() {
+        assert_eq!(reputation(0, 0), None);
+        assert_eq!(reputation(3, 0), None, "three passes are not yet enough at the 10% bound");
+        assert_eq!(reputation(12, 0), Some(true));
+        assert_eq!(reputation(1, 5), Some(false));
+        assert_eq!(reputation(10, 2), None);
+    }
 }

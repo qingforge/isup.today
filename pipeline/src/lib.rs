@@ -5,6 +5,7 @@ pub mod format;
 pub mod geo;
 pub mod overlay;
 pub mod routing;
+pub mod whois;
 pub mod sources;
 
 use addr::{format_ip, to_keys, Family};
@@ -66,6 +67,20 @@ pub struct Routing {
 pub struct Assembled {
     pub inputs: Inputs,
     pub stats: Value,
+    /// One measurable entry per provisional whois geofeed host, for the background sampling queue.
+    pub samples: Vec<Value>,
+}
+
+/// The address to measure for an interval: its first address, or .1 / ::1 when that is the network address.
+fn sample_target(v6: bool, start: u128) -> (String, String) {
+    if v6 {
+        let addr = (start << 64) | 1;
+        let net = start >> 16 << 16; // the /48 holding this /64
+        (addr::format_ip(Family::V6, addr), format!("{}/48", addr::format_ip(Family::V6, net << 64)))
+    } else {
+        let addr = if start & 0xff == 0 { start | 1 } else { start };
+        (addr::format_ip(Family::V4, addr), format!("{}/24", addr::format_ip(Family::V4, start & !0xff)))
+    }
 }
 
 fn intern_layer(list: Vec<RawClaim>, layer: usize, dict: &mut DictBuilder, v4: &mut Vec<Claim>, v6: &mut Vec<Claim>) -> Result<()> {
@@ -106,22 +121,34 @@ fn route_row(route: &Route, orig: u32, ups: u32) -> (u64, Vec<u8>) {
 /// Replaces the geo source layers by the fused geo id and merges neighbours that became identical.
 #[allow(clippy::too_many_arguments)]
 fn fuse_geo(intervals: Vec<Interval>, geo: &geo::GeoData, adjusts: &[geo::Adjust], reg_cc: &HashMap<u32, (Option<String>, bool)>,
-    anycast_attr: &std::collections::HashSet<u32>, dict: &mut DictBuilder, cache: &mut HashMap<[u32; 7], u32>,
-    levels: &mut BTreeMap<String, u64>) -> Result<Vec<Interval>> {
+    anycast_attr: &std::collections::HashSet<u32>, cloud_attr: &HashMap<u32, geo::CloudSite>, dict: &mut DictBuilder,
+    cache: &mut HashMap<[u32; 8], u32>, levels: &mut BTreeMap<String, u64>, v6: bool,
+    samples: &mut BTreeMap<String, Value>) -> Result<Vec<Interval>> {
     let mut out: Vec<Interval> = Vec::with_capacity(intervals.len() / 2);
     for interval in intervals {
         let ids = interval.ids;
-        let src = [ids[GEO_SOURCE], ids[GEO_SOURCE + 1], ids[GEO_SOURCE + 2], ids[GEO_SOURCE + 3]];
+        let src = [ids[GEO_SOURCE], ids[GEO_SOURCE + 1], ids[GEO_SOURCE + 2], ids[GEO_SOURCE + 3], ids[GEO_SOURCE + 4]];
         let anycast = anycast_attr.contains(&ids[ATTR]);
-        let key = [src[0], src[1], src[2], src[3], ids[REG], anycast as u32, ids[ADJUST]];
+        let key = [src[0], src[1], src[2], src[3], src[4], ids[REG], ids[ATTR], ids[ADJUST]];
         let geo_id = match cache.get(&key) {
             Some(&id) => id,
             None => {
                 // Special-purpose addresses (private, documentation, …) have no location.
                 let (cc, special) = reg_cc.get(&ids[REG]).map_or((None, false), |(c, s)| (c.as_deref(), *s));
-                let points = [0, 1, 2, 3].map(|i| geo.points[i].get(src[i]));
+                let points = [0, 1, 2, 3, 4].map(|i| geo.points[i].get(src[i]));
                 let adjust = ids[ADJUST].checked_sub(1).and_then(|i| adjusts.get(i as usize));
-                let value = if special { None } else { geo::adjusted(geo::fuse(points, cc, anycast), adjust) };
+                let value = if special { None } else { geo::adjusted(geo::fuse(points, cc, anycast, cloud_attr.get(&ids[ATTR])), adjust) };
+                // A provisional whois feed that produced a located city: a sampling candidate for its host.
+                if let (Some(v), Some(feed)) = (&value, points[0]) {
+                    if feed.provisional && v["rule"] == "geofeed" && v["lat"].is_number() {
+                        let host = feed.feed.clone().unwrap_or_default();
+                        if !geo.recently_checked.contains(&host) && !samples.contains_key(&host) {
+                            let (ip, network) = sample_target(v6, interval.start);
+                            samples.insert(host.clone(), json!({"feed": host, "ip": ip, "network": network,
+                                "claim": {"cc": v["cc"], "city": v["city"], "lat": v["lat"], "lon": v["lon"]}}));
+                        }
+                    }
+                }
                 let id = match value {
                     Some(v) => {
                         *levels.entry(format!("{}:{}", v["level"].as_str().unwrap_or(""), v["rule"].as_str().unwrap_or(""))).or_default() += 1;
@@ -161,9 +188,15 @@ pub fn assemble(claims: Claims, routing: Routing, geo_data: geo::GeoData, asns: 
         reg_cc.insert(id, (raw.value["cc"].as_str().map(str::to_owned), raw.value["special"].is_string()));
     }
     let mut anycast_attr = std::collections::HashSet::new();
+    let mut cloud_attr = HashMap::new();
     for raw in &claims.attributes {
-        if raw.value["cloud"]["anycast"].as_bool() == Some(true) {
+        let cloud = &raw.value["cloud"];
+        if cloud["anycast"].as_bool() == Some(true) {
             anycast_attr.insert(attr.intern(&raw.value.to_string())?);
+        } else if let (Some(provider), Some(region)) = (cloud["provider"].as_str(), cloud["region"].as_str()) {
+            if let Some(site) = geo_data.cloud_regions.get(&(provider.to_owned(), region.to_owned())) {
+                cloud_attr.insert(attr.intern(&raw.value.to_string())?, site.clone());
+            }
         }
     }
     intern_layer(claims.registry, REG, &mut reg, &mut v4, &mut v6)?;
@@ -274,14 +307,14 @@ pub fn assemble(claims: Claims, routing: Routing, geo_data: geo::GeoData, asns: 
         asn_rows.push((asn as u64, bytes));
     }
 
-    let (mut cache, mut levels) = (HashMap::new(), BTreeMap::new());
-    let iv4 = fuse_geo(overlay::flatten(&v4), &geo_data, &adjusts, &reg_cc, &anycast_attr, &mut geo, &mut cache, &mut levels)?;
+    let (mut cache, mut levels, mut samples) = (HashMap::new(), BTreeMap::new(), BTreeMap::new());
+    let iv4 = fuse_geo(overlay::flatten(&v4), &geo_data, &adjusts, &reg_cc, &anycast_attr, &cloud_attr, &mut geo, &mut cache, &mut levels, false, &mut samples)?;
     drop(v4);
-    let iv6 = fuse_geo(overlay::flatten(&v6), &geo_data, &adjusts, &reg_cc, &anycast_attr, &mut geo, &mut cache, &mut levels)?;
+    let iv6 = fuse_geo(overlay::flatten(&v6), &geo_data, &adjusts, &reg_cc, &anycast_attr, &cloud_attr, &mut geo, &mut cache, &mut levels, true, &mut samples)?;
     drop(v6);
     let stats = json!({
         "layers": ["registry", "attributes", "routing", "geo"],
-        "geoRows": {"geofeed": geo_rows[0], "dbip": geo_rows[1], "ip2location": geo_rows[2], "ipinfo": geo_rows[3]},
+        "geoRows": {"geofeed": geo_rows[0], "dbip": geo_rows[1], "ip2location": geo_rows[2], "ipinfo": geo_rows[3], "cnNetname": geo_rows[4]},
         "geoEntries": geo.len(), "geoRules": levels, "geoAdjustments": adjust_count,
         "v4Intervals": iv4.len(), "v6Intervals": iv6.len(),
         "registryEntries": reg.len(), "attributeEntries": attr.len(),
@@ -304,7 +337,9 @@ pub fn assemble(claims: Claims, routing: Routing, geo_data: geo::GeoData, asns: 
         fixed_section(SEC_ASN, KEY_U32, 8, asn_rows, block),
         dict_section(SEC_DASN, dasn),
     ];
-    Ok(Assembled { inputs: Inputs { sections, open_data, created_unix }, stats })
+    // At most 60 new samples a day (about 300 Globalping tests at 5 probes each, spread over the day by the cron).
+    let samples: Vec<Value> = samples.into_values().take(60).collect();
+    Ok(Assembled { inputs: Inputs { sections, open_data, created_unix }, stats, samples })
 }
 
 // ---------------------------------------------------------------------------------------------------------------

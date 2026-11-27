@@ -21,7 +21,7 @@ import {regionIds} from '../public/region-history.js';
 import {apiNotFound,pageResponse,robots,sitemap} from './pages.mjs';
 import {geofeedLookup} from './geofeed.mjs';
 import {asnLookup,currentGeo,ipBulk,ipLookup,manifestSummary,prefixLookup} from './ipdb.mjs';
-import {locationFeedback,verifyLocation} from './ipdb-verify.mjs';
+import {consumeGeoQueue,locationFeedback,verifyLocation} from './ipdb-verify.mjs';
 
 const freshMs = 2 * 60 * 1000;
 const retainSeconds = 24 * 60 * 60;
@@ -103,6 +103,7 @@ export default {
     if (controller.cron==='*/15 * * * *') {
       context.waitUntil(refreshRegionHistory(env.OBSERVATIONS,adapters));
       context.waitUntil(refreshIpLists(env));
+      context.waitUntil(consumeGeoQueue(env));
     }
     if (controller.cron==='*/2 * * * *') {
       context.waitUntil(recordObservations(env,controller.scheduledTime));
@@ -142,8 +143,8 @@ export default {
     if (url.pathname.startsWith('/api/ip/') && url.pathname.endsWith('/feedback')) return locationFeedback(request,env);
     if (url.pathname.startsWith('/api/ip/')) return ipLookup(request,env,context);
     if (url.pathname==='/api/ipdb/manifest') return manifestSummary(request,env);
-    if (url.pathname.startsWith('/api/prefix/')) return prefixLookup(request,env);
-    if (url.pathname.startsWith('/api/asn/')) return asnLookup(request,env);
+    if (url.pathname.startsWith('/api/prefix/')) return prefixLookup(request,env,context);
+    if (url.pathname.startsWith('/api/asn/')) return asnLookup(request,env,context);
     if (url.pathname === '/api/diagnostics/relays') return relayLists(request,env,context);
     if (url.pathname === '/api/ip-lists') return lookupIpLists(request,env,context);
     if (url.pathname === '/api/diagnostics/connection') return connectionDetails(request);

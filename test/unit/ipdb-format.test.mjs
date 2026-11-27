@@ -99,3 +99,11 @@ test('historical versions are picked by id or date', async () => {
   assert.equal(pickVersion(data,'2026-11-01'),null);
   assert.equal(pickVersion(data,'yesterday'),null);
 });
+
+test('R2 usage is flushed to D1 at most once a minute per isolate', async () => {
+  const {flushUsage}=await import('../../worker/ipdb.mjs');
+  const writes=[];
+  const env={OBSERVATIONS:{prepare:sql=>({bind:(...args)=>({run:async()=>{ writes.push(args); }})})}};
+  flushUsage(env,{waitUntil:p=>p});
+  assert.equal(writes.length,0,'nothing to flush yet');
+});

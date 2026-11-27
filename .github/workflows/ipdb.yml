@@ -26,7 +26,7 @@ jobs:
     name: Build and publish
     # IPDB_RUNNER=self-hosted moves the build to the runner labelled "ipdb" (docs/ipdb-infra-setup.md).
     runs-on: ${{ vars.IPDB_RUNNER == 'self-hosted' && fromJSON('["self-hosted","ipdb"]') || 'ubuntu-latest' }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       BUCKET: ${{ vars.IPDB_BUCKET || 'isup-ipdb' }}
       PUBLISH: ${{ github.event_name != 'pull_request' }}
@@ -75,6 +75,24 @@ jobs:
           GEO_CACHE: ~/.cache/ipdb-geo
         run: pipeline/fetch-light.sh "$RUNNER_TEMP/src"
 
+      # Whois geofeeds: discover them, then fetch the ones that are due. Copies and crawl state persist between
+      # runs, so each run only refreshes part of the ~6,400 feeds within its time budget.
+      - name: Discover whois geofeeds
+        if: env.PUBLISH == 'true'
+        run: pipeline/target/release/ipdb discover --src "$RUNNER_TEMP/src"
+      - name: Restore the geofeed crawl cache
+        if: env.PUBLISH == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ipdb-geofeeds
+          key: ipdb-geofeeds-${{ github.run_id }}
+          restore-keys: ipdb-geofeeds-
+      - name: Crawl whois geofeeds
+        if: env.PUBLISH == 'true'
+        env:
+          CRAWL_MINUTES: 12
+        run: node pipeline/geofeed-crawl.mjs "$RUNNER_TEMP/src" ~/.cache/ipdb-geofeeds
+
       - name: Export the feedback loop
         if: env.PUBLISH == 'true'
         env:
@@ -104,12 +122,13 @@ jobs:
         run: |
           echo "VERSION=$(date -u +%Y%m%dT%H%MZ)" >> "$GITHUB_ENV"
           ipdb=pipeline/target/release/ipdb
-          $ipdb build --src "$RUNNER_TEMP/src" --asn-types pipeline/data/asn-types.json --out "$RUNNER_TEMP/ipdb.bin" \
+          $ipdb build --src "$RUNNER_TEMP/src" --asn-types pipeline/data/asn-types.json \
+            --cloud-regions pipeline/data/cloud-regions.json --out "$RUNNER_TEMP/ipdb.bin" \
             --stats "$RUNNER_TEMP/stats.json" --open-data
           $ipdb verify "$RUNNER_TEMP/ipdb.bin" --golden pipeline/golden.json --stats "$RUNNER_TEMP/stats.json" \
             --previous "$RUNNER_TEMP/previous-stats.json" --probes "$RUNNER_TEMP/src/atlas-probes.jsonl"
           jq 'del(.sources, .cloudSamples)' "$RUNNER_TEMP/stats.json"
-          rm -rf "$RUNNER_TEMP/src/rib" "$RUNNER_TEMP/src"/*.csv "$RUNNER_TEMP/src"/*.gz
+          rm -rf "$RUNNER_TEMP/src/rib" "$RUNNER_TEMP/src"/*.gz "$RUNNER_TEMP/src"/dbip* "$RUNNER_TEMP/src"/ip2location*
 
       # The database file goes first and the manifest last, so the Worker only ever sees complete versions.
       - name: Publish to R2
@@ -132,3 +151,12 @@ jobs:
             [ -n "$key" ] && aws s3 rm "s3://$BUCKET/$key" --endpoint-url "$ENDPOINT" --only-show-errors
           done < "$RUNNER_TEMP/prune.txt"
           echo "Published $VERSION"
+
+      # One measurable entry per provisional geofeed host; the Worker's cron measures them over the day.
+      - name: Queue geofeed samples
+        if: env.PUBLISH == 'true'
+        env:
+          CF_TOKEN: ${{ secrets.IPDB_CF_API_TOKEN }}
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          D1: ${{ secrets.CLOUDFLARE_D1_ID }}
+        run: node pipeline/feedback-export.mjs --enqueue "$RUNNER_TEMP/src/geo-queue.json"
