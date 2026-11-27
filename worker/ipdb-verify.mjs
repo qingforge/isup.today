@@ -69,20 +69,31 @@ function probesFrom(measurement) {
   });
 }
 
-async function measure(env,ip,claim,signal) {
+// Workers on the Free plan may make 50 subrequests per invocation. A run shares one budget across its samples;
+// a sample that runs out is left pending for the next run rather than marked failed.
+function budgeted(budget) {
+  return (url,init)=>{
+    if (budget && budget.left--<=0) throw Object.assign(Error('subrequest budget spent'),{quota:true});
+    return fetch(url,init);
+  };
+}
+
+async function measure(env,ip,claim,signal,budget) {
+  const get=budgeted(budget);
   const auth=env.GLOBALPING_TOKEN ? {Authorization:'Bearer '+env.GLOBALPING_TOKEN} : {};
   // Two probes in the claimed country (to confirm or locate) and three spread worldwide (to falsify and to catch anycast).
   const locations=[...(claim?.cc ? [{country:claim.cc,limit:2}] : []),{magic:'world',limit:claim?.cc?3:5}];
-  const created=await fetch('https://api.globalping.io/v1/measurements',{method:'POST',signal,
+  const created=await get('https://api.globalping.io/v1/measurements',{method:'POST',signal,
     headers:{'Content-Type':'application/json',...auth},
     // The target is an address literal; Globalping rejects ipVersion unless the target is a hostname.
     body:JSON.stringify({type:'ping',target:ip,measurementOptions:{packets:3},locations})});
   if (created.status===429) throw Object.assign(Error('Globalping quota'),{quota:true});
   if (!created.ok) throw Error('Globalping HTTP '+created.status);
   const {id}=await created.json();
+  // Three-packet pings usually finish within 3-5 s; waiting before the first poll keeps polls (and subrequests) few.
   for (let attempt=0;attempt<20;attempt++) {
-    await new Promise(resolve=>setTimeout(resolve,attempt?700:1200));
-    const response=await fetch('https://api.globalping.io/v1/measurements/'+encodeURIComponent(id),{headers:auth,signal});
+    await new Promise(resolve=>setTimeout(resolve,attempt?1000:3000));
+    const response=await get('https://api.globalping.io/v1/measurements/'+encodeURIComponent(id),{headers:auth,signal});
     if (!response.ok) continue;
     const data=await response.json();
     if (data.status!=='in-progress') return data;
@@ -172,12 +183,15 @@ export async function lastSamplingRun(env) {
   try { return JSON.parse(await env.SHARE_RESULTS?.get(SAMPLING_STATUS_KEY) || 'null'); } catch { return null; }
 }
 
-// 8 samples x 5 probes, four times an hour: 160 probe results an hour, within Globalping's anonymous 250.
-export async function consumeGeoQueue(env,batch=8) {
+// 6 samples x 5 probes, four times an hour: 120 probe results an hour, within Globalping's anonymous 250.
+export async function consumeGeoQueue(env,batch=6) {
   if (!env.OBSERVATIONS) return {measured:0};
   const run=await consumeBatch(env,batch).catch(error=>({measured:0,error:String(error.message).slice(0,200)}));
   return recordRun(env,run);
 }
+
+// Below the Free plan's 50, leaving room for the KV write that records the run.
+const SUBREQUEST_BUDGET=45;
 
 async function consumeBatch(env,batch) {
   let rows;
@@ -189,13 +203,13 @@ async function consumeBatch(env,batch) {
     return {measured:0};
   }
   let measured=0, failed=0, quota=0;
-  const errors=[];
+  const errors=[], budget={left:SUBREQUEST_BUDGET};
   await Promise.all(rows.map(async row=>{
     let claim=null;
     try { claim=JSON.parse(row.claim); } catch {}
     let status='done', verdict=null, result=null;
     try {
-      const measurement=await measure(env,row.ip,claim,AbortSignal.timeout(25000));
+      const measurement=await measure(env,row.ip,claim,AbortSignal.timeout(25000),budget);
       result=judge(probesFrom(measurement),Number.isFinite(claim?.lat)?claim:null);
       verdict=result.verdict;
       measured++;

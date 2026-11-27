@@ -100,3 +100,28 @@ test('measurements of IPv6 addresses send no ipVersion, which Globalping refuses
     globalThis.setTimeout=realTimeout;
   }
 });
+
+test('a sampling run stays within the subrequest budget and leaves unfinished samples pending', async () => {
+  const {consumeGeoQueue}=await import('../../worker/ipdb-verify.mjs');
+  const updates=[];
+  let calls=0;
+  const rows=Array.from({length:6},(_,i)=>({id:i,network:'203.0.113.0/24',ip:'203.0.113.'+(i+1),feed:'f',claim:'{}'}));
+  const db={prepare(sql) { return {bind(...args) { return {
+    all:async()=>({results:rows}),
+    run:async()=>{ if (sql.startsWith('UPDATE')) updates.push(args[0]); },
+  }; }}; }};
+  const realFetch=globalThis.fetch, realTimeout=globalThis.setTimeout;
+  globalThis.setTimeout=(fn)=>realTimeout(fn,0);
+  // Measurements never finish, so every sample polls until the shared budget is spent.
+  globalThis.fetch=async(url,init)=>{ calls++; return init?.method==='POST' ? Response.json({id:'m'}) : Response.json({status:'in-progress'}); };
+  try {
+    const run=await consumeGeoQueue({OBSERVATIONS:db});
+    assert.ok(calls<=45,`made ${calls} subrequests`);
+    assert.equal(run.failed,0);
+    assert.equal(run.quota,6);
+    assert.equal(updates.length,0,'unfinished samples stay pending');
+  } finally {
+    globalThis.fetch=realFetch;
+    globalThis.setTimeout=realTimeout;
+  }
+});
