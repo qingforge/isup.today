@@ -3,14 +3,23 @@
 pub mod addr;
 pub mod format;
 pub mod overlay;
+pub mod routing;
 pub mod sources;
 
-use addr::Family;
+use addr::{format_ip, to_keys, Family};
 use anyhow::Result;
-use format::{DictBuilder, Inputs, Reader, SEC_DATTR, SEC_DGEO, SEC_DREG};
+use format::{
+    dict_section, fixed_section, interval_rows, DictBuilder, Inputs, Reader, Section, KEY_U32, KEY_U64, SEC_ASN,
+    SEC_DASN, SEC_DATTR, SEC_DGEO, SEC_DORIG, SEC_DREG, SEC_DUPS, SEC_IV4, SEC_IV6, SEC_R4, SEC_R6,
+};
 use overlay::{Claim, ATTR, NONE_ROUTE, REG, ROUTE};
+use routing::{Route, FLAG_MOAS, FLAG_OTHER_ORIGIN_SUBPREFIX, FLAG_PARTIAL, FLAG_ROV_INVALID, NO_PARENT};
 use serde_json::{json, Value};
 use sources::RawClaim;
+use std::collections::{BTreeMap, HashMap};
+
+pub const R4_LEN: usize = 24;
+pub const R6_LEN: usize = 36;
 
 /// Claims grouped by the layer they feed.
 #[derive(Default)]
@@ -19,61 +28,293 @@ pub struct Claims {
     pub attributes: Vec<RawClaim>,
 }
 
-pub struct Assembled {
-    pub inputs: Inputs,
-    pub reg_entries: usize,
-    pub attr_entries: usize,
+/// Per-ASN facts gathered from the registries, PeeringDB and the ASN classification snapshot.
+#[derive(Default)]
+pub struct AsnData {
+    /// (first ASN, count, {rir, cc, date})
+    pub delegated: Vec<(u32, u32, Value)>,
+    /// ASN -> (as-name, organisation name, first descr)
+    pub names: HashMap<u32, (String, Option<String>, Option<String>)>,
+    /// ASN -> (network name, info type)
+    pub peeringdb: HashMap<u32, (String, Option<String>)>,
+    /// ASN -> "hosting" | "isp"
+    pub classes: HashMap<u32, &'static str>,
 }
 
-pub fn assemble(claims: Claims, open_data: bool, created_unix: u32, block: usize) -> Result<Assembled> {
+impl AsnData {
+    /// (as-name, organisation). The organisation is the registry's org-name, else the PeeringDB network name, else
+    /// the aut-num's first descr line (free text, sometimes an address, hence last).
+    pub fn name(&self, asn: u32) -> (Option<String>, Option<String>) {
+        let registry = self.names.get(&asn);
+        let pdb = self.peeringdb.get(&asn);
+        let name = registry.map(|r| r.0.clone());
+        let org = registry
+            .and_then(|r| r.1.clone())
+            .or_else(|| pdb.map(|p| p.0.clone()))
+            .or_else(|| registry.and_then(|r| r.2.clone()));
+        (name, org)
+    }
+}
+
+#[derive(Default)]
+pub struct Routing {
+    pub v4: Vec<Route>,
+    pub v6: Vec<Route>,
+}
+
+pub struct Assembled {
+    pub inputs: Inputs,
+    pub stats: Value,
+}
+
+fn intern_layer(list: Vec<RawClaim>, layer: usize, dict: &mut DictBuilder, v4: &mut Vec<Claim>, v6: &mut Vec<Claim>) -> Result<()> {
+    for raw in list {
+        let value = dict.intern(&raw.value.to_string())?;
+        let claim = Claim { start: raw.keys.start, end: raw.keys.end, layer, priority: raw.priority, value };
+        match raw.keys.family {
+            Family::V4 => v4.push(claim),
+            Family::V6 => v6.push(claim),
+        }
+    }
+    Ok(())
+}
+
+fn round2(x: f64) -> f64 {
+    (x * 100.0).round() / 100.0
+}
+
+fn route_row(route: &Route, orig: u32, ups: u32) -> (u64, Vec<u8>) {
+    let mut b = Vec::with_capacity(R6_LEN);
+    match route.prefix.family {
+        Family::V4 => b.extend_from_slice(&(route.prefix.start as u32).to_le_bytes()),
+        Family::V6 => {
+            b.extend_from_slice(&((route.prefix.start >> 64) as u64).to_le_bytes());
+            b.extend_from_slice(&(route.prefix.start as u64).to_le_bytes());
+        }
+    }
+    b.push(route.prefix.len);
+    b.push(route.flags);
+    b.extend_from_slice(&route.visibility.to_le_bytes());
+    for v in [route.parent, route.subtree_end, orig, ups] {
+        b.extend_from_slice(&v.to_le_bytes());
+    }
+    let key = if route.prefix.family == Family::V4 { route.prefix.start as u64 } else { (route.prefix.start >> 64) as u64 };
+    (key, b)
+}
+
+pub fn assemble(claims: Claims, routing: Routing, asns: &AsnData, open_data: bool, created_unix: u32, block: usize) -> Result<Assembled> {
     let mut reg = DictBuilder::new(block);
     let geo = DictBuilder::new(block);
     let mut attr = DictBuilder::new(block);
-    let mut v4 = Vec::new();
-    let mut v6 = Vec::new();
-    for (layer, list, dict) in [(REG, claims.registry, &mut reg), (ATTR, claims.attributes, &mut attr)] {
-        for raw in list {
-            let value = dict.intern(&raw.value.to_string())?;
-            let claim = Claim { start: raw.keys.start, end: raw.keys.end, layer, priority: raw.priority, value };
-            match raw.keys.family {
-                Family::V4 => v4.push(claim),
-                Family::V6 => v6.push(claim),
+    let mut orig = DictBuilder::new(block);
+    let mut ups = DictBuilder::new(block);
+    let mut dasn = DictBuilder::new(block);
+    let (mut v4, mut v6) = (Vec::new(), Vec::new());
+    intern_layer(claims.registry, REG, &mut reg, &mut v4, &mut v6)?;
+    intern_layer(claims.attributes, ATTR, &mut attr, &mut v4, &mut v6)?;
+
+    // Routes: one record each, plus a route-layer claim so the interval index points at the most specific route.
+    let mut originated: HashMap<u32, (u32, u32)> = HashMap::new();
+    let mut upstream_scores: HashMap<u32, HashMap<u32, u32>> = HashMap::new();
+    let mut route_rows: [Vec<(u64, Vec<u8>)>; 2] = [Vec::new(), Vec::new()];
+    let (mut rov_counts, mut flagged) = (BTreeMap::<&str, u64>::new(), BTreeMap::<&str, u64>::new());
+    for (family_index, routes) in [&routing.v4, &routing.v6].into_iter().enumerate() {
+        for (index, route) in routes.iter().enumerate() {
+            let total: u32 = route.origins.iter().map(|o| o.1).sum();
+            let origins: Vec<Value> = route
+                .origins
+                .iter()
+                .map(|&(asn, peers, rov)| {
+                    let (name, org) = asns.name(asn);
+                    let mut entry = json!({"asn": asn, "name": name, "org": org, "type": asns.classes.get(&asn), "rov": rov.as_str()});
+                    if route.origins.len() > 1 {
+                        entry["share"] = json!(round2(peers as f64 / total.max(1) as f64));
+                    }
+                    entry
+                })
+                .collect();
+            for &(asn, _, rov) in &route.origins {
+                *rov_counts.entry(rov.as_str()).or_default() += 1;
+                let counts = originated.entry(asn).or_default();
+                if family_index == 0 { counts.0 += 1 } else { counts.1 += 1 }
             }
+            if let Some(&(primary, _, _)) = route.origins.first() {
+                let scores = upstream_scores.entry(primary).or_default();
+                for (rank, &up) in route.upstreams.iter().enumerate() {
+                    if up != primary {
+                        *scores.entry(up).or_default() += (8 - rank.min(7)) as u32;
+                    }
+                }
+            }
+            for (flag, name) in [(FLAG_MOAS, "moas"), (FLAG_ROV_INVALID, "rovInvalid"), (FLAG_OTHER_ORIGIN_SUBPREFIX, "otherOriginSubprefix"), (FLAG_PARTIAL, "partial")] {
+                if route.flags & flag != 0 {
+                    *flagged.entry(name).or_default() += 1;
+                }
+            }
+            let orig_id = orig.intern(&Value::Array(origins).to_string())?;
+            let ups_id = if route.upstreams.is_empty() { 0 } else { ups.intern(&json!(route.upstreams).to_string())? };
+            route_rows[family_index].push(route_row(route, orig_id, ups_id));
+            let keys = to_keys(route.prefix.family, route.prefix.start, route.prefix.end());
+            let claim = Claim { start: keys.start, end: keys.end, layer: ROUTE, priority: 1, value: index as u32 };
+            if family_index == 0 { v4.push(claim) } else { v6.push(claim) }
         }
     }
-    let (reg_entries, attr_entries) = (reg.len(), attr.len());
-    Ok(Assembled {
-        inputs: Inputs {
-            v4: overlay::flatten(&v4),
-            v6: overlay::flatten(&v6),
-            reg,
-            geo,
-            attr,
-            open_data,
-            created_unix,
-            block,
-        },
-        reg_entries,
-        attr_entries,
-    })
+
+    // ASN table: every delegated ASN plus any ASN seen originating routes.
+    let mut asn_base: BTreeMap<u32, Value> = BTreeMap::new();
+    for (start, count, value) in &asns.delegated {
+        for asn in *start..start.saturating_add(*count) {
+            asn_base.entry(asn).or_insert_with(|| value.clone());
+        }
+    }
+    for asn in originated.keys() {
+        asn_base.entry(*asn).or_insert_with(|| json!({"rir": null, "cc": null, "date": null}));
+    }
+    let mut asn_rows = Vec::with_capacity(asn_base.len());
+    let mut named = 0u64;
+    for (asn, base) in asn_base {
+        let (name, org) = asns.name(asn);
+        if name.is_some() || org.is_some() {
+            named += 1;
+        }
+        let (p4, p6) = originated.get(&asn).copied().unwrap_or((0, 0));
+        let mut top: Vec<(u32, u32)> =
+            upstream_scores.get(&asn).map(|m| m.iter().map(|(a, s)| (*a, *s)).collect()).unwrap_or_default();
+        top.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+        let upstreams: Vec<Value> = top
+            .iter()
+            .take(8)
+            .map(|&(up, _)| {
+                let (n, o) = asns.name(up);
+                json!({"asn": up, "name": n, "org": o})
+            })
+            .collect();
+        let entry = json!({
+            "asn": asn, "name": name, "org": org, "rir": base["rir"], "cc": base["cc"], "date": base["date"],
+            "type": asns.classes.get(&asn), "peeringdb": asns.peeringdb.get(&asn).and_then(|p| p.1.clone()),
+            "prefixes": {"v4": p4, "v6": p6}, "upstreams": upstreams,
+        });
+        let id = dasn.intern(&entry.to_string())?;
+        let mut bytes = Vec::with_capacity(8);
+        bytes.extend_from_slice(&asn.to_le_bytes());
+        bytes.extend_from_slice(&id.to_le_bytes());
+        asn_rows.push((asn as u64, bytes));
+    }
+
+    let iv4 = overlay::flatten(&v4);
+    let iv6 = overlay::flatten(&v6);
+    let stats = json!({
+        "v4Intervals": iv4.len(), "v6Intervals": iv6.len(),
+        "registryEntries": reg.len(), "attributeEntries": attr.len(),
+        "v4Routes": routing.v4.len(), "v6Routes": routing.v6.len(),
+        "originSets": orig.len(), "upstreamSets": ups.len(),
+        "asns": asn_rows.len(), "namedAsns": named,
+        "rov": rov_counts, "routeFlags": flagged,
+    });
+    let [r4, r6] = route_rows;
+    let sections: Vec<Section> = vec![
+        fixed_section(SEC_IV4, KEY_U32, format::iv_record_len(Family::V4), interval_rows(Family::V4, &iv4), block),
+        fixed_section(SEC_IV6, KEY_U64, format::iv_record_len(Family::V6), interval_rows(Family::V6, &iv6), block),
+        fixed_section(SEC_R4, KEY_U32, R4_LEN, r4, block),
+        fixed_section(SEC_R6, KEY_U64, R6_LEN, r6, block),
+        dict_section(SEC_DORIG, orig),
+        dict_section(SEC_DUPS, ups),
+        dict_section(SEC_DREG, reg),
+        dict_section(SEC_DGEO, geo),
+        dict_section(SEC_DATTR, attr),
+        fixed_section(SEC_ASN, KEY_U32, 8, asn_rows, block),
+        dict_section(SEC_DASN, dasn),
+    ];
+    Ok(Assembled { inputs: Inputs { sections, open_data, created_unix }, stats })
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Reading (CLI, verify, fixture expectations). The JS reader in worker/ipdb-format.mjs returns the same shapes.
+
+fn u32_at(b: &[u8], o: usize) -> u32 {
+    u32::from_le_bytes(b[o..o + 4].try_into().unwrap())
+}
+
+struct RouteRecord {
+    prefix: String,
+    flags: u8,
+    visibility: u16,
+    parent: u32,
+    orig: u32,
+    ups: u32,
+}
+
+fn route_record(reader: &Reader, family: Family, index: u32) -> Result<Option<RouteRecord>> {
+    let section = if family == Family::V4 { SEC_R4 } else { SEC_R6 };
+    let Some(b) = reader.record(section, index)? else { return Ok(None) };
+    let (start, o) = match family {
+        Family::V4 => (u32_at(&b, 0) as u128, 4),
+        Family::V6 => {
+            let hi = u64::from_le_bytes(b[0..8].try_into().unwrap()) as u128;
+            let lo = u64::from_le_bytes(b[8..16].try_into().unwrap()) as u128;
+            ((hi << 64) | lo, 16)
+        }
+    };
+    Ok(Some(RouteRecord {
+        prefix: format!("{}/{}", format_ip(family, start), b[o]),
+        flags: b[o + 1],
+        visibility: u16::from_le_bytes([b[o + 2], b[o + 3]]),
+        parent: u32_at(&b, o + 4),
+        orig: u32_at(&b, o + 12),
+        ups: u32_at(&b, o + 16),
+    }))
+}
+
+pub fn routing_json(reader: &Reader, family: Family, index: u32) -> Result<Value> {
+    let Some(r) = route_record(reader, family, index)? else { return Ok(Value::Null) };
+    let parent = if r.parent == NO_PARENT { Value::Null } else { json!(route_record(reader, family, r.parent)?.map(|p| p.prefix)) };
+    Ok(json!({
+        "prefix": r.prefix,
+        "origins": reader.dict(SEC_DORIG, r.orig)?.unwrap_or(json!([])),
+        "upstreams": reader.dict(SEC_DUPS, r.ups)?.unwrap_or(json!([])),
+        "visibility": r.visibility as f64 / 1000.0,
+        "moas": r.flags & FLAG_MOAS != 0,
+        "rovInvalid": r.flags & FLAG_ROV_INVALID != 0,
+        "otherOriginSubprefix": r.flags & FLAG_OTHER_ORIGIN_SUBPREFIX != 0,
+        "partial": r.flags & FLAG_PARTIAL != 0,
+        "parent": parent,
+    }))
 }
 
 /// The lookup result shape shared with the Worker (`worker/ipdb-format.mjs`) and the fixture expectations.
 pub fn lookup_json(reader: &Reader, ip: &str) -> Result<Value> {
     let Some((family, key)) = addr::ip_key(ip) else { anyhow::bail!("not an IP address: {ip}") };
     let Some(hit) = reader.lookup(family, key)? else {
-        return Ok(json!({"ip": ip, "registry": null, "geo": null, "network": null, "route": null}));
+        return Ok(json!({"ip": ip, "registry": null, "geo": null, "network": null, "routing": null}));
     };
     Ok(json!({
         "ip": ip,
         "registry": reader.dict(SEC_DREG, hit.ids[REG])?,
         "geo": reader.dict(SEC_DGEO, hit.ids[overlay::GEO])?,
         "network": reader.dict(SEC_DATTR, hit.ids[ATTR])?,
-        "route": if hit.ids[ROUTE] == NONE_ROUTE { Value::Null } else { json!(hit.ids[ROUTE]) },
+        "routing": if hit.ids[ROUTE] == NONE_ROUTE { Value::Null } else { routing_json(reader, family, hit.ids[ROUTE])? },
     }))
 }
 
-/// Reads a dotted path such as "network.cloud.provider" from a lookup result.
+pub fn asn_json(reader: &Reader, asn: u32) -> Result<Value> {
+    let Some(section) = reader.section(SEC_ASN) else { return Ok(Value::Null) };
+    let (mut lo, mut hi) = (0u32, section.record_count as u32);
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        let rec = reader.record(SEC_ASN, mid)?.unwrap();
+        match u32_at(&rec, 0).cmp(&asn) {
+            std::cmp::Ordering::Less => lo = mid + 1,
+            std::cmp::Ordering::Greater => hi = mid,
+            std::cmp::Ordering::Equal => return Ok(reader.dict(SEC_DASN, u32_at(&rec, 4))?.unwrap_or(Value::Null)),
+        }
+    }
+    Ok(Value::Null)
+}
+
+/// Reads a dotted path such as "routing.origins.0.asn" from a lookup result.
 pub fn path<'a>(value: &'a Value, dotted: &str) -> &'a Value {
-    dotted.split('.').fold(value, |v, key| &v[key])
+    dotted.split('.').fold(value, |v, key| match (v, key.parse::<usize>()) {
+        (Value::Array(items), Ok(i)) => items.get(i).unwrap_or(&Value::Null),
+        _ => &v[key],
+    })
 }

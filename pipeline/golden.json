@@ -12,5 +12,13 @@
   {"ip": "2a03:2880::1", "expect": {"registry.rir": "ripencc"}},
   {"ip": "2400:cb00::1", "expect": {"registry.rir": "apnic", "network.cloud.provider": "Cloudflare"}},
   {"ip": "104.16.0.1", "expect": {"network.cloud.provider": "Cloudflare"}},
-  {"ip": "3.5.140.1", "expect": {"network.cloud.provider": "AWS"}}
+  {"ip": "3.5.140.1", "expect": {"network.cloud.provider": "AWS"}},
+  {"ip": "8.8.8.8", "expect": {"routing.origins.0.asn": 15169, "routing.origins.0.rov": "valid"}},
+  {"ip": "1.1.1.1", "expect": {"routing.prefix": "1.1.1.0/24", "routing.origins.0.asn": 13335, "routing.origins.0.rov": "valid"}},
+  {"ip": "2001:4860:4860::8888", "expect": {"routing.origins.0.asn": 15169}},
+  {"ip": "193.0.6.139", "expect": {"routing.origins.0.asn": 3333, "routing.origins.0.name": "RIPE-NCC-AS"}},
+  {"ip": "10.1.2.3", "expect": {"routing": null}},
+  {"query": "AS15169", "expect": {"rir": "arin", "cc": "US"}},
+  {"query": "AS3333", "expect": {"rir": "ripencc", "name": "RIPE-NCC-AS"}},
+  {"query": "AS13335", "expect": {"type": "hosting"}}
 ]

@@ -14,7 +14,7 @@ function node(tag,text,className) {
 const factSource={
   routing:'RIPEstat · Network Info',operator:'RIPEstat · AS Overview',
   whois:'RIPEstat · Whois',rdap:'RDAP',geo:'RIPEstat · MaxMind GeoLite',reverse:'Cloudflare DNS · PTR',
-  type:'ip-api.dev',
+  type:'ip-api.dev',ipdb:'isup.today IPDB',
 };
 
 export function rawIpResponses(responses) {
@@ -58,9 +58,10 @@ function renderResult(ip,data,formatLocation) {
   if (data.profile) article.append(networkVerdict(data.profile));
   article.append(factRows([
     ['ptrHostLabel',ptr?.length?ptr.join(' · '):ptr?t('ptrHostUnavailable'):null,factSource.reverse,'confirmed'],
-    ['ipOriginAsn',asns.map(asn=>'AS'+asn).join(' · '),factSource.routing,'confirmed'],
-    ['ipAsnOperator',operators.join(' · '),factSource.operator,'confirmed'],
-    ['ipRoutingPrefix',prefix,factSource.routing,'confirmed'],
+    ['ipOriginAsn',asns.map(asn=>'AS'+asn).join(' · '),data.routingSource || factSource.routing,'confirmed'],
+    ['ipAsnOperator',operators.join(' · '),data.routingSource ? 'isup.today IPDB · RIR whois / PeeringDB' : factSource.operator,'confirmed'],
+    ['ipRoutingPrefix',prefix,data.routingSource || factSource.routing,'confirmed'],
+    ...(data.rpki ? [['ipRoutingRpki',data.rpki,data.routingSource,'confirmed']] : []),
     ['ipRegistryRange',registration.get('netrange') || registration.get('inetnum') || registration.get('inet6num'),registry,'confirmed'],
     ['ipRegistryNetname',registration.get('netname'),registry,'confirmed'],
     ['ipRegistryOrg',registration.get('organization') || registration.get('org-name'),registry,'confirmed'],

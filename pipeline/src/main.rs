@@ -1,18 +1,24 @@
 //! ipdb — build, inspect and verify isup.today IP database files.
 //!
-//!   ipdb build   --src DIR --out FILE --stats FILE [--open-data] [--block BYTES]
-//!   ipdb lookup  FILE IP...
+//!   ipdb build   --src DIR --asn-types FILE --out FILE --stats FILE [--open-data] [--block BYTES]
+//!   ipdb lookup  FILE IP|ASn...
 //!   ipdb verify  FILE --golden FILE --stats FILE [--previous FILE] [--max-bytes N]
 //!   ipdb fixture DIR
+//!
+//! Source directory layout (pipeline/fetch-light.sh writes it): the files listed in SOURCES, `vrps.json`,
+//! `rib/*` (one or more MRT RIB dumps, gzip or bzip2) and optionally the whois dumps and PeeringDB list.
 
 use anyhow::{bail, ensure, Context, Result};
+use flate2::read::MultiGzDecoder;
 use ipdb::format::{self, Reader, DEFAULT_BLOCK};
-use ipdb::{assemble, lookup_json, path, sources, Claims};
+use ipdb::routing::{self, Route, Rov};
+use ipdb::{asn_json, assemble, lookup_json, path, sources, AsnData, Claims, Routing};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -36,49 +42,139 @@ struct Source {
     name: &'static str,
     file: &'static str,
     license: &'static str,
+    required: bool,
 }
 
-// Every source is required: a missing file fails the build so a partial database is never published.
+const fn req(name: &'static str, file: &'static str, license: &'static str) -> Source {
+    Source { name, file, license, required: true }
+}
+const fn opt(name: &'static str, file: &'static str, license: &'static str) -> Source {
+    Source { name, file, license, required: false }
+}
+
+// A missing required file fails the build so a partial database is never published. Optional sources only add names.
 const SOURCES: &[Source] = &[
-    Source { name: "iana-ipv4-special", file: "iana-ipv4-special-registry.csv", license: "IANA, public" },
-    Source { name: "iana-ipv6-special", file: "iana-ipv6-special-registry.csv", license: "IANA, public" },
-    Source { name: "delegated-afrinic", file: "delegated-afrinic-extended-latest", license: "AFRINIC statistics, public" },
-    Source { name: "delegated-apnic", file: "delegated-apnic-extended-latest", license: "APNIC statistics, public" },
-    Source { name: "delegated-arin", file: "delegated-arin-extended-latest", license: "ARIN statistics, public" },
-    Source { name: "delegated-lacnic", file: "delegated-lacnic-extended-latest", license: "LACNIC statistics, public" },
-    Source { name: "delegated-ripencc", file: "delegated-ripencc-extended-latest", license: "RIPE NCC statistics, public" },
-    Source { name: "aws-ip-ranges", file: "aws-ip-ranges.json", license: "AWS published ranges" },
-    Source { name: "gcp-cloud", file: "gcp-cloud.json", license: "Google published ranges" },
-    Source { name: "oracle-public-ip-ranges", file: "oracle-public-ip-ranges.json", license: "Oracle published ranges" },
-    Source { name: "cloudflare-ips-v4", file: "cloudflare-ips-v4.txt", license: "Cloudflare published ranges" },
-    Source { name: "cloudflare-ips-v6", file: "cloudflare-ips-v6.txt", license: "Cloudflare published ranges" },
-    Source { name: "fastly-public-ip-list", file: "fastly-public-ip-list.json", license: "Fastly published ranges" },
+    req("iana-ipv4-special", "iana-ipv4-special-registry.csv", "IANA, public"),
+    req("iana-ipv6-special", "iana-ipv6-special-registry.csv", "IANA, public"),
+    req("delegated-afrinic", "delegated-afrinic-extended-latest", "AFRINIC statistics, public"),
+    req("delegated-apnic", "delegated-apnic-extended-latest", "APNIC statistics, public"),
+    req("delegated-arin", "delegated-arin-extended-latest", "ARIN statistics, public"),
+    req("delegated-lacnic", "delegated-lacnic-extended-latest", "LACNIC statistics, public"),
+    req("delegated-ripencc", "delegated-ripencc-extended-latest", "RIPE NCC statistics, public"),
+    req("aws-ip-ranges", "aws-ip-ranges.json", "AWS published ranges"),
+    req("gcp-cloud", "gcp-cloud.json", "Google published ranges"),
+    req("oracle-public-ip-ranges", "oracle-public-ip-ranges.json", "Oracle published ranges"),
+    req("cloudflare-ips-v4", "cloudflare-ips-v4.txt", "Cloudflare published ranges"),
+    req("cloudflare-ips-v6", "cloudflare-ips-v6.txt", "Cloudflare published ranges"),
+    req("fastly-public-ip-list", "fastly-public-ip-list.json", "Fastly published ranges"),
+    req("rpki-vrps", "vrps.json", "rpki-client validated ROA payloads, public"),
+    opt("ripe-aut-num", "ripe.db.aut-num.gz", "RIPE Database Terms and Conditions"),
+    opt("ripe-organisation", "ripe.db.organisation.gz", "RIPE Database Terms and Conditions"),
+    opt("apnic-aut-num", "apnic.db.aut-num.gz", "APNIC whois terms of use"),
+    opt("apnic-organisation", "apnic.db.organisation.gz", "APNIC whois terms of use"),
+    opt("afrinic-db", "afrinic.db.gz", "AFRINIC whois terms of use"),
+    opt("peeringdb-net", "peeringdb-net.json", "PeeringDB Acceptable Use Policy"),
 ];
 
 fn read(dir: &Path, file: &str) -> Result<String> {
     std::fs::read_to_string(dir.join(file)).with_context(|| format!("reading source {file}"))
 }
 
+/// Whois dumps mix UTF-8 with older Latin-1 objects; invalid sequences become U+FFFD instead of failing the build.
+fn read_gz(path: &Path) -> Result<String> {
+    let mut bytes = Vec::new();
+    MultiGzDecoder::new(std::fs::File::open(path)?).read_to_end(&mut bytes)?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
 fn now() -> u32 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as u32).unwrap_or(0)
 }
 
+fn digest(path: &Path) -> Result<(u64, String)> {
+    let mut file = std::fs::File::open(path)?;
+    let mut hasher = Sha256::new();
+    let bytes = std::io::copy(&mut file, &mut hasher)?;
+    Ok((bytes, format!("{:x}", hasher.finalize())))
+}
+
+fn load_asn_data(src: &Path, asn_types: &Path, delegated_texts: &[String]) -> Result<(AsnData, Value)> {
+    let mut data = AsnData::default();
+    for text in delegated_texts {
+        data.delegated.extend(sources::delegated_asns(text));
+    }
+    let mut counts = BTreeMap::new();
+    for files in [&["ripe.db.aut-num.gz", "ripe.db.organisation.gz"][..], &["apnic.db.aut-num.gz", "apnic.db.organisation.gz"], &["afrinic.db.gz"]] {
+        let mut objects = Vec::new();
+        for file in files {
+            let p = src.join(file);
+            if p.exists() {
+                objects.extend(sources::rpsl_objects(&read_gz(&p).with_context(|| format!("reading {file}"))?));
+            }
+        }
+        let before = data.names.len();
+        sources::autnum_names(&objects, &mut data.names);
+        counts.insert(files[0], data.names.len() - before);
+    }
+    let pdb = src.join("peeringdb-net.json");
+    if pdb.exists() {
+        let v: Value = serde_json::from_str(&std::fs::read_to_string(&pdb)?)?;
+        for net in v["data"].as_array().into_iter().flatten() {
+            if let (Some(asn), Some(name)) = (net["asn"].as_u64(), net["name"].as_str()) {
+                let info = net["info_type"].as_str().filter(|s| !s.is_empty()).map(str::to_owned);
+                data.peeringdb.insert(asn as u32, (name.to_owned(), info));
+            }
+        }
+        counts.insert("peeringdb", data.peeringdb.len());
+    }
+    let types: Value = serde_json::from_str(&std::fs::read_to_string(asn_types).context("reading ASN types")?)?;
+    for (class, label) in [("hosting", "hosting"), ("isp", "isp")] {
+        for asn in types[class].as_array().into_iter().flatten().filter_map(Value::as_u64) {
+            data.classes.insert(asn as u32, label);
+        }
+    }
+    counts.insert("classified", data.classes.len());
+    Ok((data, json!(counts)))
+}
+
 fn build(args: &[String]) -> Result<()> {
+    let started = Instant::now();
     let src = PathBuf::from(required(args, "--src")?);
     let out = PathBuf::from(required(args, "--out")?);
     let stats_path = PathBuf::from(required(args, "--stats")?);
+    let asn_types = PathBuf::from(required(args, "--asn-types")?);
     let block: usize = option(args, "--block").map(|b| b.parse()).transpose()?.unwrap_or(DEFAULT_BLOCK);
     let open_data = args.iter().any(|a| a == "--open-data");
 
     let mut source_stats = Vec::new();
     for source in SOURCES {
-        let bytes = std::fs::read(src.join(source.file)).with_context(|| format!("reading source {}", source.file))?;
-        ensure!(!bytes.is_empty(), "source {} is empty", source.file);
-        source_stats.push(json!({
-            "name": source.name, "bytes": bytes.len(), "license": source.license,
-            "sha256": format!("{:x}", Sha256::digest(&bytes)),
-        }));
+        let p = src.join(source.file);
+        if !p.exists() {
+            ensure!(!source.required, "missing required source {}", source.file);
+            eprintln!("optional source {} not present", source.file);
+            continue;
+        }
+        let (bytes, sha256) = digest(&p)?;
+        ensure!(bytes > 0, "source {} is empty", source.file);
+        source_stats.push(json!({"name": source.name, "bytes": bytes, "license": source.license, "sha256": sha256}));
     }
+    let mut ribs: Vec<PathBuf> = std::fs::read_dir(src.join("rib")).context("reading rib/")?.filter_map(|e| e.ok().map(|e| e.path())).collect();
+    ribs.sort();
+    ensure!(!ribs.is_empty(), "no RIB dumps in rib/");
+    for rib in &ribs {
+        let (bytes, sha256) = digest(rib)?;
+        let name = rib.file_name().unwrap().to_string_lossy().to_string();
+        source_stats.push(json!({"name": format!("rib-{name}"), "bytes": bytes, "license": "RIPE RIS / RouteViews, public", "sha256": sha256}));
+    }
+
+    // RIBs parse in parallel with the rest of the source handling.
+    let rib_paths: Vec<String> = ribs.iter().map(|p| p.to_string_lossy().to_string()).collect();
+    let rib_handle = std::thread::spawn(move || -> Result<Vec<routing::RibAgg>> {
+        std::thread::scope(|s| {
+            let handles: Vec<_> = rib_paths.iter().map(|p| s.spawn(move || routing::parse_rib(p))).collect();
+            handles.into_iter().map(|h| h.join().expect("RIB thread panicked")).collect()
+        })
+    });
 
     let mut claims = Claims::default();
     for file in ["iana-ipv4-special-registry.csv", "iana-ipv6-special-registry.csv"] {
@@ -87,12 +183,15 @@ fn build(args: &[String]) -> Result<()> {
         claims.registry.extend(parsed);
     }
     let mut delegated_counts = BTreeMap::new();
+    let mut delegated_texts = Vec::new();
     for rir in ["afrinic", "apnic", "arin", "lacnic", "ripencc"] {
         let file = format!("delegated-{rir}-extended-latest");
-        let parsed = sources::delegated(&read(&src, &file)?)?;
+        let text = read(&src, &file)?;
+        let parsed = sources::delegated(&text)?;
         ensure!(parsed.len() > 1000, "{file} has only {} address rows", parsed.len());
         delegated_counts.insert(rir, parsed.len());
         claims.registry.extend(parsed);
+        delegated_texts.push(text);
     }
 
     let mut cloud = sources::CloudRanges::default();
@@ -111,31 +210,53 @@ fn build(args: &[String]) -> Result<()> {
     let (cloud_claims, samples) = cloud.claims();
     claims.attributes.extend(cloud_claims);
 
+    let vrps = routing::Vrps::from_json(&json_file("vrps.json")?);
+    ensure!(vrps.count > 100_000, "only {} VRPs", vrps.count);
+    let (asns, asn_sources) = load_asn_data(&src, &asn_types, &delegated_texts)?;
+
+    let parts = rib_handle.join().expect("RIB thread panicked")?;
+    let mut rib_stats = Vec::new();
+    for (path, part) in ribs.iter().zip(&parts) {
+        rib_stats.push(json!({"file": path.file_name().unwrap().to_string_lossy(), "elements": part.elements,
+            "peers": part.peers.len(), "prefixes": part.prefixes.len()}));
+    }
+    let (v4, v6, full4, full6) = routing::route_tables(routing::merge(parts), &vrps);
+    ensure!(v4.len() > 500_000 && v6.len() > 100_000, "routing table too small: {} IPv4 / {} IPv6", v4.len(), v6.len());
+
     let created = now();
-    let assembled = assemble(claims, open_data, created, block)?;
-    let (v4, v6) = (assembled.inputs.v4.len(), assembled.inputs.v6.len());
+    let assembled = assemble(claims, Routing { v4, v6 }, &asns, open_data, created, block)?;
     let built = format::write(assembled.inputs)?;
     std::fs::write(&out, &built.bytes)?;
 
-    let stats = json!({
+    let mut stats = assembled.stats;
+    let extra = json!({
         "format": format::FORMAT, "buildId": built.build_id, "createdUnix": created, "bytes": built.bytes.len(),
         "indexRegionLen": built.index_region_len, "openData": open_data, "blockBytes": block,
-        "v4Intervals": v4, "v6Intervals": v6,
-        "registryEntries": assembled.reg_entries, "attributeEntries": assembled.attr_entries,
         "delegatedRows": delegated_counts, "cloudRanges": cloud_counts, "cloudSamples": samples,
-        "sources": source_stats,
+        "ribs": rib_stats, "fullTablePeers": {"v4": full4, "v6": full6}, "vrps": vrps.count, "aspas": vrps.aspas,
+        "asnNameSources": asn_sources, "buildSeconds": started.elapsed().as_secs(), "sources": source_stats,
     });
+    for (k, v) in extra.as_object().unwrap() {
+        stats[k] = v.clone();
+    }
     std::fs::write(&stats_path, serde_json::to_string_pretty(&stats)?)?;
-    eprintln!("built {} ({} bytes, {} IPv4 / {} IPv6 intervals)", out.display(), built.bytes.len(), v4, v6);
+    eprintln!("built {} ({} bytes) in {}s", out.display(), built.bytes.len(), started.elapsed().as_secs());
     Ok(())
 }
 
+fn query(reader: &Reader, item: &str) -> Result<Value> {
+    if let Some(n) = item.strip_prefix("AS").or_else(|| item.strip_prefix("as")) {
+        return asn_json(reader, n.parse()?);
+    }
+    lookup_json(reader, item)
+}
+
 fn lookup(args: &[String]) -> Result<()> {
-    let file = args.first().context("usage: ipdb lookup FILE IP...")?;
+    let file = args.first().context("usage: ipdb lookup FILE IP|ASn...")?;
     let bytes = std::fs::read(file)?;
     let reader = Reader::open(&bytes)?;
-    for ip in &args[1..] {
-        println!("{}", lookup_json(&reader, ip)?);
+    for item in &args[1..] {
+        println!("{}", query(&reader, item)?);
     }
     Ok(())
 }
@@ -156,12 +277,12 @@ fn verify(args: &[String]) -> Result<()> {
         failures.push("index region is over 1 MiB".into());
     }
     for case in golden.as_array().context("golden file must be an array")? {
-        let ip = case["ip"].as_str().context("golden case without ip")?;
-        let result = lookup_json(&reader, ip)?;
+        let item = case["ip"].as_str().or_else(|| case["query"].as_str()).context("golden case without ip or query")?;
+        let result = query(&reader, item)?;
         for (dotted, expected) in case["expect"].as_object().context("golden case without expect")? {
             let actual = path(&result, dotted);
             if actual != expected {
-                failures.push(format!("{ip}: {dotted} is {actual}, expected {expected}"));
+                failures.push(format!("{item}: {dotted} is {actual}, expected {expected}"));
             }
         }
     }
@@ -169,14 +290,18 @@ fn verify(args: &[String]) -> Result<()> {
         for ip in ips.as_array().into_iter().flatten().filter_map(Value::as_str) {
             let result = lookup_json(&reader, ip)?;
             if path(&result, "network.cloud.provider") != &json!(provider) {
-                // A more specific range of another provider may legitimately cover the sample; report, don't guess.
                 failures.push(format!("{ip}: expected cloud provider {provider}, got {}", result["network"]));
             }
         }
     }
     if let Some(previous) = option(args, "--previous").filter(|p| Path::new(p).exists()) {
         let previous: Value = serde_json::from_str(&std::fs::read_to_string(previous)?)?;
-        for key in ["v4Intervals", "v6Intervals", "registryEntries", "attributeEntries"] {
+        // Interval counts are only comparable between builds with the same layers (P0 builds had no routes).
+        let same_layers = previous["v4Routes"].is_number() == stats["v4Routes"].is_number();
+        for key in ["v4Intervals", "v6Intervals", "registryEntries", "attributeEntries", "v4Routes", "v6Routes", "asns"] {
+            if key.ends_with("Intervals") && !same_layers {
+                continue;
+            }
             let (now, before) = (stats[key].as_f64().unwrap_or(0.0), previous[key].as_f64().unwrap_or(0.0));
             if before > 0.0 && (now < before * 0.8 || now > before * 1.25) {
                 failures.push(format!("{key} changed from {before} to {now}, outside the -20%/+25% guard"));
@@ -207,6 +332,7 @@ fn fixture(args: &[String]) -> Result<()> {
         delegated.push_str(&format!("ripencc|DE|ipv6|2a00:{:x}::|32|20051010|allocated|r{}\n", 0x1000 + i, i % 5));
     }
     delegated.push_str("apnic|AU|ipv4|1.1.1.0|256|20110811|assigned|A1\n");
+    delegated.push_str("arin|US|asn|15169|1|20000330|assigned|x\napnic|AU|asn|13335|1|20100714|assigned|y\n");
     let mut claims = Claims::default();
     claims.registry.extend(sources::iana_special(iana));
     claims.registry.extend(sources::delegated(&delegated)?);
@@ -217,18 +343,46 @@ fn fixture(args: &[String]) -> Result<()> {
     cloud.add("Google Cloud", "2a00:1001::/48", Some("europe-west3"), Some("Google Cloud"));
     claims.attributes.extend(cloud.claims().0);
 
-    let assembled = assemble(claims, true, 1_800_000_000, 256)?;
+    let mut asns = AsnData { delegated: sources::delegated_asns(&delegated), ..Default::default() };
+    asns.names.insert(15169, ("GOOGLE".into(), Some("Google LLC".into()), None));
+    asns.peeringdb.insert(13335, ("Cloudflare".into(), Some("Content".into())));
+    asns.classes = HashMap::from([(15169, "hosting"), (13335, "hosting")]);
+    let route = |text: &str, origins: Vec<(u32, u32, Rov)>, upstreams: Vec<u32>| {
+        let (family, start, _, len) = ipdb::addr::cidr(text).unwrap();
+        Route { prefix: routing::Prefix { family, start, len }, flags: 0, visibility: 950, parent: 0, subtree_end: 0, origins, upstreams }
+    };
+    let mut v4 = vec![route("1.1.1.0/24", vec![(13335, 90, Rov::Valid)], vec![174, 3356])];
+    for i in 0..150u32 {
+        v4.push(route(&format!("8.{i}.0.0/16"), vec![(15169, 80, Rov::Valid)], vec![3356]));
+    }
+    v4.push(route("8.5.7.0/24", vec![(15169, 50, Rov::Valid), (64500, 30, Rov::Invalid)], vec![3356, 174]));
+    v4.push(route("8.0.0.0/8", vec![(3356, 90, Rov::NotFound)], vec![]));
+    // A run of 25 routes with the same start, longer than one block, for exact-match lookups across blocks.
+    for len in 8..=32u8 {
+        v4.push(route(&format!("9.0.0.0/{len}"), vec![(64497, 10, Rov::NotFound)], vec![]));
+    }
+    let mut v6 = vec![route("2a00:1001::/32", vec![(15169, 70, Rov::NotFound)], vec![6939]), route("2a00:1001::/48", vec![(13335, 20, Rov::Valid)], vec![6939])];
+    for r in v4.iter_mut().chain(v6.iter_mut()) {
+        if r.origins.len() > 1 { r.flags |= routing::FLAG_MOAS | routing::FLAG_ROV_INVALID; }
+    }
+    v4.sort_by_key(|r| r.prefix);
+    v6.sort_by_key(|r| r.prefix);
+    routing::link(&mut v4);
+    routing::link(&mut v6);
+
+    let assembled = assemble(claims, Routing { v4, v6 }, &asns, true, 1_800_000_000, 512)?;
     let built = format::write(assembled.inputs)?;
     std::fs::create_dir_all(&dir)?;
     std::fs::write(dir.join("ipdb-mini.bin"), &built.bytes)?;
     let reader = Reader::open(&built.bytes)?;
     let ips = [
-        "0.0.0.0", "1.1.1.1", "1.1.0.255", "8.0.0.0", "8.5.0.1", "8.5.7.9", "8.5.8.0", "8.199.255.255", "8.200.0.0",
-        "10.20.30.40", "255.255.255.255", "::", "2001:db8::1", "2a00:1000::1", "2a00:1001::5", "2a00:1001:0:1::1",
-        "2a00:10c7:ffff::1", "2a00:10c8::", "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+        "0.0.0.0", "1.1.1.1", "1.1.0.255", "8.0.0.0", "8.5.0.1", "8.5.7.9", "8.5.8.0", "8.149.255.255", "8.150.0.0",
+        "8.199.255.255", "8.200.0.0", "10.20.30.40", "255.255.255.255", "::", "2001:db8::1", "2a00:1000::1",
+        "2a00:1001::5", "2a00:1001:0:1::1", "2a00:1001:1::1", "2a00:10c7:ffff::1", "2a00:10c8::", "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
     ];
     let expect: Vec<Value> = ips.iter().map(|ip| lookup_json(&reader, ip)).collect::<Result<_>>()?;
-    let doc = json!({"indexRegionLen": built.index_region_len, "bytes": built.bytes.len(), "lookups": expect});
+    let asn_expect: Vec<Value> = [15169u32, 13335, 3356, 64500, 1].iter().map(|a| Ok(json!({"asn": a, "info": asn_json(&reader, *a)?}))).collect::<Result<_>>()?;
+    let doc = json!({"indexRegionLen": built.index_region_len, "bytes": built.bytes.len(), "lookups": expect, "asns": asn_expect});
     std::fs::write(dir.join("ipdb-mini.expect.json"), serde_json::to_string_pretty(&doc)? + "\n")?;
     eprintln!("fixture written to {}", dir.display());
     Ok(())

@@ -122,6 +122,94 @@ pub fn delegated(text: &str) -> Result<Vec<RawClaim>> {
     Ok(out)
 }
 
+/// ASN rows of a delegated-extended file: (first ASN, count, value). Blocks larger than 65536 are skipped.
+pub fn delegated_asns(text: &str) -> Vec<(u32, u32, Value)> {
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let f: Vec<&str> = line.split('|').collect();
+        if f.len() < 7 || f[2] != "asn" || f[3] == "*" || !(f[6] == "allocated" || f[6] == "assigned") {
+            continue;
+        }
+        let (Ok(start), Ok(count)) = (f[3].parse::<u32>(), f[4].parse::<u32>()) else { continue };
+        if count == 0 || count > 65536 {
+            continue;
+        }
+        let cc = f[1].trim();
+        out.push((start, count, json!({
+            "rir": f[0],
+            "cc": if cc.len() == 2 && cc.bytes().all(|b| b.is_ascii_uppercase()) && cc != "ZZ" { Some(cc) } else { None },
+            "date": iso_date(f[5]),
+        })));
+    }
+    out
+}
+
+/// RPSL objects (RIR whois dumps): attribute lists, continuation lines folded into the previous value.
+pub fn rpsl_objects(text: &str) -> Vec<Vec<(String, String)>> {
+    let mut objects = Vec::new();
+    let mut current: Vec<(String, String)> = Vec::new();
+    for line in text.lines() {
+        if line.starts_with('#') || line.starts_with('%') {
+            continue;
+        }
+        if line.trim().is_empty() {
+            if !current.is_empty() {
+                objects.push(std::mem::take(&mut current));
+            }
+            continue;
+        }
+        if line.starts_with([' ', '\t', '+']) {
+            if let Some(last) = current.last_mut() {
+                let more = line.trim_start_matches('+').trim();
+                if !more.is_empty() {
+                    last.1.push(' ');
+                    last.1.push_str(more);
+                }
+            }
+            continue;
+        }
+        if let Some((key, value)) = line.split_once(':') {
+            current.push((key.trim().to_ascii_lowercase(), value.trim().to_owned()));
+        }
+    }
+    if !current.is_empty() {
+        objects.push(current);
+    }
+    objects
+}
+
+/// aut-num descr lines are often a postal address ("No.31,Jin-rong Street"); those are not names.
+pub fn address_like(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    let digits = text.bytes().any(|b| b.is_ascii_digit());
+    let words = ["street", "road", "avenue", "floor", "building", "district", "suite", "no.", " st.", " rd.", "p.o. box"];
+    (digits && (text.contains(',') || words.iter().any(|w| lower.contains(w)))) || lower.starts_with("no.")
+}
+
+/// Names from aut-num and organisation objects: ASN -> (as-name, organisation name, first descr).
+/// `descr` is free text (often a postal address), so callers prefer other names over it.
+pub fn autnum_names(objects: &[Vec<(String, String)>], names: &mut std::collections::HashMap<u32, (String, Option<String>, Option<String>)>) {
+    let mut orgs = std::collections::HashMap::new();
+    for object in objects {
+        if object.first().map(|(k, _)| k.as_str()) == Some("organisation") {
+            if let Some((_, name)) = object.iter().find(|(k, _)| k == "org-name") {
+                orgs.insert(object[0].1.clone(), name.clone());
+            }
+        }
+    }
+    for object in objects {
+        let Some((key, value)) = object.first() else { continue };
+        if key != "aut-num" {
+            continue;
+        }
+        let Ok(asn) = value.trim_start_matches(['A', 'S', 'a', 's']).parse::<u32>() else { continue };
+        let get = |k: &str| object.iter().find(|(key, _)| key == k).map(|(_, v)| v.clone());
+        let Some(as_name) = get("as-name") else { continue };
+        let org = get("org").and_then(|id| orgs.get(&id).cloned());
+        names.insert(asn, (as_name, org, get("descr").filter(|d| !address_like(d))));
+    }
+}
+
 /// Collects (provider, prefix) -> regions and services, then emits one claim per prefix.
 #[derive(Default)]
 pub struct CloudRanges {
@@ -261,6 +349,34 @@ mod tests {
         assert_eq!(claims[1].keys.end - claims[1].keys.start, 767);
         assert_eq!(claims[2].keys.start, 0x2001_0200_0000_0000);
         assert_eq!(claims[2].keys.end, 0x2001_0200_1fff_ffff);
+    }
+
+    #[test]
+    fn rpsl_names() {
+        let text = "% comment\naut-num: AS64500\nas-name: EXAMPLE-AS\ndescr: Example\norg: ORG-EX1-TEST\n\n\
+                    organisation: ORG-EX1-TEST\norg-name: Example\n  Networks Ltd\n\naut-num: AS64501\nas-name: OTHER\ndescr: Other net\n";
+        let mut names = std::collections::HashMap::new();
+        autnum_names(&rpsl_objects(text), &mut names);
+        assert_eq!(names[&64500].0, "EXAMPLE-AS");
+        assert_eq!(names[&64500].1.as_deref(), Some("Example Networks Ltd"));
+        assert_eq!(names[&64501].1, None);
+        assert_eq!(names[&64501].2.as_deref(), Some("Other net"));
+    }
+
+    #[test]
+    fn address_lines_are_not_names() {
+        assert!(address_like("No.31,Jin-rong Street"));
+        assert!(address_like("12 Main Road"));
+        assert!(!address_like("CHINANET backbone network"));
+        assert!(!address_like("Akamai Technologies"));
+    }
+
+    #[test]
+    fn delegated_asn_rows() {
+        let rows = delegated_asns("arin|US|asn|15169|1|20000330|assigned|x\napnic|JP|asn|173|2|20020801|allocated|y\narin||asn|1000|5|00000000|available|\n");
+        assert_eq!(rows.len(), 2);
+        assert_eq!((rows[1].0, rows[1].1), (173, 2));
+        assert_eq!(rows[0].2["date"], "2000-03-30");
     }
 
     #[test]

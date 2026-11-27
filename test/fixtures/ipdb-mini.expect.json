@@ -1,13 +1,123 @@
 {
-  "bytes": 51979,
-  "indexRegionLen": 7568,
+  "asns": [
+    {
+      "asn": 15169,
+      "info": {
+        "asn": 15169,
+        "cc": "US",
+        "date": "2000-03-30",
+        "name": "GOOGLE",
+        "org": "Google LLC",
+        "peeringdb": null,
+        "prefixes": {
+          "v4": 151,
+          "v6": 1
+        },
+        "rir": "arin",
+        "type": "hosting",
+        "upstreams": [
+          {
+            "asn": 3356,
+            "name": null,
+            "org": null
+          },
+          {
+            "asn": 6939,
+            "name": null,
+            "org": null
+          },
+          {
+            "asn": 174,
+            "name": null,
+            "org": null
+          }
+        ]
+      }
+    },
+    {
+      "asn": 13335,
+      "info": {
+        "asn": 13335,
+        "cc": "AU",
+        "date": "2010-07-14",
+        "name": null,
+        "org": "Cloudflare",
+        "peeringdb": "Content",
+        "prefixes": {
+          "v4": 1,
+          "v6": 1
+        },
+        "rir": "apnic",
+        "type": "hosting",
+        "upstreams": [
+          {
+            "asn": 174,
+            "name": null,
+            "org": null
+          },
+          {
+            "asn": 6939,
+            "name": null,
+            "org": null
+          },
+          {
+            "asn": 3356,
+            "name": null,
+            "org": null
+          }
+        ]
+      }
+    },
+    {
+      "asn": 3356,
+      "info": {
+        "asn": 3356,
+        "cc": null,
+        "date": null,
+        "name": null,
+        "org": null,
+        "peeringdb": null,
+        "prefixes": {
+          "v4": 1,
+          "v6": 0
+        },
+        "rir": null,
+        "type": null,
+        "upstreams": []
+      }
+    },
+    {
+      "asn": 64500,
+      "info": {
+        "asn": 64500,
+        "cc": null,
+        "date": null,
+        "name": null,
+        "org": null,
+        "peeringdb": null,
+        "prefixes": {
+          "v4": 1,
+          "v6": 0
+        },
+        "rir": null,
+        "type": null,
+        "upstreams": []
+      }
+    },
+    {
+      "asn": 1,
+      "info": null
+    }
+  ],
+  "bytes": 30339,
+  "indexRegionLen": 3464,
   "lookups": [
     {
       "geo": null,
       "ip": "0.0.0.0",
       "network": null,
       "registry": null,
-      "route": null
+      "routing": null
     },
     {
       "geo": null,
@@ -27,14 +137,35 @@
         "rir": "apnic",
         "status": "assigned"
       },
-      "route": null
+      "routing": {
+        "moas": false,
+        "origins": [
+          {
+            "asn": 13335,
+            "name": null,
+            "org": "Cloudflare",
+            "rov": "valid",
+            "type": "hosting"
+          }
+        ],
+        "otherOriginSubprefix": false,
+        "parent": null,
+        "partial": false,
+        "prefix": "1.1.1.0/24",
+        "rovInvalid": false,
+        "upstreams": [
+          174,
+          3356
+        ],
+        "visibility": 0.95
+      }
     },
     {
       "geo": null,
       "ip": "1.1.0.255",
       "network": null,
       "registry": null,
-      "route": null
+      "routing": null
     },
     {
       "geo": null,
@@ -48,7 +179,27 @@
         "rir": "arin",
         "status": "allocated"
       },
-      "route": null
+      "routing": {
+        "moas": false,
+        "origins": [
+          {
+            "asn": 15169,
+            "name": "GOOGLE",
+            "org": "Google LLC",
+            "rov": "valid",
+            "type": "hosting"
+          }
+        ],
+        "otherOriginSubprefix": true,
+        "parent": "8.0.0.0/8",
+        "partial": false,
+        "prefix": "8.0.0.0/16",
+        "rovInvalid": false,
+        "upstreams": [
+          3356
+        ],
+        "visibility": 0.95
+      }
     },
     {
       "geo": null,
@@ -70,7 +221,27 @@
         "rir": "arin",
         "status": "allocated"
       },
-      "route": null
+      "routing": {
+        "moas": false,
+        "origins": [
+          {
+            "asn": 15169,
+            "name": "GOOGLE",
+            "org": "Google LLC",
+            "rov": "valid",
+            "type": "hosting"
+          }
+        ],
+        "otherOriginSubprefix": true,
+        "parent": "8.0.0.0/8",
+        "partial": false,
+        "prefix": "8.5.0.0/16",
+        "rovInvalid": false,
+        "upstreams": [
+          3356
+        ],
+        "visibility": 0.95
+      }
     },
     {
       "geo": null,
@@ -92,7 +263,37 @@
         "rir": "arin",
         "status": "allocated"
       },
-      "route": null
+      "routing": {
+        "moas": true,
+        "origins": [
+          {
+            "asn": 15169,
+            "name": "GOOGLE",
+            "org": "Google LLC",
+            "rov": "valid",
+            "share": 0.63,
+            "type": "hosting"
+          },
+          {
+            "asn": 64500,
+            "name": null,
+            "org": null,
+            "rov": "invalid",
+            "share": 0.38,
+            "type": null
+          }
+        ],
+        "otherOriginSubprefix": false,
+        "parent": "8.5.0.0/16",
+        "partial": false,
+        "prefix": "8.5.7.0/24",
+        "rovInvalid": true,
+        "upstreams": [
+          3356,
+          174
+        ],
+        "visibility": 0.95
+      }
     },
     {
       "geo": null,
@@ -114,7 +315,93 @@
         "rir": "arin",
         "status": "allocated"
       },
-      "route": null
+      "routing": {
+        "moas": false,
+        "origins": [
+          {
+            "asn": 15169,
+            "name": "GOOGLE",
+            "org": "Google LLC",
+            "rov": "valid",
+            "type": "hosting"
+          }
+        ],
+        "otherOriginSubprefix": true,
+        "parent": "8.0.0.0/8",
+        "partial": false,
+        "prefix": "8.5.0.0/16",
+        "rovInvalid": false,
+        "upstreams": [
+          3356
+        ],
+        "visibility": 0.95
+      }
+    },
+    {
+      "geo": null,
+      "ip": "8.149.255.255",
+      "network": null,
+      "registry": {
+        "cc": "US",
+        "date": "1992-12-01",
+        "opaqueId": "o2",
+        "range": "8.149.0.0 - 8.149.255.255",
+        "rir": "arin",
+        "status": "allocated"
+      },
+      "routing": {
+        "moas": false,
+        "origins": [
+          {
+            "asn": 15169,
+            "name": "GOOGLE",
+            "org": "Google LLC",
+            "rov": "valid",
+            "type": "hosting"
+          }
+        ],
+        "otherOriginSubprefix": true,
+        "parent": "8.0.0.0/8",
+        "partial": false,
+        "prefix": "8.149.0.0/16",
+        "rovInvalid": false,
+        "upstreams": [
+          3356
+        ],
+        "visibility": 0.95
+      }
+    },
+    {
+      "geo": null,
+      "ip": "8.150.0.0",
+      "network": null,
+      "registry": {
+        "cc": "US",
+        "date": "1992-12-01",
+        "opaqueId": "o3",
+        "range": "8.150.0.0 - 8.150.255.255",
+        "rir": "arin",
+        "status": "allocated"
+      },
+      "routing": {
+        "moas": false,
+        "origins": [
+          {
+            "asn": 3356,
+            "name": null,
+            "org": null,
+            "rov": "not-found",
+            "type": null
+          }
+        ],
+        "otherOriginSubprefix": false,
+        "parent": null,
+        "partial": false,
+        "prefix": "8.0.0.0/8",
+        "rovInvalid": false,
+        "upstreams": [],
+        "visibility": 0.95
+      }
     },
     {
       "geo": null,
@@ -128,14 +415,50 @@
         "rir": "arin",
         "status": "allocated"
       },
-      "route": null
+      "routing": {
+        "moas": false,
+        "origins": [
+          {
+            "asn": 3356,
+            "name": null,
+            "org": null,
+            "rov": "not-found",
+            "type": null
+          }
+        ],
+        "otherOriginSubprefix": false,
+        "parent": null,
+        "partial": false,
+        "prefix": "8.0.0.0/8",
+        "rovInvalid": false,
+        "upstreams": [],
+        "visibility": 0.95
+      }
     },
     {
       "geo": null,
       "ip": "8.200.0.0",
       "network": null,
       "registry": null,
-      "route": null
+      "routing": {
+        "moas": false,
+        "origins": [
+          {
+            "asn": 3356,
+            "name": null,
+            "org": null,
+            "rov": "not-found",
+            "type": null
+          }
+        ],
+        "otherOriginSubprefix": false,
+        "parent": null,
+        "partial": false,
+        "prefix": "8.0.0.0/8",
+        "rovInvalid": false,
+        "upstreams": [],
+        "visibility": 0.95
+      }
     },
     {
       "geo": null,
@@ -146,21 +469,21 @@
         "rfc": "RFC1918",
         "special": "Private-Use"
       },
-      "route": null
+      "routing": null
     },
     {
       "geo": null,
       "ip": "255.255.255.255",
       "network": null,
       "registry": null,
-      "route": null
+      "routing": null
     },
     {
       "geo": null,
       "ip": "::",
       "network": null,
       "registry": null,
-      "route": null
+      "routing": null
     },
     {
       "geo": null,
@@ -171,7 +494,7 @@
         "rfc": "RFC3849",
         "special": "Documentation"
       },
-      "route": null
+      "routing": null
     },
     {
       "geo": null,
@@ -185,7 +508,7 @@
         "rir": "ripencc",
         "status": "allocated"
       },
-      "route": null
+      "routing": null
     },
     {
       "geo": null,
@@ -207,7 +530,27 @@
         "rir": "ripencc",
         "status": "allocated"
       },
-      "route": null
+      "routing": {
+        "moas": false,
+        "origins": [
+          {
+            "asn": 13335,
+            "name": null,
+            "org": "Cloudflare",
+            "rov": "valid",
+            "type": "hosting"
+          }
+        ],
+        "otherOriginSubprefix": true,
+        "parent": "2a00:1001::/32",
+        "partial": false,
+        "prefix": "2a00:1001::/48",
+        "rovInvalid": false,
+        "upstreams": [
+          6939
+        ],
+        "visibility": 0.95
+      }
     },
     {
       "geo": null,
@@ -229,7 +572,61 @@
         "rir": "ripencc",
         "status": "allocated"
       },
-      "route": null
+      "routing": {
+        "moas": false,
+        "origins": [
+          {
+            "asn": 13335,
+            "name": null,
+            "org": "Cloudflare",
+            "rov": "valid",
+            "type": "hosting"
+          }
+        ],
+        "otherOriginSubprefix": true,
+        "parent": "2a00:1001::/32",
+        "partial": false,
+        "prefix": "2a00:1001::/48",
+        "rovInvalid": false,
+        "upstreams": [
+          6939
+        ],
+        "visibility": 0.95
+      }
+    },
+    {
+      "geo": null,
+      "ip": "2a00:1001:1::1",
+      "network": null,
+      "registry": {
+        "cc": "DE",
+        "date": "2005-10-10",
+        "opaqueId": "r1",
+        "range": "2a00:1001:: - 2a00:1001:ffff:ffff:ffff:ffff:ffff:ffff",
+        "rir": "ripencc",
+        "status": "allocated"
+      },
+      "routing": {
+        "moas": false,
+        "origins": [
+          {
+            "asn": 15169,
+            "name": "GOOGLE",
+            "org": "Google LLC",
+            "rov": "not-found",
+            "type": "hosting"
+          }
+        ],
+        "otherOriginSubprefix": false,
+        "parent": null,
+        "partial": false,
+        "prefix": "2a00:1001::/32",
+        "rovInvalid": false,
+        "upstreams": [
+          6939
+        ],
+        "visibility": 0.95
+      }
     },
     {
       "geo": null,
@@ -243,21 +640,21 @@
         "rir": "ripencc",
         "status": "allocated"
       },
-      "route": null
+      "routing": null
     },
     {
       "geo": null,
       "ip": "2a00:10c8::",
       "network": null,
       "registry": null,
-      "route": null
+      "routing": null
     },
     {
       "geo": null,
       "ip": "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
       "network": null,
       "registry": null,
-      "route": null
+      "routing": null
     }
   ]
 }

@@ -5,15 +5,18 @@
 // colo's Cache API (immutable, keyed by build id); decompressed blocks are kept in a small byte-budgeted LRU of
 // Uint8Array only, so the isolate never holds parsed copies of the data (Workers isolates have 128 MB).
 import {address,ipBits,publicAddress} from '../public/ip-address.js';
-import {blockLocation,inflateRaw,lookup,parseIndex} from './ipdb-format.mjs';
+import {asnInfo,blockLocation,findRoute,inflateRaw,lookup,lookupIds,parseIndex,prefixKey,routeRecord,routingInfo} from './ipdb-format.mjs';
 import {summarizeNetwork,walkUp} from './rdap-ip.mjs';
 
 const MANIFEST_KEY='ipdb/manifest.json';
 const MANIFEST_MS=5*60*1000;
 const LRU_BYTES=16*1024*1024;
-// Workers Free allows 10 ms of CPU per request. Decompressing a 32 KiB block costs well under a millisecond, so a
+// Workers Free allows 10 ms of CPU per request. Decompressing a 32 KiB block costs about 0.33 ms (measured), so a
 // bulk request stops decompressing new blocks after this many and returns the rest as deferred.
-const BULK_BLOCK_BUDGET=12;
+const BULK_BLOCK_BUDGET=18;
+// A prefix answer walks parents and lists more-specifics; this bounds the blocks it may read.
+const PREFIX_BLOCK_BUDGET=24;
+const MORE_SPECIFICS=64;
 const BULK_MAX=10;
 const LIVE_SECONDS=24*3600;
 const headers={'X-Content-Type-Options':'nosniff'};
@@ -214,7 +217,7 @@ export async function ipBulk(request,env,context) {
     const ip=address(item.trim());
     if (!ip) { results[item]={error:'ipInvalid'}; continue; }
     try {
-      results[item]=await lookup(db.index,ip,load);
+      results[item]=await lookup(db.index,ip,load,{brief:true});
     } catch (error) {
       if (!error.deferred) throw error;
       results[item]={ip,deferred:true};
@@ -222,4 +225,86 @@ export async function ipBulk(request,env,context) {
   }
   // Visitor egress addresses: never cached, never logged.
   return Response.json({build:buildInfo(db.version),results},{headers:noStore});
+}
+
+async function limited(request,env) {
+  return env.IP_LOOKUP && !(await env.IP_LOOKUP.limit({key:clientKey(request)})).success;
+}
+async function database(env,origin) {
+  try { return await open(env,origin); } catch (error) { console.warn('IPDB unavailable',error.message); return null; }
+}
+const unavailable=()=>Response.json({error:'ipdbUnavailable'},{status:503,headers:noStore});
+const rateLimited=()=>Response.json({error:'ipRateLimit'},{status:429,headers:{...noStore,'Retry-After':'60'}});
+const cached=body=>Response.json(body,{headers:{...headers,'Cache-Control':'public, max-age=3600'}});
+
+// GET /api/prefix/{cidr}: the announced prefix itself or, when it is not announced, the most specific route covering
+// it; its covering routes; and the routes announced inside it.
+export async function prefixLookup(request,env) {
+  if (request.method!=='GET') return new Response(null,{status:405,headers:{...headers,Allow:'GET'}});
+  const url=new URL(request.url);
+  let raw='';
+  try { raw=decodeURIComponent(url.pathname.slice('/api/prefix/'.length)); } catch {}
+  const query=prefixKey(raw);
+  if (!query) return Response.json({error:'prefixInvalid'},{status:400,headers:noStore});
+  if (await limited(request,env)) return rateLimited();
+  const db=await database(env,url.origin);
+  if (!db) return unavailable();
+  const {load}=blockLoader(env,url.origin,db,PREFIX_BLOCK_BUDGET);
+  const {index}=db;
+  const v6=query.v6;
+  const covers=route=>route.len<=query.len && (v6
+    ? (route.start>>BigInt(128-route.len))===(query.start>>BigInt(128-route.len))
+    : route.len===0 || Math.floor(route.start/2**(32-route.len))===Math.floor(query.start/2**(32-route.len)));
+  try {
+    const exact=await findRoute(index,v6,query.start,query.len,load);
+    let at=exact?.index ?? -1;
+    if (!exact) {
+      // The interval index points at the most specific route covering the prefix's first address.
+      const ids=await lookupIds(index,query.text.split('/')[0],load);
+      let candidate=ids && ids.route!==0xffffffff ? ids.route : -1;
+      while (candidate>=0) {
+        const route=await routeRecord(index,v6,candidate,load);
+        if (!route) break;
+        if (covers(route)) { at=candidate; break; }
+        candidate=route.parent===0xffffffff ? -1 : route.parent;
+      }
+    }
+    const routing=at>=0 ? await routingInfo(index,v6,at,load) : null;
+    const parents=[];
+    let route=at>=0 ? await routeRecord(index,v6,at,load) : null;
+    while (route && route.parent!==0xffffffff && parents.length<8) {
+      route=await routeRecord(index,v6,route.parent,load);
+      if (route) parents.push(route.prefix);
+    }
+    const moreSpecifics={count:0,direct:[],truncated:false};
+    if (exact) {
+      moreSpecifics.count=exact.route.subtreeEnd-exact.index;
+      for (let i=exact.index+1;i<=exact.route.subtreeEnd && moreSpecifics.direct.length<MORE_SPECIFICS;i++) {
+        const child=await routeRecord(index,v6,i,load);
+        if (child.parent===exact.index) moreSpecifics.direct.push(child.prefix);
+        // Skip the child's own subtree: its routes are not direct children.
+        if (child.subtreeEnd>i) i=child.subtreeEnd;
+      }
+      moreSpecifics.truncated=moreSpecifics.direct.length>=MORE_SPECIFICS;
+    }
+    return cached({query:query.text,announced:Boolean(exact),routing,parents,moreSpecifics,build:buildInfo(db.version)});
+  } catch (error) {
+    if (!error.deferred) throw error;
+    return Response.json({error:'prefixTooLarge'},{status:503,headers:{...noStore,'Retry-After':'5'}});
+  }
+}
+
+// GET /api/asn/{asn}: registry, names, type, originated prefix counts and observed upstreams.
+export async function asnLookup(request,env) {
+  if (request.method!=='GET') return new Response(null,{status:405,headers:{...headers,Allow:'GET'}});
+  const url=new URL(request.url);
+  const raw=url.pathname.slice('/api/asn/'.length).replace(/^AS/i,'');
+  if (!/^[1-9]\d{0,9}$/.test(raw) || Number(raw)>4294967295) return Response.json({error:'asnInvalid'},{status:400,headers:noStore});
+  if (await limited(request,env)) return rateLimited();
+  const db=await database(env,url.origin);
+  if (!db) return unavailable();
+  const {load}=blockLoader(env,url.origin,db);
+  const info=await asnInfo(db.index,Number(raw),load);
+  if (!info) return Response.json({error:'asnNotFound',build:buildInfo(db.version)},{status:404,headers:{...headers,'Cache-Control':'public, max-age=3600'}});
+  return cached({...info,build:buildInfo(db.version)});
 }

@@ -46,8 +46,8 @@ function main() {
     key:`ipdb/v/${values.version}/ipdb.bin`,
     bytes:stats.bytes,indexRegionLen:stats.indexRegionLen,buildId:stats.buildId,createdUnix:stats.createdUnix,
     openData:stats.openData,
-    counts:{v4Intervals:stats.v4Intervals,v6Intervals:stats.v6Intervals,registryEntries:stats.registryEntries,
-      attributeEntries:stats.attributeEntries},
+    counts:Object.fromEntries(['v4Intervals','v6Intervals','registryEntries','attributeEntries','v4Routes','v6Routes','asns']
+      .filter(key=>Number.isFinite(stats[key])).map(key=>[key,stats[key]])),
     sources:stats.sources.map(({name,license,sha256})=>({name,license,sha256})),
   };
   const keep=retain(versions,values.version);

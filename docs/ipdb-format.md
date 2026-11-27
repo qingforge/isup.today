@@ -60,20 +60,42 @@ Every data block decompresses to at most 32 KiB (the build's `--block` setting; 
 |---|---|---|
 | 1 | IV4 | IPv4 intervals, 20-byte records: `start u32 · reg u32 · geo u32 · attr u32 · route u32` |
 | 2 | IV6 | IPv6 intervals, 24-byte records: `start_hi u64 · reg u32 · geo u32 · attr u32 · route u32` |
+| 3 | R4 | IPv4 routes, 24-byte records: `start u32 · len u8 · flags u8 · visibility u16 · parent u32 · subtree_end u32 · orig u32 · ups u32` (key: start) |
+| 4 | R6 | IPv6 routes, 36-byte records: `start_hi u64 · start_lo u64 ·` then the same fields as R4 (key: start_hi) |
+| 5 | DORIG | origin-set dictionary |
+| 6 | DUPS | upstream-set dictionary |
 | 7 | DREG | registry dictionary |
 | 8 | DGEO | geolocation dictionary (omitted while empty) |
 | 9 | DATTR | network-attribute dictionary |
+| 10 | ASN | ASN index, 8-byte records: `asn u32 · info u32` (key: asn; `info` is a DASN id) |
+| 11 | DASN | ASN information dictionary |
 
-Reserved for later phases (docs/ip-intelligence-plan.zh-CN.md):
+A reader must ignore sections it does not know. A fixed-size record `i` is record `i % records_per_block` of block `i / records_per_block`.
 
-| Id | Name | Contents |
+### Route sections
+
+- **Order**: routes sort by (start, length). This is a pre-order walk of each family's prefix tree, so a route's more-specifics are the records `index+1 ..= subtree_end`.
+- **parent**: the index of the nearest covering route, or `0xFFFFFFFF` if there is none.
+- **Interval link**: the interval sections' `route` field is the index of the most specific route covering the interval.
+- **Exact-prefix lookups**: block keys are starts only, and a run of equal starts can cross blocks. A reader takes the last record whose `(start, len)` ≤ the target, stepping back across blocks while it is past the target.
+- **visibility**: the share of full-table peers that see the route, in permille. A full-table peer announces at least 90% of the largest peer's prefix count.
+
+`flags`:
+
+| Bit | Name | Meaning |
 |---|---|---|
-| 3, 4 | R4, R6 | nested route prefixes |
-| 5 | ORIG | origin sets |
-| 6 | UPS | upstream sets |
-| 10 | ASN | ASN table |
+| 1 | `moas` | more than one origin AS |
+| 2 | `rovInvalid` | some origin is RPKI-invalid |
+| 4 | `otherOriginSubprefix` | the primary origin differs from that of the covering route |
+| 32 | `partial` | seen by less than 30% of full-table peers |
 
-A reader must ignore sections it does not know.
+### What is built into the routing layer
+
+- **Collectors**: RIPE RIS rrc00 and RouteViews route-views2 full tables; RIS rrc01 is used if RouteViews is unavailable.
+- **Which routes are kept**: routes seen by at least 2 full-table peers.
+- **Origins**: taken from clean AS_SEQUENCE paths, with prepending removed. Paths that contain bogon ASNs are skipped. An origin is listed when it holds at least 2% of the votes; at most 4 are kept.
+- **ROV**: follows RFC 6811 against rpki-client's published VRPs.
+- **Upstreams**: the second-to-last ASN of the paths, ranked by how many peers carry them. These are neighbours as seen from the collectors, which can include peers as well as transit providers.
 
 ### Interval sections
 
@@ -88,13 +110,23 @@ A reader must ignore sections it does not know.
 - Each entry is `len u16 · UTF-8 JSON`. Entries never span blocks.
 - Id = `(block_no + 1) << 16 | byte offset in block`, so id 0 means "none". A lookup decodes only the entries it hits.
 
-### Values (P0)
+### Values
 
 | Dictionary | Shape |
 |---|---|
 | DREG, RIR delegation | `{"rir","cc","status","date","range","opaqueId"}` from the delegated-extended files |
 | DREG, IANA special-purpose ranges | `{"special","rfc","globallyReachable"}`. These take priority over RIR data |
 | DATTR | `{"cloud":{"provider","region","services"}}` from the providers' published ranges |
+| DORIG | `[{"asn","name","org","type","rov","share"?}]`, origins sorted by peers. `share` is present only when there are several origins. `rov` is `valid`, `invalid` or `not-found` |
+| DUPS | `[asn, …]`, at most 8 |
+| DASN | `{"asn","name","org","rir","cc","date","type","peeringdb","prefixes":{"v4","v6"},"upstreams":[{"asn","name","org"}]}` |
+
+ASN names:
+
+- **name**: the `as-name` from RIPE, APNIC and AFRINIC aut-num objects.
+- **org**: the registry's `org-name`, else the PeeringDB network name, else the aut-num's first `descr` unless it looks like a postal address.
+- **type**: `hosting` or `isp`, from the ip-api.dev ASN dataset.
+- **peeringdb**: PeeringDB's `info_type`.
 
 ## Manifest
 
