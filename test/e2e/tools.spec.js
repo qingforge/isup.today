@@ -127,9 +127,14 @@ test('the IP tool shows origin AS, operator and RPKI from the IP database', asyn
     ip: '8.8.8.8', registry: {rir: 'arin', cc: 'US'}, geo: null, network: null,
     routing: {prefix: '8.8.8.0/24', visibility: 1, moas: false, rovInvalid: false, otherOriginSubprefix: false, partial: false,
       origins: [{asn: 15169, name: null, org: 'Google LLC', type: 'hosting', rov: 'valid'}]}}}}}));
+  await page.route('**/api/ip/8.8.8.8?live=1', route => route.fulfill({json: {ip: '8.8.8.8', registry: {rir: 'arin', cc: 'US'},
+    live: {registration: {handle: 'NET-8-8-8-0-2', name: 'GOGL', type: 'DIRECT ALLOCATION', country: null, registrant: 'Google LLC',
+      range: '8.8.8.0 - 8.8.8.255', source: 'rdap.arin.net'}}}}));
   await page.goto('/#tools/ip?target=8.8.8.8');
   const facts = page.locator('.ip-ownership-facts').first();
   await expect(facts.locator('> div', {hasText: '起源 ASN'})).toContainText('AS15169', {timeout: 20000});
+  await expect(facts.locator('> div', {hasText: '登记网络名称'})).toContainText('GOGL');
+  await expect(facts.locator('> div', {hasText: '登记网络名称'})).toContainText('RDAP · rdap.arin.net · isup.today');
   await expect(facts.locator('> div', {hasText: '起源 ASN'})).toContainText('isup.today IPDB');
   await expect(facts.locator('> div', {hasText: '路由前缀'})).toContainText('8.8.8.0/24');
   await expect(facts).toContainText('Google LLC');
