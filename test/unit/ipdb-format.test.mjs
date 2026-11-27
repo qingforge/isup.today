@@ -37,8 +37,8 @@ test('a lookup reads a bounded number of blocks', async () => {
   const index=parseIndex(file);
   const {load,reads}=loader(index);
   await lookup(index,'8.5.7.9',load);
-  // interval, registry, attributes, route, parent route, origins, upstreams
-  assert.ok(reads()<=7, reads()+' blocks');
+  // interval, registry, geo, attributes, route, parent route, origins, upstreams
+  assert.ok(reads()<=8, reads()+' blocks');
 });
 
 test('brief lookups skip upstreams and the parent route', async () => {
@@ -49,7 +49,8 @@ test('brief lookups skip upstreams and the parent route', async () => {
   const {upstreams,parent,...rest}=full.routing;
   assert.deepEqual(brief.routing,rest);
   assert.ok(upstreams.length && parent);
-  assert.ok(reads()<=5, reads()+' blocks');
+  // interval, registry, geo, attributes, route, origins
+  assert.ok(reads()<=6, reads()+' blocks');
 });
 
 test('ASN records match the Rust writer', async () => {

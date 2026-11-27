@@ -352,9 +352,10 @@ impl<'a> Reader<'a> {
             if key_at(mid) <= key { lo = mid } else { hi = mid }
         }
         let base = lo * size + if family == Family::V4 { 4 } else { 8 };
+        // Records store the four published layers (registry, geo, attributes, route) in that order.
         let mut ids = [0u32; LAYERS];
-        for (layer, slot) in ids.iter_mut().enumerate() {
-            *slot = u32_at(&raw, base + layer * 4);
+        for (i, layer) in [REG, GEO, ATTR, ROUTE].into_iter().enumerate() {
+            ids[layer] = u32_at(&raw, base + i * 4);
         }
         Ok(Some(Hit { ids }))
     }

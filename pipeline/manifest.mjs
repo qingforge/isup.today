@@ -45,7 +45,7 @@ function main() {
   versions[values.version]={
     key:`ipdb/v/${values.version}/ipdb.bin`,
     bytes:stats.bytes,indexRegionLen:stats.indexRegionLen,buildId:stats.buildId,createdUnix:stats.createdUnix,
-    openData:stats.openData,
+    openData:stats.openData,layers:stats.layers,quality:stats.quality,
     counts:Object.fromEntries(['v4Intervals','v6Intervals','registryEntries','attributeEntries','v4Routes','v6Routes','asns']
       .filter(key=>Number.isFinite(stats[key])).map(key=>[key,stats[key]])),
     sources:stats.sources.map(({name,license,sha256})=>({name,license,sha256})),

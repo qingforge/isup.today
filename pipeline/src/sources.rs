@@ -239,7 +239,12 @@ impl CloudRanges {
             regions.sort();
             services.sort();
             let region = if regions.len() == 1 { Some(regions[0].clone()) } else { None };
-            let value = json!({"cloud": {"provider": provider, "region": region, "services": services}});
+            // Cloudflare announces all of its published ranges by anycast from every location.
+            let value = if provider == "Cloudflare" {
+                json!({"cloud": {"provider": provider, "region": region, "services": services, "anycast": true}})
+            } else {
+                json!({"cloud": {"provider": provider, "region": region, "services": services}})
+            };
             let list = samples.entry(provider.clone()).or_default();
             if list.len() < 3 {
                 list.push(format_ip(family, start));

@@ -794,6 +794,23 @@ Actions runner 运行在云主机上，可以访问 `169.254.169.254` 这类元�
 - 每次冷启动的批量查询，在免费计划的 CPU 预算内约能完成 4 个 IP，其余返回 `deferred`，由前端最多重试 3 次（此时块已在 isolate 中缓存）。
 - ASPA 已读入（计数写在 manifest 中），路径校验留到后续阶段。
 
+### 14.3 P2 实施记录（2026-11-27）
+
+已完成：
+
+| 项 | 实现 |
+|---|---|
+| 来源 | DB-IP Lite City（约 780 万行，CC BY 4.0）、IP2Location LITE DB11、IPinfo Lite（后两者需要 token，CC BY-SA 4.0）、运营商 geofeed（Starlink、DigitalOcean、Linode、Apple Private Relay）、RIR 登记国家。月度大文件用 Actions 缓存，按月更新 |
+| 融合 | 每个来源单独占一个覆盖层，扒平后逐区间裁决：①Cloudflare 官方段标为 anycast；②运营商 geofeed 直接采用；③两库城市相距 ≤ 50 km 时取中点（db-agree）；④两库省份相同则给省级；⑤国家加权投票（每个库 2 分，登记国家 1 分，胜者至少 2 分且不少于第二名 2 倍），其他信号都一致时保留单库城市（db-single）；⑥退回登记国家并标记冲突。特殊用途地址不给位置 |
+| 真值校验 | 每次构建都用约 1.5 万个 RIPE Atlas 在线探针的位置计算精度，写入 manifest；国家准确率低于 85% 时不发布。只用 DB-IP 时实测：国家 97.1%，城市中位误差 15.3 km，72% 在 100 km 以内 |
+| 体积与资源 | 单版本约 77 MB（只有 DB-IP 时），构建约 90 秒，峰值内存约 3.6 GB。覆盖层的 claim 和事件压缩到 24 B 和 16 B |
+| 前端 | 位置、云网段和 ASN 分类改为来自数据库，显示误差半径和来源；anycast 地址显示为“多地宣告”。静态文件 `cloud-ip-ranges.json` 和 `asn-types.json` 已下线，ASN 数据集移到 `pipeline/data/` |
+
+与计划的差异：
+
+- Anycast Census 的许可是 CC BY-NC-SA 4.0，非商业条款与地理层的 CC BY-SA 不兼容，因此不使用。anycast 目前只来自 Cloudflare 官方段，加上 P3 的实测证伪。
+- 全量 WHOIS geofeed 发现、中国 netname 省级映射和云 Region 坐标表推迟：geofeed 发现依赖 P3 的抽检信誉机制；后两项需要人工维护的表。
+
 ## 15. 已知限制
 
 1. **住宅代理无法识别**，没有免费数据源能覆盖。

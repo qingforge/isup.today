@@ -1,22 +1,16 @@
 IP network classification sources
 
-asn-types.json is an adaptation of the ip-api.dev Free ASN Dataset
-(release 2026.08.12). Only the hosting and ISP classes and ASN numbers
-are retained. Licensed CC BY 4.0:
-https://creativecommons.org/licenses/by/4.0/
-https://github.com/ip-api-dev/free-datasets
-https://ip-api.dev/
-
-Upstream acknowledgments for the ASN dataset:
-CAIDA AS Organizations: https://www.caida.org/catalog/datasets/as-organizations/
-NRO / Regional Internet Registries: https://www.nro.net/about/rirs/statistics/
-University of Oregon RouteViews Project: https://www.routeviews.org/
-
-cloud-ip-ranges.json contains consolidated published ranges for AWS,
-Google Cloud and Cloudflare, collected November 23, 2026 (Pacific time):
-https://ip-ranges.amazonaws.com/ip-ranges.json
-https://www.gstatic.com/ipranges/cloud.json
-https://www.cloudflare.com/ips/
+The site's IP database (/api/ip, built by pipeline/) uses, among others:
+- the ip-api.dev Free ASN Dataset (pipeline/data/asn-types.json, hosting and ISP
+  classes only), CC BY 4.0, https://github.com/ip-api-dev/free-datasets
+- IP Geolocation by DB-IP, https://db-ip.com, CC BY 4.0
+- IP2Location LITE data, https://lite.ip2location.com, CC BY-SA 4.0
+- IPinfo Lite, https://ipinfo.io, CC BY-SA 4.0
+- RIPE RIS and RouteViews routing data, rpki-client VRPs, RIR statistics and
+  whois data, PeeringDB, published cloud ranges and operator geofeeds.
+Because it includes CC BY-SA sources, the database's geolocation layer is
+offered under CC BY-SA 4.0. The full source list with licences is published
+at /api/ipdb/manifest.
 
 apple-relay.json contains consolidated IPv4/IPv6 egress prefixes
 from Apple's iCloud Private Relay geofeed, collected November 23, 2026

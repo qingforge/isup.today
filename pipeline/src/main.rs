@@ -2,7 +2,7 @@
 //!
 //!   ipdb build   --src DIR --asn-types FILE --out FILE --stats FILE [--open-data] [--block BYTES]
 //!   ipdb lookup  FILE IP|ASn...
-//!   ipdb verify  FILE --golden FILE --stats FILE [--previous FILE] [--max-bytes N]
+//!   ipdb verify  FILE --golden FILE --stats FILE [--previous FILE] [--max-bytes N] [--probes FILE]
 //!   ipdb fixture DIR
 //!
 //! Source directory layout (pipeline/fetch-light.sh writes it): the files listed in SOURCES, `vrps.json`,
@@ -12,7 +12,9 @@ use anyhow::{bail, ensure, Context, Result};
 use flate2::read::MultiGzDecoder;
 use ipdb::format::{self, Reader, DEFAULT_BLOCK};
 use ipdb::routing::{self, Route, Rov};
+use ipdb::geo::GeoData;
 use ipdb::{asn_json, assemble, lookup_json, path, sources, AsnData, Claims, Routing};
+use std::io::BufReader;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap};
@@ -74,7 +76,35 @@ const SOURCES: &[Source] = &[
     opt("apnic-organisation", "apnic.db.organisation.gz", "APNIC whois terms of use"),
     opt("afrinic-db", "afrinic.db.gz", "AFRINIC whois terms of use"),
     opt("peeringdb-net", "peeringdb-net.json", "PeeringDB Acceptable Use Policy"),
+    req("dbip-city-lite", "dbip-city-lite.csv.gz", "CC BY 4.0, IP Geolocation by DB-IP (https://db-ip.com)"),
+    opt("ip2location-lite-db11", "ip2location-lite-db11.csv", "CC BY-SA 4.0, IP2Location LITE (https://lite.ip2location.com)"),
+    opt("ipinfo-lite", "ipinfo-lite.csv.gz", "CC BY-SA 4.0, IPinfo Lite (https://ipinfo.io)"),
+    opt("geofeed-starlink", "geofeed-starlink.csv", "Starlink geofeed (RFC 8805)"),
+    opt("geofeed-digitalocean", "geofeed-digitalocean.csv", "DigitalOcean geofeed (RFC 8805)"),
+    opt("geofeed-linode", "geofeed-linode.csv", "Akamai Linode geofeed (RFC 8805)"),
+    opt("geofeed-apple-private-relay", "geofeed-apple-private-relay.csv", "Apple iCloud Private Relay egress ranges"),
 ];
+
+/// Reads the geolocation sources; the city database is required, the rest are added when present.
+fn load_geo(src: &Path) -> Result<GeoData> {
+    let mut geo = GeoData::default();
+    let gz = |name: &str| -> Result<BufReader<MultiGzDecoder<std::fs::File>>> { Ok(BufReader::new(MultiGzDecoder::new(std::fs::File::open(src.join(name))?))) };
+    geo.dbip(gz("dbip-city-lite.csv.gz")?)?;
+    ensure!(geo.rows[ipdb::geo::DBIP] > 1_000_000, "DB-IP has only {} rows", geo.rows[ipdb::geo::DBIP]);
+    if src.join("ip2location-lite-db11.csv").exists() {
+        geo.ip2location(BufReader::new(std::fs::File::open(src.join("ip2location-lite-db11.csv"))?))?;
+    }
+    if src.join("ipinfo-lite.csv.gz").exists() {
+        geo.ipinfo(gz("ipinfo-lite.csv.gz")?)?;
+    }
+    for name in ["starlink", "digitalocean", "linode", "apple-private-relay"] {
+        let p = src.join(format!("geofeed-{name}.csv"));
+        if p.exists() {
+            geo.geofeed(name, BufReader::new(std::fs::File::open(p)?))?;
+        }
+    }
+    Ok(geo)
+}
 
 fn read(dir: &Path, file: &str) -> Result<String> {
     std::fs::read_to_string(dir.join(file)).with_context(|| format!("reading source {file}"))
@@ -169,6 +199,8 @@ fn build(args: &[String]) -> Result<()> {
 
     // RIBs parse in parallel with the rest of the source handling.
     let rib_paths: Vec<String> = ribs.iter().map(|p| p.to_string_lossy().to_string()).collect();
+    let geo_src = src.clone();
+    let geo_handle = std::thread::spawn(move || load_geo(&geo_src));
     let rib_handle = std::thread::spawn(move || -> Result<Vec<routing::RibAgg>> {
         std::thread::scope(|s| {
             let handles: Vec<_> = rib_paths.iter().map(|p| s.spawn(move || routing::parse_rib(p))).collect();
@@ -223,8 +255,9 @@ fn build(args: &[String]) -> Result<()> {
     let (v4, v6, full4, full6) = routing::route_tables(routing::merge(parts), &vrps);
     ensure!(v4.len() > 500_000 && v6.len() > 100_000, "routing table too small: {} IPv4 / {} IPv6", v4.len(), v6.len());
 
+    let geo = geo_handle.join().expect("geo thread panicked")?;
     let created = now();
-    let assembled = assemble(claims, Routing { v4, v6 }, &asns, open_data, created, block)?;
+    let assembled = assemble(claims, Routing { v4, v6 }, geo, &asns, open_data, created, block)?;
     let built = format::write(assembled.inputs)?;
     std::fs::write(&out, &built.bytes)?;
 
@@ -294,10 +327,23 @@ fn verify(args: &[String]) -> Result<()> {
             }
         }
     }
+    // Quality against RIPE Atlas probe positions, written into the stats (and so into the manifest).
+    if let Some(probes) = option(args, "--probes").filter(|p| Path::new(p).exists()) {
+        let quality = geo_quality(&reader, &std::fs::read_to_string(probes)?)?;
+        eprintln!("geo quality: {quality}");
+        let checked = quality["countryChecked"].as_u64().unwrap_or(0);
+        let accuracy = quality["countryAccuracy"].as_f64().unwrap_or(0.0);
+        if checked >= 500 && accuracy < 0.85 {
+            failures.push(format!("country accuracy {accuracy:.3} on {checked} Atlas probes is below 0.85"));
+        }
+        let mut updated = stats.clone();
+        updated["quality"] = quality;
+        std::fs::write(required(args, "--stats")?, serde_json::to_string_pretty(&updated)?)?;
+    }
     if let Some(previous) = option(args, "--previous").filter(|p| Path::new(p).exists()) {
         let previous: Value = serde_json::from_str(&std::fs::read_to_string(previous)?)?;
-        // Interval counts are only comparable between builds with the same layers (P0 builds had no routes).
-        let same_layers = previous["v4Routes"].is_number() == stats["v4Routes"].is_number();
+        // Interval counts are only comparable between builds with the same layers (older builds recorded none).
+        let same_layers = previous["layers"].is_array() && previous["layers"] == stats["layers"];
         for key in ["v4Intervals", "v6Intervals", "registryEntries", "attributeEntries", "v4Routes", "v6Routes", "asns"] {
             if key.ends_with("Intervals") && !same_layers {
                 continue;
@@ -317,6 +363,60 @@ fn verify(args: &[String]) -> Result<()> {
         }
         bail!("{} verification failure(s)", failures.len())
     }
+}
+
+fn haversine_km(a: (f64, f64), b: (f64, f64)) -> f64 {
+    let (la1, lo1, la2, lo2) = (a.0.to_radians(), a.1.to_radians(), b.0.to_radians(), b.1.to_radians());
+    let h = ((la2 - la1) / 2.0).sin().powi(2) + la1.cos() * la2.cos() * ((lo2 - lo1) / 2.0).sin().powi(2);
+    6371.0 * 2.0 * h.sqrt().asin()
+}
+
+/// Compares the geo layer with RIPE Atlas probes (one JSON object per line: address_v4, country_code, geometry).
+/// Probe positions are set by their hosts, so this is an estimate of accuracy, not an exact score.
+fn geo_quality(reader: &Reader, probes: &str) -> Result<Value> {
+    let (mut checked, mut correct, mut errors) = (0u64, 0u64, Vec::new());
+    let mut by_rule: BTreeMap<String, (u64, u64, Vec<f64>)> = BTreeMap::new();
+    for line in probes.lines() {
+        let Ok(p) = serde_json::from_str::<Value>(line) else { continue };
+        let (Some(ip), Some(cc)) = (p["address_v4"].as_str(), p["country_code"].as_str()) else { continue };
+        let coords = p["geometry"]["coordinates"].as_array().and_then(|c| Some((c.get(1)?.as_f64()?, c.first()?.as_f64()?)));
+        let Ok(result) = lookup_json(reader, ip) else { continue };
+        let geo = &result["geo"];
+        let Some(got) = geo["cc"].as_str() else { continue };
+        let rule = geo["rule"].as_str().unwrap_or("").to_owned();
+        let entry = by_rule.entry(rule).or_default();
+        checked += 1;
+        entry.0 += 1;
+        if got.eq_ignore_ascii_case(cc) {
+            correct += 1;
+            entry.1 += 1;
+        }
+        if let (Some(truth), Some(lat), Some(lon)) = (coords, geo["lat"].as_f64(), geo["lon"].as_f64()) {
+            if geo["level"] == "city" {
+                let d = haversine_km(truth, (lat, lon));
+                errors.push(d);
+                entry.2.push(d);
+            }
+        }
+    }
+    let median = |v: &mut Vec<f64>| -> Option<f64> {
+        if v.is_empty() { return None; }
+        v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        Some((v[v.len() / 2] * 10.0).round() / 10.0)
+    };
+    let within = |v: &[f64], km: f64| if v.is_empty() { None } else { Some(((v.iter().filter(|&&d| d <= km).count() as f64 / v.len() as f64) * 1000.0).round() / 1000.0) };
+    let (w25, w100) = (within(&errors, 25.0), within(&errors, 100.0));
+    let rules: BTreeMap<String, Value> = by_rule.into_iter().map(|(rule, (n, ok, mut e))| {
+        let w = within(&e, 100.0);
+        (rule, json!({"probes": n, "countryAccuracy": (ok as f64 / n.max(1) as f64 * 1000.0).round() / 1000.0,
+            "cityMedianKm": median(&mut e), "cityWithin100Km": w}))
+    }).collect();
+    Ok(json!({
+        "source": "RIPE Atlas connected probes (IPv4)", "countryChecked": checked,
+        "countryAccuracy": (correct as f64 / checked.max(1) as f64 * 1000.0).round() / 1000.0,
+        "cityChecked": errors.len(), "cityMedianKm": median(&mut errors), "cityWithin25Km": w25, "cityWithin100Km": w100,
+        "byRule": rules,
+    }))
 }
 
 /// Writes a small database with tiny blocks (several per section) plus the expected lookups, for the JS tests.
@@ -370,7 +470,12 @@ fn fixture(args: &[String]) -> Result<()> {
     routing::link(&mut v4);
     routing::link(&mut v6);
 
-    let assembled = assemble(claims, Routing { v4, v6 }, &asns, true, 1_800_000_000, 512)?;
+    let mut geo = GeoData::default();
+    geo.dbip("8.0.0.0,8.4.255.255,NA,US,Virginia,Ashburn,39.04,-77.49\n8.5.0.0,8.5.255.255,NA,US,Virginia,Ashburn,39.04,-77.49\n1.1.1.0,1.1.1.255,OC,AU,Queensland,Brisbane,-27.47,153.02\n2a00:1001::,2a00:1001:ffff:ffff:ffff:ffff:ffff:ffff,EU,DE,Hesse,Frankfurt,50.11,8.68\n".as_bytes())?;
+    geo.ip2location("\"281470815961088\",\"281470816026623\",\"US\",\"United States\",\"Virginia\",\"Ashburn\",\"39.05\",\"-77.48\",\"20147\",\"-05:00\"\n".as_bytes())?;
+    geo.ipinfo("network,country,country_code,continent,continent_code,asn,as_name,as_domain\n8.0.0.0/8,United States,US,North America,NA,AS3356,Level 3,lumen.com\n".as_bytes())?;
+    geo.geofeed("example", "8.5.7.0/24,US,US-NY,New York,\n".as_bytes())?;
+    let assembled = assemble(claims, Routing { v4, v6 }, geo, &asns, true, 1_800_000_000, 512)?;
     let built = format::write(assembled.inputs)?;
     std::fs::create_dir_all(&dir)?;
     std::fs::write(dir.join("ipdb-mini.bin"), &built.bytes)?;

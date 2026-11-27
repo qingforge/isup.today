@@ -70,7 +70,7 @@ function renderResult(ip,data,formatLocation) {
     ['ipRegistryAllocation',registration.get('nettype') || registration.get('status'),registry,'confirmed'],
     ['ipOperatorGeofeed',geofeedValue(data.geofeed),data.geofeed?.feed?.url ? 'Geofeed · '+new URL(data.geofeed.feed.url).hostname : 'Geofeed',
       data.geofeed?.status==='found'?'confirmed':'missing'],
-    ['ipGeoTitleSummary',location?formatLocation(location):null,factSource.geo,'estimate'],
+    ['ipGeoTitleSummary',location?formatLocation(location):null,data.geoSource || factSource.geo,'estimate'],
   ]));
   if (data.lists?.length) {
     article.append(node('h3',t('exitSecurity'),'ip-ownership-list-heading'),factRows(data.lists.map(({label,match,date,availability,range})=>{

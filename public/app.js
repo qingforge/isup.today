@@ -1194,22 +1194,6 @@ function lookupSection(label, action) {
 function originAsns(data) {
   return Array.isArray(data?.asns) ? data.asns.filter(asn=>/^\d+$/.test(String(asn))) : [];
 }
-let rangeData;
-let asnTypes;
-function loadAsnTypes() {
-  asnTypes ||= json('/data/asn-types.json').catch(error=>{
-    asnTypes=undefined;
-    throw error;
-  });
-  return asnTypes;
-}
-function cloudRanges() {
-  rangeData ||= json('/data/cloud-ip-ranges.json').catch(error=>{
-    rangeData=undefined;
-    throw error;
-  });
-  return rangeData;
-}
 // The site's IP database (POST /api/ip/bulk). Lookups made within a short window are sent together, at most ten per
 // request. Resolves to the database record, or null when the database is unavailable so callers fall back to the
 // bundled snapshots. Addresses sent here are not logged or cached by the Worker.
@@ -1217,6 +1201,7 @@ const ipdbPending=[];
 const ipdbResults=new Map();
 let ipdbTimer=null;
 let ipdbDownUntil=0;
+let ipdbBuild=null;
 function ipdbProfile(ip) {
   if (Date.now()<ipdbDownUntil) return Promise.resolve(null);
   if (!ipdbResults.has(ip)) {
@@ -1239,7 +1224,11 @@ async function flushIpdb() {
   try {
     const response=await fetch('/api/ip/bulk',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',
       referrerPolicy:'no-referrer',body:JSON.stringify({ips:[...new Set(batch.map(item=>item.ip))]}),signal:AbortSignal.timeout(9000)});
-    if (response.ok) results=(await response.json())?.results || null;
+    if (response.ok) {
+      const body=await response.json();
+      results=body?.results || null;
+      ipdbBuild=body?.build || ipdbBuild;
+    }
     else if (response.status===503) ipdbDownUntil=Date.now()+60000;
   } catch {}
   for (const item of batch) {
@@ -1292,8 +1281,18 @@ function rpkiSummary(route) {
   return origins.map(origin=>'AS'+origin.asn+' · '+t(rpkiKeys[origin.rov] || 'scoreUnknown')).join(' · ');
 }
 const ipdbRoutingSource='isup.today IPDB · RIS / RouteViews · rpki-client';
+// Location: the IP database's fused estimate (operator geofeeds, DB-IP, IP2Location, IPinfo, registry), with
+// RIPEstat's MaxMind GeoLite answer as the fallback when the database has none.
+const geoSourceNames={dbip:'DB-IP',ip2location:'IP2Location LITE',ipinfo:'IPinfo Lite',registry:'RIR',cloud:'Cloudflare'};
+function geoSourceLabel(geo) {
+  const names=(geo.sources || []).map(source=>source.startsWith('geofeed:')?'Geofeed · '+source.slice(8):geoSourceNames[source] || source);
+  return 'isup.today IPDB · '+names.join(' / ');
+}
 function geoInfo(ip) {
   return memoRequest(geoCache,ip,async()=>{
+    const geo=(await ipdbProfile(ip).catch(()=>null))?.geo;
+    if (geo?.level==='anycast') return {countries:[],city:'',anycast:true,source:geoSourceLabel(geo),geo};
+    if (geo?.cc) return {countries:[geo.cc],city:geo.city || geo.region || '',radiusKm:geo.radiusKm,source:geoSourceLabel(geo),geo};
     const response=await ripe('maxmind-geo-lite',ip);
     const {data}=response;
     const locations=(data.located_resources || []).flatMap(resource=>resource.locations || []);
@@ -1309,17 +1308,15 @@ function peeringDbType(asn) {
   return memoRequest(peeringCache,String(asn),()=>json('/api/tools/asn?asn='+encodeURIComponent(asn)));
 }
 async function networkEvidence(ip) {
-  const [routing, types, database]=await Promise.allSettled([routingInfo(ip),loadAsnTypes(),ipdbProfile(ip)]);
+  const [routing, database]=await Promise.allSettled([routingInfo(ip),ipdbProfile(ip)]);
   const record=database.status==='fulfilled' ? database.value : null;
-  // Published cloud ranges come from the IP database; the bundled snapshot is only a fallback.
-  let ranges=null;
-  if (!record) ranges=await cloudRanges().catch(()=>null);
+  // Published cloud ranges and ASN classes both come from the IP database.
   const cloud=record?.network?.cloud;
-  const matches=record ? (cloud ? [{name:cloud.provider,region:cloud.region}] : []) : ranges ? matchingRanges(ip,ranges) : [];
+  const matches=cloud ? [{name:cloud.provider,region:cloud.region}] : [];
   const asns=originAsns(valueOf(routing));
-  const snapshot=types.status==='fulfilled' ? types.value : null;
-  const hosting=asns.filter(asn=>snapshot?.hosting.includes(Number(asn)));
-  const access=asns.filter(asn=>snapshot?.isp.includes(Number(asn)));
+  const origins=routing.status==='fulfilled' ? routing.value?.routing?.origins || [] : [];
+  const hosting=origins.filter(origin=>origin.type==='hosting').map(origin=>String(origin.asn));
+  const access=origins.filter(origin=>origin.type==='isp').map(origin=>String(origin.asn));
   let kind='scoreUnknown';
   let evidence='ipNetworkEvidenceUnknown';
   let peeringType='';
@@ -1349,7 +1346,7 @@ async function networkEvidence(ip) {
   }
   return {kind,evidence,cloud:matches.map(item=>item.region ? item.name+' · '+item.region : item.name).join('、'),
     cloudNames:matches.map(item=>item.name),cloudRegion:matches[0]?.region || null,peeringType,
-    rangesAvailable:Boolean(record || ranges),hosting,access,version:snapshot?.version,
+    rangesAvailable:Boolean(record),hosting,access,version:ipdbBuild?.version,
     asnClass:hosting.length && access.length?'mixed':hosting.length?'hosting':access.length?'isp':null};
 }
 // Public lists are matched in the browser so egress addresses are not sent anywhere for this.
@@ -1472,7 +1469,7 @@ async function lookupIpOwnership(ip,signal) {
   const fromIpdb=routing.value?.source==='ipdb';
   const responses={
     whois:whois.value?.whois,rdap:whois.value?.rdap,routing:fromIpdb?undefined:routing.value,
-    ipdb:fromIpdb?routing.value.routing:undefined,geo:geo.value?.response,
+    ipdb:await ipdbProfile(ip).catch(()=>null) || undefined,geo:geo.value?.response,
   };
   const available=Boolean(data || whois.value?.whois || geo.value || reverse.value || network.value?.cloud);
   const findings=lists.value || relayFindings(ip,null);
@@ -1490,7 +1487,7 @@ async function lookupIpOwnership(ip,signal) {
   const listed=findings.some(item=>item.match===true);
   return {available:available || listed || feed?.status==='found',profile,geofeed:feed ? {...feed,place:feed.entry ? placeLabel(feed.entry) : ''} : null,partial:[routing,geo,network,reverse].some(result=>result.status==='rejected') || !whois.value?.fields.size,
     prefix:data?.prefix,asns,operators,registration:whois.value?.fields || new Map(),registrationSource:whois.value?.source,
-    routingSource:fromIpdb?ipdbRoutingSource:null,rpki:fromIpdb?rpkiSummary(routing.value):null,
+    routingSource:fromIpdb?ipdbRoutingSource:null,rpki:fromIpdb?rpkiSummary(routing.value):null,geoSource:geo.value?.source || null,
     location:geo.value,ptr:reverse.value,network:network.value,responses,
     lists:findings};
 }
@@ -1760,7 +1757,8 @@ mountSplit({readEcho,openManual,exitColor,egressMetadata});
 mountIpOwnership({
   normalize:input=>{const ip=address(input);return publicAddress(ip)?ip:null;},
   lookup:lookupIpOwnership,
-  formatLocation:location=>[countryList(location.countries),location.city].filter(Boolean).join(' · '),
+  formatLocation:location=>location.anycast ? t('ipGeoAnycast') :
+    [countryList(location.countries),location.city,location.radiusKm?'±'+location.radiusKm+' km':''].filter(Boolean).join(' · '),
 });
 renderBaseline();
 renderProbeResults();
