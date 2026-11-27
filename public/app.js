@@ -1432,7 +1432,22 @@ const ipRdapAuthorities={
   lacnic:'https://rdap.lacnic.net/rdap/',
   ripe:'https://rdap.db.ripe.net/',
 };
+// Registration details: the site's live RDAP lookup first (server side, cached per /24 or /48, with RIPEstat as its
+// own fallback); the browser's RIPEstat whois and RIR RDAP calls below only run when that is unavailable.
+const rirLabels={arin:'ARIN',ripencc:'RIPE',apnic:'APNIC',lacnic:'LACNIC',afrinic:'AFRINIC'};
+async function serverRegistration(ip) {
+  const body=await json('/api/ip/'+encodeURIComponent(ip)+'?live=1');
+  const live=body?.live?.registration;
+  if (!live) return null;
+  const values={netrange:live.range,netname:live.name,organization:live.registrant,source:rirLabels[body.registry?.rir] || '',
+    country:live.country || body.registry?.cc,status:live.type};
+  const fields=new Map(Object.entries(values).filter(([,value])=>typeof value==='string' && value));
+  return fields.size ? {fields,rdap:live,source:'RDAP · '+live.source+' · isup.today'} : null;
+}
 async function registrationData(ip,signal) {
+  const server=await serverRegistration(ip).catch(()=>null);
+  signal?.throwIfAborted();
+  if (server) return server;
   const whois=await ripe('whois',ip);
   signal?.throwIfAborted();
   const fields=registrationKeys(whois.data);
