@@ -128,3 +128,16 @@ atlas() {
   echo "fetched atlas-probes.jsonl ($(wc -l <"$dir/atlas-probes.jsonl") probes)"
 }
 atlas || { rm -f "$dir/atlas-probes.jsonl"; echo "optional source atlas-probes.jsonl skipped" >&2; }
+
+# Names for every ASN (RIPE NCC's list covers all registries) and Azure's regional ranges, whose download URL
+# changes weekly and is read from Microsoft's download page.
+optional asn-names.txt https://ftp.ripe.net/ripe/asnames/asn.txt
+azure_url=$(curl --fail --silent --proto '=https' --max-time 60 --location 'https://www.microsoft.com/en-us/download/details.aspx?id=56519' \
+  | grep -o 'https://download\.microsoft\.com/download/[A-Za-z0-9/._-]*ServiceTags_Public_[0-9]*\.json' | head -1 || true)
+if [ -n "$azure_url" ]; then optional azure-service-tags.json "$azure_url"; else echo "optional source azure-service-tags.json skipped (no link)" >&2; fi
+
+# Whois dumps: geofeed references (RFC 9092) and Chinese carrier netnames (pipeline: ipdb discover).
+optional ripe.db.inetnum.gz https://ftp.ripe.net/ripe/dbase/split/ripe.db.inetnum.gz
+optional ripe.db.inet6num.gz https://ftp.ripe.net/ripe/dbase/split/ripe.db.inet6num.gz
+optional apnic.db.inetnum.gz https://ftp.apnic.net/apnic/whois/apnic.db.inetnum.gz
+optional apnic.db.inet6num.gz https://ftp.apnic.net/apnic/whois/apnic.db.inet6num.gz

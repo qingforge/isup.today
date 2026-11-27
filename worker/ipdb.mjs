@@ -79,14 +79,70 @@ async function manifest(env,at) {
 }
 
 // Compressed bytes of [offset, offset+length) of the current file, through the colo cache.
-async function rangeBytes(env,origin,version,name,offset,length) {
+// ---- R2 usage: measured, persisted per day in D1, and capped per month -----------------------------------------
+// R2's free tier allows 10M reads (Class B) a month. Each isolate counts its own R2 reads and colo cache hits and
+// adds them to D1 at most once a minute; above the monthly budget, blocks are served from the colo cache only.
+export const R2_MONTHLY_BUDGET=8_000_000;
+const usage={r2:0,cache:0,flushedAt:0};
+let monthReads={at:0,value:0};
+function day(t=Date.now()) { return new Date(t).toISOString().slice(0,10); }
+export function flushUsage(env,context) {
+  if (!env.OBSERVATIONS || (!usage.r2 && !usage.cache) || Date.now()-usage.flushedAt<60000) return;
+  const {r2,cache}=usage;
+  usage.r2=0; usage.cache=0; usage.flushedAt=Date.now();
+  const write=env.OBSERVATIONS.prepare(`INSERT INTO ipdb_usage(day,r2_reads,cache_hits) VALUES (?,?,?)
+    ON CONFLICT(day) DO UPDATE SET r2_reads=r2_reads+excluded.r2_reads, cache_hits=cache_hits+excluded.cache_hits`)
+    .bind(day(),r2,cache).run().catch(error=>{ usage.r2+=r2; usage.cache+=cache; console.warn('ipdb_usage write failed',error.message); });
+  context?.waitUntil?.(write);
+}
+export async function usageSummary(env) {
+  if (!env.OBSERVATIONS) return null;
+  try {
+    const month=day().slice(0,7);
+    const row=await env.OBSERVATIONS.prepare(`SELECT COALESCE(SUM(r2_reads),0) AS r2, COALESCE(SUM(cache_hits),0) AS cache,
+      COALESCE(SUM(CASE WHEN day=? THEN r2_reads END),0) AS r2Today FROM ipdb_usage WHERE day LIKE ?`).bind(day(),month+'%').first();
+    return {month,r2Reads:row.r2,cacheHits:row.cache,r2ReadsToday:row.r2Today,budget:R2_MONTHLY_BUDGET};
+  } catch { return null; }
+}
+async function overBudget(env) {
+  if (Date.now()-monthReads.at>10*60000) {
+    monthReads={at:Date.now(),value:(await usageSummary(env))?.r2Reads ?? monthReads.value};
+  }
+  return monthReads.value>=R2_MONTHLY_BUDGET;
+}
+
+// Optional tiered origin: with IPDB_ORIGIN (an R2 custom domain with Tiered Cache) and IPDB_ORIGIN_KEY (a header
+// value its WAF rule requires), ranges are fetched through Cloudflare's cache hierarchy instead of the binding.
+async function originRange(env,version,offset,length) {
+  const response=await fetch(new URL(version.key,env.IPDB_ORIGIN.replace(/\/?$/,'/')),{
+    headers:{Range:`bytes=${offset}-${offset+length-1}`,'X-IPDB-Key':env.IPDB_ORIGIN_KEY},
+    cf:{cacheEverything:true,cacheTtl:2592000}});
+  if (response.status!==206 && response.status!==200) throw Error('IPDB origin HTTP '+response.status);
+  const bytes=new Uint8Array(await response.arrayBuffer());
+  return response.status===200 ? bytes.subarray(offset,offset+length) : bytes;
+}
+
+async function rangeBytes(env,origin,version,name,offset,length,stats) {
   const cache=globalThis.caches?.default;
   const key=new Request(new URL('/api/ipdb-cache/v1/'+version.buildId+'/'+name,origin));
   try {
     const hit=await cache?.match(key);
-    if (hit) return new Uint8Array(await hit.arrayBuffer());
+    if (hit) {
+      usage.cache++;
+      if (stats) stats.cache++;
+      return new Uint8Array(await hit.arrayBuffer());
+    }
   } catch { /* A cache outage only costs an R2 read. */ }
+  if (env.IPDB_ORIGIN && env.IPDB_ORIGIN_KEY) {
+    const bytes=await originRange(env,version,offset,length);
+    if (stats) stats.origin++;
+    try { await cache?.put(key,new Response(bytes,{headers:{'Cache-Control':'public, max-age=2592000, immutable'}})); } catch {}
+    return bytes;
+  }
+  if (await overBudget(env)) throw Object.assign(Error('R2 monthly budget reached'),{budget:true});
   const object=await env.IPDB.get(version.key,{range:{offset,length}});
+  usage.r2++;
+  if (stats) stats.r2++;
   if (!object) throw Error('IPDB object missing');
   const bytes=new Uint8Array(await object.arrayBuffer());
   if (bytes.byteLength!==length) throw Error('Short IPDB range read');
@@ -112,21 +168,26 @@ async function open(env,origin,at) {
 
 // A block loader for one request. `budget` limits how many blocks it may decompress (LRU hits are free).
 function blockLoader(env,origin,db,budget=Infinity) {
-  const state={inflated:0};
+  const state={inflated:0,lru:0,cache:0,r2:0,origin:0};
   const load=async(section,n)=>{
     const key=db.version.buildId+'/'+section.id+'/'+n;
     const hit=blocks.get(key);
-    if (hit) return hit;
+    if (hit) { state.lru++; return hit; }
     if (!inflight.has(key)) {
       if (state.inflated>=budget) throw Object.assign(Error('Block budget spent'),{deferred:true});
       state.inflated++;
       const {offset,length}=blockLocation(db.index,section,n);
-      inflight.set(key,rangeBytes(env,origin,db.version,section.id+'/'+n,offset,length).then(inflateRaw)
+      inflight.set(key,rangeBytes(env,origin,db.version,section.id+'/'+n,offset,length,state).then(inflateRaw)
         .then(bytes=>{ blocks.set(key,bytes); return bytes; }).finally(()=>inflight.delete(key)));
     }
     return inflight.get(key);
   };
   return {load,state};
+}
+
+// Where this response's blocks came from, for measuring cache efficiency from outside.
+function blockHeader(state) {
+  return {'X-IPDB-Blocks':`lru=${state.lru}, cache=${state.cache}, r2=${state.r2}${state.origin?', origin='+state.origin:''}`};
 }
 
 function buildInfo(version) {
@@ -204,8 +265,11 @@ export async function ipLookup(request,env,context) {
   let db;
   try { db=await open(env,url.origin,at); } catch (error) { console.warn('IPDB unavailable',error.message); }
   if (!db) return at ? Response.json({error:'ipdbVersionNotKept'},{status:404,headers:noStore}) : Response.json({error:'ipdbUnavailable'},{status:503,headers:noStore});
-  const {load}=blockLoader(env,url.origin,db);
-  const result=await lookup(db.index,ip,load);
+  const {load,state}=blockLoader(env,url.origin,db);
+  let result;
+  try { result=await lookup(db.index,ip,load); }
+  catch (error) { if (!error.budget) throw error; return budgetReached(); }
+  finally { flushUsage(env,context); }
   const body={...result,build:buildInfo(db.version)};
   if (live) {
     try {
@@ -214,7 +278,7 @@ export async function ipLookup(request,env,context) {
       body.live={registration:null,error:'registryUnavailable'};
     }
   }
-  return Response.json(body,{headers:{...headers,'Cache-Control':'public, max-age='+(live?600:3600)}});
+  return Response.json(body,{headers:{...headers,...blockHeader(state),'Cache-Control':'public, max-age='+(live?600:3600)}});
 }
 
 export async function ipBulk(request,env,context) {
@@ -235,7 +299,7 @@ export async function ipBulk(request,env,context) {
   let db;
   try { db=await open(env,origin); } catch (error) { console.warn('IPDB unavailable',error.message); }
   if (!db) return Response.json({error:'ipdbUnavailable'},{status:503,headers:noStore});
-  const {load}=blockLoader(env,origin,db,BULK_BLOCK_BUDGET);
+  const {load,state}=blockLoader(env,origin,db,BULK_BLOCK_BUDGET);
   const results={};
   for (const item of ips) {
     const ip=address(item.trim());
@@ -243,12 +307,14 @@ export async function ipBulk(request,env,context) {
     try {
       results[item]=await lookup(db.index,ip,load,{brief:true});
     } catch (error) {
+      if (error.budget) { flushUsage(env,context); return budgetReached(); }
       if (!error.deferred) throw error;
       results[item]={ip,deferred:true};
     }
   }
+  flushUsage(env,context);
   // Visitor egress addresses: never cached, never logged.
-  return Response.json({build:buildInfo(db.version),results},{headers:noStore});
+  return Response.json({build:buildInfo(db.version),results},{headers:{...noStore,...blockHeader(state)}});
 }
 
 async function limited(request,env) {
@@ -258,12 +324,13 @@ async function database(env,origin,at) {
   try { return await open(env,origin,at); } catch (error) { console.warn('IPDB unavailable',error.message); return null; }
 }
 const unavailable=()=>Response.json({error:'ipdbUnavailable'},{status:503,headers:noStore});
+// The monthly R2 budget is spent: blocks already in the colo cache still answer, others wait for next month.
+const budgetReached=()=>Response.json({error:'ipdbBudget'},{status:503,headers:{...noStore,'Retry-After':'3600'}});
 const rateLimited=()=>Response.json({error:'ipRateLimit'},{status:429,headers:{...noStore,'Retry-After':'60'}});
-const cached=body=>Response.json(body,{headers:{...headers,'Cache-Control':'public, max-age=3600'}});
 
 // GET /api/prefix/{cidr}: the announced prefix itself or, when it is not announced, the most specific route covering
 // it; its covering routes; and the routes announced inside it.
-export async function prefixLookup(request,env) {
+export async function prefixLookup(request,env,context) {
   if (request.method!=='GET') return new Response(null,{status:405,headers:{...headers,Allow:'GET'}});
   const url=new URL(request.url);
   let raw='';
@@ -273,7 +340,7 @@ export async function prefixLookup(request,env) {
   if (await limited(request,env)) return rateLimited();
   const db=await database(env,url.origin,url.searchParams.get('at'));
   if (!db) return unavailable();
-  const {load}=blockLoader(env,url.origin,db,PREFIX_BLOCK_BUDGET);
+  const {load,state}=blockLoader(env,url.origin,db,PREFIX_BLOCK_BUDGET);
   const {index}=db;
   const v6=query.v6;
   const covers=route=>route.len<=query.len && (v6
@@ -311,15 +378,19 @@ export async function prefixLookup(request,env) {
       }
       moreSpecifics.truncated=moreSpecifics.direct.length>=MORE_SPECIFICS;
     }
-    return cached({query:query.text,announced:Boolean(exact),routing,parents,moreSpecifics,build:buildInfo(db.version)});
+    flushUsage(env,context);
+    return Response.json({query:query.text,announced:Boolean(exact),routing,parents,moreSpecifics,build:buildInfo(db.version)},
+      {headers:{...headers,...blockHeader(state),'Cache-Control':'public, max-age=3600'}});
   } catch (error) {
+    flushUsage(env,context);
+    if (error.budget) return budgetReached();
     if (!error.deferred) throw error;
     return Response.json({error:'prefixTooLarge'},{status:503,headers:{...noStore,'Retry-After':'5'}});
   }
 }
 
 // GET /api/asn/{asn}: registry, names, type, originated prefix counts and observed upstreams.
-export async function asnLookup(request,env) {
+export async function asnLookup(request,env,context) {
   if (request.method!=='GET') return new Response(null,{status:405,headers:{...headers,Allow:'GET'}});
   const url=new URL(request.url);
   const raw=url.pathname.slice('/api/asn/'.length).replace(/^AS/i,'');
@@ -327,10 +398,13 @@ export async function asnLookup(request,env) {
   if (await limited(request,env)) return rateLimited();
   const db=await database(env,url.origin,url.searchParams.get('at'));
   if (!db) return unavailable();
-  const {load}=blockLoader(env,url.origin,db);
-  const info=await asnInfo(db.index,Number(raw),load);
+  const {load,state}=blockLoader(env,url.origin,db);
+  let info;
+  try { info=await asnInfo(db.index,Number(raw),load); }
+  catch (error) { if (!error.budget) throw error; return budgetReached(); }
+  finally { flushUsage(env,context); }
   if (!info) return Response.json({error:'asnNotFound',build:buildInfo(db.version)},{status:404,headers:{...headers,'Cache-Control':'public, max-age=3600'}});
-  return cached({...info,build:buildInfo(db.version)});
+  return Response.json({...info,build:buildInfo(db.version)},{headers:{...headers,...blockHeader(state),'Cache-Control':'public, max-age=3600'}});
 }
 
 // The geo value the database holds for an address (used by the measured check).
@@ -364,6 +438,6 @@ export async function ipdbHealth(env) {
     const current=data?.versions?.[data.current];
     if (!current?.createdUnix) return {state:'unavailable'};
     const ageHours=Math.round((Date.now()/1000-current.createdUnix)/360)/10;
-    return {state:ageHours>48?'stale':'fresh',version:data.current,ageHours};
+    return {state:ageHours>48?'stale':'fresh',version:data.current,ageHours,usage:await usageSummary(env)};
   } catch { return {state:'unavailable'}; }
 }

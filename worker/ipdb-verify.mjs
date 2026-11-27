@@ -157,3 +157,42 @@ export async function locationFeedback(request,env) {
   }
   return reply({network,accepted:true});
 }
+
+// Cron: measure a few queued geofeed samples (migrations/0011_geo_verify_queue.sql). Four samples of five probes
+// every 15 minutes is at most 80 Globalping tests an hour, well inside the registered quota with room for the
+// visitors' own checks. The verdict, stored with its feed, becomes the feed's reputation in the next build.
+export async function consumeGeoQueue(env,batch=4) {
+  if (!env.OBSERVATIONS) return {measured:0};
+  let rows;
+  try {
+    ({results:rows}=await env.OBSERVATIONS.prepare(
+      "SELECT id, network, ip, feed, claim FROM geo_verify_queue WHERE status='pending' ORDER BY id LIMIT ?").bind(batch).all());
+  } catch (error) {
+    console.warn('geo_verify_queue unavailable',error.message);
+    return {measured:0};
+  }
+  let measured=0;
+  await Promise.all(rows.map(async row=>{
+    let claim=null;
+    try { claim=JSON.parse(row.claim); } catch {}
+    let status='done', verdict=null, result=null;
+    try {
+      const measurement=await measure(env,row.ip,claim,AbortSignal.timeout(25000));
+      result=judge(probesFrom(measurement),Number.isFinite(claim?.lat)?claim:null);
+      verdict=result.verdict;
+      measured++;
+    } catch (error) {
+      // Out of quota: leave the sample for a later run.
+      if (error.quota) return;
+      status='failed';
+    }
+    try {
+      if (verdict) {
+        await env.OBSERVATIONS.prepare('INSERT INTO geo_checks(network,ip,verdict,claim,result,measured_at,feed) VALUES (?,?,?,?,?,?,?)')
+          .bind(row.network,row.ip,verdict,row.claim,JSON.stringify(result),Date.now(),row.feed).run();
+      }
+      await env.OBSERVATIONS.prepare('UPDATE geo_verify_queue SET status=?, measured_at=? WHERE id=?').bind(status,Date.now(),row.id).run();
+    } catch (error) { console.warn('geo sample write failed',error.message); }
+  }));
+  return {measured};
+}

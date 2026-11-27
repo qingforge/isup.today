@@ -9,11 +9,12 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::BufRead;
 
-pub const SOURCES: [&str; 4] = ["geofeed", "dbip", "ip2location", "ipinfo"];
+pub const SOURCES: [&str; 5] = ["geofeed", "dbip", "ip2location", "ipinfo", "cn-netname"];
 pub const FEED: usize = 0;
 pub const DBIP: usize = 1;
 pub const I2L: usize = 2;
 pub const IPINFO: usize = 3;
+pub const CNPROV: usize = 4;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Point {
@@ -25,6 +26,17 @@ pub struct Point {
     pub lon: Option<i32>,
     /// Which operator feed this came from (geofeed points only).
     pub feed: Option<String>,
+    /// A whois-discovered geofeed without enough measured reputation yet (see `fuse`).
+    pub provisional: bool,
+}
+
+/// A cloud provider region's metro location (pipeline/data/cloud-regions.json).
+#[derive(Clone, Debug)]
+pub struct CloudSite {
+    pub city: String,
+    pub cc: String,
+    pub lat: f64,
+    pub lon: f64,
 }
 
 #[derive(Default)]
@@ -58,8 +70,12 @@ pub struct GeoClaim {
 #[derive(Default)]
 pub struct GeoData {
     pub claims: Vec<GeoClaim>,
-    pub points: [Points; 4],
-    pub rows: [u64; 4],
+    pub points: [Points; 5],
+    pub rows: [u64; 5],
+    /// (provider, region) -> metro location, for the providers' published regional ranges.
+    pub cloud_regions: HashMap<(String, String), CloudSite>,
+    /// Feed hosts measured in the last 30 days, which are not queued for sampling again.
+    pub recently_checked: std::collections::HashSet<String>,
     /// Overrides, measured checks and visitor reports, by network.
     pub adjustments: Vec<(KeyRange, Adjust)>,
 }
@@ -122,7 +138,7 @@ impl GeoData {
             }
             let lat = coord(&f[6], 90.0);
             let lon = coord(&f[7], 180.0);
-            let point = Point { cc, region: clean(&f[4]), city: clean(&f[5]), lat, lon, feed: None };
+            let point = Point { cc, region: clean(&f[4]), city: clean(&f[5]), lat, lon, feed: None, provisional: false };
             self.push(to_keys(fa, a, b), DBIP, point);
         }
         Ok(())
@@ -150,7 +166,7 @@ impl GeoData {
             } else {
                 (Family::V6, a, b)
             };
-            let point = Point { cc, region: clean(&f[4]), city: clean(&f[5]), lat: coord(&f[6], 90.0), lon: coord(&f[7], 180.0), feed: None };
+            let point = Point { cc, region: clean(&f[4]), city: clean(&f[5]), lat: coord(&f[6], 90.0), lon: coord(&f[7], 180.0), feed: None, provisional: false };
             self.push(to_keys(family, a, b), I2L, point);
         }
         Ok(())
@@ -170,21 +186,34 @@ impl GeoData {
             let (Some(n), Some(c)) = (f.get(net), f.get(cc_col)) else { continue };
             let Some(cc) = country(c) else { continue };
             let Some((family, a, b, _)) = cidr(n).or_else(|| parse_ip(n).map(|(fa, v)| (fa, v, v, 0))) else { continue };
-            self.push(to_keys(family, a, b), IPINFO, Point { cc, region: String::new(), city: String::new(), lat: None, lon: None, feed: None });
+            self.push(to_keys(family, a, b), IPINFO, Point { cc, region: String::new(), city: String::new(), lat: None, lon: None, feed: None, provisional: false });
         }
         Ok(())
     }
 
-    /// RFC 8805 geofeed: prefix,country,region,city,postal
+    /// RFC 8805 geofeed published directly by an operator: prefix,country,region,city,postal
     pub fn geofeed(&mut self, name: &str, reader: impl BufRead) -> Result<()> {
-        for line in reader.lines() {
-            let line = line?;
+        self.geofeed_scoped(name, reader, None, false).map(|_| ())
+    }
+
+    /// A geofeed found through whois. Entries are kept only inside the ranges whose objects reference the feed
+    /// (RFC 9092 §5), so a feed cannot claim other networks' addresses. `scope` must be sorted and merged.
+    pub fn geofeed_scoped(&mut self, name: &str, reader: impl BufRead, scope: Option<&[(Family, u128, u128)]>, provisional: bool) -> Result<u64> {
+        let mut kept = 0;
+        for line in reader.lines().take(2_000_000) {
+            let Ok(line) = line else { break };
             let t = line.trim();
             if t.is_empty() || t.starts_with('#') {
                 continue;
             }
             let f = csv_line(t);
             let Some((family, a, b, _)) = cidr(&f[0]) else { continue };
+            if let Some(scope) = scope {
+                let i = scope.partition_point(|&(sf, sa, _)| (sf, sa) <= (family, a));
+                if i == 0 || !(scope[i - 1].0 == family && scope[i - 1].2 >= b) {
+                    continue;
+                }
+            }
             let Some(cc) = f.get(1).and_then(|c| country(c)) else { continue };
             let point = Point {
                 cc,
@@ -193,10 +222,20 @@ impl GeoData {
                 lat: None,
                 lon: None,
                 feed: Some(name.to_owned()),
+                provisional,
             };
             self.push(to_keys(family, a, b), FEED, point);
+            kept += 1;
         }
-        Ok(())
+        Ok(kept)
+    }
+
+    /// Ranges whose Chinese carrier netname names the province (whois::Discovery).
+    pub fn provinces(&mut self, list: &[(Family, u128, u128, &str)]) {
+        for &(family, a, b, name) in list {
+            let point = Point { cc: "CN".into(), region: name.to_owned(), city: String::new(), lat: None, lon: None, feed: None, provisional: false };
+            self.push(to_keys(family, a, b), CNPROV, point);
+        }
     }
 }
 
@@ -348,7 +387,47 @@ fn round_radius(km: f64) -> u32 {
 
 /// Fuses the claims covering one interval into the published geo value. `registry_cc` is the RIR delegation
 /// country; `skip` is set for special-purpose addresses, which have no location.
-pub fn fuse(points: [Option<&Point>; 4], registry_cc: Option<&str>, anycast: bool) -> Option<Value> {
+pub fn fuse(points: [Option<&Point>; 5], registry_cc: Option<&str>, anycast: bool, cloud: Option<&CloudSite>) -> Option<Value> {
+    let [feed, dbip, i2l, ipinfo, province] = points;
+    if !anycast {
+        // The provider's published region places its addresses in that region's metro.
+        if let Some(site) = cloud {
+            return Some(json!({
+                "level": "city", "cc": site.cc, "region": null, "city": site.city, "lat": site.lat, "lon": site.lon,
+                "radiusKm": 50, "confidence": 0.9, "rule": "cloud-region", "sources": ["cloud"],
+            }));
+        }
+    }
+    // A whois geofeed without measured reputation counts only where it agrees with the databases.
+    let feed = match feed {
+        Some(f) if f.provisional => {
+            let agrees_city = [dbip, i2l].into_iter().flatten().any(|p| p.cc == f.cc && same_name(&p.city, &f.city));
+            let agrees_cc = [dbip, i2l, ipinfo].into_iter().flatten().any(|p| p.cc == f.cc) || registry_cc == Some(f.cc.as_str());
+            if agrees_city {
+                feed
+            } else if agrees_cc {
+                return Some(json!({
+                    "level": "country", "cc": f.cc, "region": null, "city": null, "lat": null, "lon": null, "radiusKm": null,
+                    "confidence": 0.6, "rule": "geofeed-country", "sources": [format!("geofeed:{}", f.feed.as_deref().unwrap_or("whois"))],
+                }));
+            } else {
+                None
+            }
+        }
+        other => other,
+    };
+    let fused = fuse_inner([feed, dbip, i2l, ipinfo], registry_cc, anycast);
+    // A Chinese carrier's netname names the province: refine country-level answers for China.
+    match (fused, province) {
+        (Some(v), Some(p)) if v["level"] == "country" && v["cc"] == "CN" => Some(json!({
+            "level": "region", "cc": "CN", "region": p.region, "city": null, "lat": null, "lon": null, "radiusKm": 300,
+            "confidence": 0.6, "rule": "cn-netname", "sources": ["cn-netname", v["rule"]],
+        })),
+        (other, _) => other,
+    }
+}
+
+fn fuse_inner(points: [Option<&Point>; 4], registry_cc: Option<&str>, anycast: bool) -> Option<Value> {
     let [feed, dbip, i2l, ipinfo] = points;
     let sources = |list: &[(&str, bool)]| -> Vec<Value> { list.iter().filter(|(_, on)| *on).map(|(n, _)| json!(n)).collect() };
     if anycast {
@@ -434,7 +513,7 @@ mod tests {
     use super::*;
 
     fn p(cc: &str, region: &str, city: &str, lat: f64, lon: f64) -> Point {
-        Point { cc: cc.into(), region: region.into(), city: city.into(), lat: Some((lat * 100.0) as i32), lon: Some((lon * 100.0) as i32), feed: None }
+        Point { cc: cc.into(), region: region.into(), city: city.into(), lat: Some((lat * 100.0) as i32), lon: Some((lon * 100.0) as i32), feed: None, provisional: false }
     }
 
     #[test]
@@ -476,28 +555,49 @@ mod tests {
     }
 
     #[test]
+    fn cloud_regions_provisional_feeds_and_provinces() {
+        let site = CloudSite { city: "Ashburn".into(), cc: "US".into(), lat: 39.04, lon: -77.49 };
+        let db = p("US", "Ohio", "Columbus", 39.96, -83.0);
+        assert_eq!(fuse([None, Some(&db), None, None, None], None, false, Some(&site)).unwrap()["rule"], "cloud-region");
+        let mut feed = p("NL", "", "Amsterdam", 0.0, 0.0);
+        feed.provisional = true;
+        feed.feed = Some("example.net".into());
+        let nl = p("NL", "North Holland", "Amsterdam", 52.37, 4.9);
+        assert_eq!(fuse([Some(&feed), Some(&nl), None, None, None], None, false, None).unwrap()["rule"], "geofeed");
+        let utrecht = p("NL", "Utrecht", "Utrecht", 52.09, 5.12);
+        assert_eq!(fuse([Some(&feed), Some(&utrecht), None, None, None], None, false, None).unwrap()["rule"], "geofeed-country");
+        let de = p("DE", "Berlin", "Berlin", 52.5, 13.4);
+        assert_eq!(fuse([Some(&feed), Some(&de), None, None, None], Some("DE"), false, None).unwrap()["rule"], "db-single", "an unsupported provisional feed is ignored");
+        let cn = p("CN", "", "", 0.0, 0.0);
+        let mut gd = p("CN", "Guangdong", "", 0.0, 0.0);
+        gd.lat = None;
+        let v = fuse([None, Some(&cn), Some(&p("CN", "", "", 0.0, 0.0)), None, Some(&gd)], Some("CN"), false, None).unwrap();
+        assert_eq!((v["rule"].as_str(), v["region"].as_str()), (Some("cn-netname"), Some("Guangdong")));
+    }
+
+    #[test]
     fn fusion_rules() {
         let a = p("DE", "Hesse", "Frankfurt am Main", 50.11, 8.68);
         let b = p("DE", "Hessen", "Frankfurt", 50.12, 8.70);
-        let v = fuse([None, Some(&a), Some(&b), None], Some("DE"), false).unwrap();
+        let v = fuse([None, Some(&a), Some(&b), None, None], Some("DE"), false, None).unwrap();
         assert_eq!((v["rule"].as_str(), v["level"].as_str()), (Some("db-agree"), Some("city")));
         let far = p("DE", "Bavaria", "Munich", 48.14, 11.58);
-        let v = fuse([None, Some(&a), Some(&far), None], Some("DE"), false).unwrap();
+        let v = fuse([None, Some(&a), Some(&far), None, None], Some("DE"), false, None).unwrap();
         assert_eq!(v["rule"], "country-vote");
         assert_eq!(v["cc"], "DE");
         let us = p("US", "", "", 0.0, 0.0);
-        let v = fuse([None, Some(&a), Some(&us), Some(&us)], Some("NL"), false).unwrap();
+        let v = fuse([None, Some(&a), Some(&us), Some(&us), None], Some("NL"), false, None).unwrap();
         assert_eq!((v["rule"].as_str(), v["cc"].as_str()), (Some("country-vote"), Some("US")), "two sources outvote one");
-        let v = fuse([None, Some(&a), Some(&us), Some(&p("NL", "", "", 0.0, 0.0))], Some("FR"), false).unwrap();
+        let v = fuse([None, Some(&a), Some(&us), Some(&p("NL", "", "", 0.0, 0.0)), None], Some("FR"), false, None).unwrap();
         assert_eq!(v["rule"], "registry");
         assert_eq!(v["conflict"], true);
         let mut feed = p("NL", "NL-NH", "Amsterdam", 0.0, 0.0);
         feed.feed = Some("digitalocean".into());
-        let v = fuse([Some(&feed), Some(&a), None, None], Some("DE"), false).unwrap();
+        let v = fuse([Some(&feed), Some(&a), None, None, None], Some("DE"), false, None).unwrap();
         assert_eq!((v["rule"].as_str(), v["city"].as_str()), (Some("geofeed"), Some("Amsterdam")));
-        let v = fuse([None, Some(&a), None, Some(&p("DE", "", "", 0.0, 0.0))], Some("DE"), false).unwrap();
+        let v = fuse([None, Some(&a), None, Some(&p("DE", "", "", 0.0, 0.0)), None], Some("DE"), false, None).unwrap();
         assert_eq!(v["rule"], "db-single");
-        assert!(fuse([None, None, None, None], None, false).is_none());
-        assert_eq!(fuse([None, Some(&a), None, None], None, true).unwrap()["level"], "anycast");
+        assert!(fuse([None, None, None, None, None], None, false, None).is_none());
+        assert_eq!(fuse([None, Some(&a), None, None, None], None, true, None).unwrap()["level"], "anycast");
     }
 }

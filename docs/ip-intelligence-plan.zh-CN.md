@@ -836,6 +836,25 @@ Actions runner 运行在云主机上，可以访问 `169.254.169.254` 这类元�
 
 未做：R2 自定义域加 Tiered Cache（需要在 Cloudflare 后台配置域名和 WAF 规则）。目前 Cache API 已经足够，R2 读取远低于免费额度。
 
+### 14.6 补完记录（2026-11-27）
+
+此前推迟的各项均已完成：
+
+| 项 | 实现 |
+|---|---|
+| WHOIS geofeed 全量发现 | `ipdb discover` 流式读取 RIPE、APNIC 的 inetnum 和 inet6num 全量库（约 710 万个对象，18 秒），提取 `geofeed:` 属性和 `Geofeed https://…` 备注：约 6,400 个 feed，3.2 万个合并后的作用范围 |
+| 抓取 | `pipeline/geofeed-crawl.mjs`：增量抓取，每次构建 12 分钟预算，用 Actions 缓存保存副本和状态，条件请求，失败指数退避，最近成功副本保留 30 天。安全措施：只允许 https 443、连接时校验解析出的地址必须是公网（防 DNS 重绑定）、重定向逐跳复核且最多 3 次、单个 feed 不超过 24 MB 和 30 秒、单主机 2 个并发、全局 32 个并发 |
+| 作用范围 | 条目只在引用该 feed 的 inetnum 范围内生效（RFC 9092 §5） |
+| 信誉与抽检 | 未有足够实测的 feed 是“待定”：城市须与数据库一致才采用，否则只采用国家（`geofeed-country`），与所有信号都矛盾则忽略。构建为每个待定 feed 主机排一个可测样本（每天最多 60 个，30 天内测过的跳过）写入 D1 `geo_verify_queue`；Worker 每 15 分钟实测 4 个（每小时最多 80 次 Globalping 测试），结果连同 feed 写入 `geo_checks`；下次构建按 Beta(2,1) 先验计算信誉：10% 下界 ≥ 0.8 且样本 ≥ 3 为可信，均值 < 0.5 且样本 ≥ 5 为不可信并丢弃 |
+| 中国省级 | APNIC 中国运营商 netname（CHINANET-GD、UNICOM-FJLY、CNC-FJFZ、CMNET-ningxia 等）按 ISO 3166-2:CN 映射为省份，约 1.4 万段；国家级结论在中国范围内升为省级（`cn-netname`） |
+| 云 Region 坐标 | `pipeline/data/cloud-regions.json` 覆盖 AWS 36、Google Cloud 42、Azure 44、Oracle 37 个 Region；落在官方区域网段内的地址给出 Region 所在都市（`cloud-region`，半径 50 km）。Atlas 实测中位误差 1.6 km |
+| Azure | 从微软下载页解析每周的 ServiceTags 地址，使用 `AzureCloud.<region>` 区域标签，约 2.1 万个网段 |
+| ASN 名称 | 加入 RIPE NCC 的全量 ASN 名称表（`asn.txt`，覆盖所有 RIR），有名称的 ASN 从约 8.2 万增至约 12.3 万，AFRINIC 不再缺名 |
+| R2 用量 | 每个响应带 `X-IPDB-Blocks: lru=…, cache=…, r2=…` 头；每个 isolate 每分钟最多向 D1 `ipdb_usage` 累加一次当日 R2 读取和缓存命中；`/api/health` 报告当月用量；月度超过 800 万次时只从缓存回答，返回 `ipdbBudget` |
+| Tiered Cache | 代码已支持：设置 Worker 变量 `IPDB_ORIGIN`（R2 自定义域）和密钥 `IPDB_ORIGIN_KEY` 后，经由 Cloudflare 的分层缓存读取。需要的后台配置见 `docs/ipdb-infra-setup.md` 第 9 节 |
+
+本地全量构建（只有 DB-IP 时）对照 Atlas：城市中位误差从 15.3 km 降到 13.8 km，`geofeed` 规则中位误差 3.7 km，`cloud-region` 1.6 km，国家准确率不变。
+
 ## 15. 已知限制
 
 1. **住宅代理无法识别**，没有免费数据源能覆盖。

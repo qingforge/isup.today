@@ -46,3 +46,34 @@ test('speed-of-light violations reveal anycast', () => {
 test('too few replies are unmeasurable', () => {
   assert.equal(judge([probe(frankfurt,null,'Frankfurt'),probe(tokyo,5,'Tokyo')],frankfurt).verdict,'unmeasurable');
 });
+
+test('the geofeed sampling cron measures pending samples and records them with their feed', async () => {
+  const {consumeGeoQueue}=await import('../../worker/ipdb-verify.mjs');
+  const writes=[];
+  const db={prepare(sql) {
+    return {bind(...args) { return {
+      all:async()=>({results:[{id:7,network:'203.0.113.0/24',ip:'203.0.113.1',feed:'geo.example.net',
+        claim:JSON.stringify({cc:'DE',city:'Frankfurt',lat:50.11,lon:8.68})}]}),
+      run:async()=>{ writes.push([sql.split(' ').slice(0,3).join(' '),args]); },
+    }; }};
+  }};
+  const realFetch=globalThis.fetch, realTimeout=globalThis.setTimeout;
+  globalThis.setTimeout=(fn)=>realTimeout(fn,0);
+  globalThis.fetch=async(url,init)=>{
+    if (init?.method==='POST') return Response.json({id:'m1'});
+    return Response.json({status:'finished',results:[
+      {probe:{latitude:50.11,longitude:8.68,city:'Frankfurt',country:'DE'},result:{stats:{min:0.8}}},
+      {probe:{latitude:40.71,longitude:-74.01,city:'New York',country:'US'},result:{stats:{min:82}}}]});
+  };
+  try {
+    const result=await consumeGeoQueue({OBSERVATIONS:db});
+    assert.equal(result.measured,1);
+    const insert=writes.find(([sql])=>sql.startsWith('INSERT INTO geo_checks'));
+    assert.equal(insert[1][2],'located');
+    assert.equal(insert[1][6],'geo.example.net');
+    assert.ok(writes.some(([sql,args])=>sql.startsWith('UPDATE geo_verify_queue') && args[0]==='done' && args[2]===7));
+  } finally {
+    globalThis.fetch=realFetch;
+    globalThis.setTimeout=realTimeout;
+  }
+});

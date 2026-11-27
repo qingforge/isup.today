@@ -119,7 +119,7 @@ A reader must ignore sections it does not know. A fixed-size record `i` is recor
 | DATTR | `{"cloud":{"provider","region","services"}}` from the providers' published ranges |
 | DORIG | `[{"asn","name","org","type","rov","share"?}]`, origins sorted by peers. `share` is present only when there are several origins. `rov` is `valid`, `invalid` or `not-found` |
 | DUPS | `[asn, …]`, at most 8 |
-| DGEO | `{"level","cc","region","city","lat","lon","radiusKm","confidence","rule","sources",["conflict"]}`. `level` is `city`, `region`, `country` or `anycast`. `rule` is one of `override`, `measured`, `measured-anycast`, `measured-conflict`, `feedback`, `geofeed`, `db-agree`, `db-region`, `db-single`, `country-vote`, `registry` or `anycast`; see the plan, §10 and §14.3–14.4 |
+| DGEO | `{"level","cc","region","city","lat","lon","radiusKm","confidence","rule","sources",["conflict"]}`. `level` is `city`, `region`, `country` or `anycast`. `rule` is one of `override`, `measured`, `measured-anycast`, `measured-conflict`, `feedback`, `cloud-region`, `geofeed`, `geofeed-country`, `cn-netname`, `db-agree`, `db-region`, `db-single`, `country-vote`, `registry` or `anycast`; see the plan, §10 and §14.3–14.4 |
 | DASN | `{"asn","name","org","rir","cc","date","type","peeringdb","prefixes":{"v4","v6"},"upstreams":[{"asn","name","org"}]}` |
 
 ASN names:
