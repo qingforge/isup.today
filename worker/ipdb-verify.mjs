@@ -75,7 +75,8 @@ async function measure(env,ip,claim,signal) {
   const locations=[...(claim?.cc ? [{country:claim.cc,limit:2}] : []),{magic:'world',limit:claim?.cc?3:5}];
   const created=await fetch('https://api.globalping.io/v1/measurements',{method:'POST',signal,
     headers:{'Content-Type':'application/json',...auth},
-    body:JSON.stringify({type:'ping',target:ip,measurementOptions:{packets:3,...(ip.includes(':')?{ipVersion:6}:{})},locations})});
+    // The target is an address literal; Globalping rejects ipVersion unless the target is a hostname.
+    body:JSON.stringify({type:'ping',target:ip,measurementOptions:{packets:3},locations})});
   if (created.status===429) throw Object.assign(Error('Globalping quota'),{quota:true});
   if (!created.ok) throw Error('Globalping HTTP '+created.status);
   const {id}=await created.json();
