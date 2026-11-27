@@ -1,0 +1,193 @@
+// IP database endpoints: GET /api/ip/{ip} and POST /api/ip/bulk.
+//
+// The database is one file per version in the private R2 bucket bound as IPDB (docs/ipdb-format.md). A lookup
+// reads the index region once per isolate, then single blocks by HTTP range. Compressed blocks are kept in the
+// colo's Cache API (immutable, keyed by build id); decompressed blocks are kept in a small byte-budgeted LRU of
+// Uint8Array only, so the isolate never holds parsed copies of the data (Workers isolates have 128 MB).
+import {address,ipBits,publicAddress} from '../public/ip-address.js';
+import {blockLocation,inflateRaw,lookup,parseIndex} from './ipdb-format.mjs';
+import {summarizeNetwork,walkUp} from './rdap-ip.mjs';
+
+const MANIFEST_KEY='ipdb/manifest.json';
+const MANIFEST_MS=5*60*1000;
+const LRU_BYTES=16*1024*1024;
+// Workers Free allows 10 ms of CPU per request. Decompressing a 32 KiB block costs well under a millisecond, so a
+// bulk request stops decompressing new blocks after this many and returns the rest as deferred.
+const BULK_BLOCK_BUDGET=12;
+const BULK_MAX=10;
+const LIVE_SECONDS=24*3600;
+const headers={'X-Content-Type-Options':'nosniff'};
+const noStore={...headers,'Cache-Control':'no-store'};
+
+class ByteLRU {
+  constructor(limit) { this.limit=limit; this.bytes=0; this.map=new Map(); }
+  get(key) {
+    const value=this.map.get(key);
+    if (value) { this.map.delete(key); this.map.set(key,value); }
+    return value;
+  }
+  set(key,value) {
+    if (this.map.has(key)) { this.bytes-=this.map.get(key).byteLength; this.map.delete(key); }
+    this.map.set(key,value);
+    this.bytes+=value.byteLength;
+    for (const [oldest,bytes] of this.map) {
+      if (this.bytes<=this.limit) break;
+      this.map.delete(oldest);
+      this.bytes-=bytes.byteLength;
+    }
+  }
+}
+const blocks=new ByteLRU(LRU_BYTES);
+const inflight=new Map();
+let manifestMemo={at:0,value:null};
+let openMemo=null; // {buildId, index}
+
+async function manifest(env) {
+  if (!env.IPDB) return null;
+  if (manifestMemo.value && Date.now()-manifestMemo.at<MANIFEST_MS) return manifestMemo.value;
+  const object=await env.IPDB.get(MANIFEST_KEY);
+  if (!object) return null;
+  const data=await object.json();
+  const current=data?.versions?.[data.current];
+  if (data?.format!==2 || !current?.key || !current.buildId || !(current.indexRegionLen>0)) throw Error('Invalid IPDB manifest');
+  manifestMemo={at:Date.now(),value:{version:data.current,...current}};
+  return manifestMemo.value;
+}
+
+// Compressed bytes of [offset, offset+length) of the current file, through the colo cache.
+async function rangeBytes(env,origin,version,name,offset,length) {
+  const cache=globalThis.caches?.default;
+  const key=new Request(new URL('/api/ipdb-cache/v1/'+version.buildId+'/'+name,origin));
+  try {
+    const hit=await cache?.match(key);
+    if (hit) return new Uint8Array(await hit.arrayBuffer());
+  } catch { /* A cache outage only costs an R2 read. */ }
+  const object=await env.IPDB.get(version.key,{range:{offset,length}});
+  if (!object) throw Error('IPDB object missing');
+  const bytes=new Uint8Array(await object.arrayBuffer());
+  if (bytes.byteLength!==length) throw Error('Short IPDB range read');
+  try {
+    await cache?.put(key,new Response(bytes,{headers:{'Cache-Control':'public, max-age=2592000, immutable'}}));
+  } catch {}
+  return bytes;
+}
+
+async function open(env,origin) {
+  const version=await manifest(env);
+  if (!version) return null;
+  if (openMemo?.buildId!==version.buildId) {
+    const bytes=await rangeBytes(env,origin,version,'index',0,version.indexRegionLen);
+    const index=parseIndex(bytes);
+    if (index.buildId!==version.buildId) throw Error('IPDB build id mismatch');
+    openMemo={buildId:version.buildId,index};
+  }
+  return {version,index:openMemo.index};
+}
+
+// A block loader for one request. `budget` limits how many blocks it may decompress (LRU hits are free).
+function blockLoader(env,origin,db,budget=Infinity) {
+  const state={inflated:0};
+  const load=async(section,n)=>{
+    const key=db.version.buildId+'/'+section.id+'/'+n;
+    const hit=blocks.get(key);
+    if (hit) return hit;
+    if (!inflight.has(key)) {
+      if (state.inflated>=budget) throw Object.assign(Error('Block budget spent'),{deferred:true});
+      state.inflated++;
+      const {offset,length}=blockLocation(db.index,section,n);
+      inflight.set(key,rangeBytes(env,origin,db.version,section.id+'/'+n,offset,length).then(inflateRaw)
+        .then(bytes=>{ blocks.set(key,bytes); return bytes; }).finally(()=>inflight.delete(key)));
+    }
+    return inflight.get(key);
+  };
+  return {load,state};
+}
+
+function buildInfo(version) {
+  return {version:version.version,buildId:version.buildId,createdAt:version.createdUnix?new Date(version.createdUnix*1000).toISOString():null,
+    openData:Boolean(version.openData)};
+}
+
+// Live registration from the authoritative RDAP server, cached per /24 or /48 so single addresses don't fan out.
+async function liveRegistration(ip,origin,signal) {
+  const v6=ip.includes(':');
+  const shift=BigInt(v6?80:8);
+  const network=(ipBits(ip)>>shift).toString(16)+(v6?'/48':'/24');
+  const cache=globalThis.caches?.default;
+  const key=new Request(new URL('/api/ip-live-cache/v1/'+network,origin));
+  try {
+    const hit=await cache?.match(key);
+    if (hit) return hit.json();
+  } catch {}
+  let result=null;
+  for await (const {url,record} of walkUp(ip,signal,{maxHops:0})) result=summarizeNetwork(record,url);
+  if (result) {
+    try { await cache?.put(key,Response.json(result,{headers:{'Cache-Control':'max-age='+LIVE_SECONDS}})); } catch {}
+  }
+  return result;
+}
+
+function clientKey(request) {
+  return request.headers.get('cf-connecting-ip') || 'local';
+}
+
+export async function ipLookup(request,env,context) {
+  if (request.method!=='GET') return new Response(null,{status:405,headers:{...headers,Allow:'GET'}});
+  const url=new URL(request.url);
+  let raw='';
+  try { raw=decodeURIComponent(url.pathname.slice('/api/ip/'.length)); } catch {}
+  const ip=address(raw);
+  if (!ip) return Response.json({error:'ipInvalid'},{status:400,headers:noStore});
+  if (env.IP_LOOKUP && !(await env.IP_LOOKUP.limit({key:clientKey(request)})).success) {
+    return Response.json({error:'ipRateLimit'},{status:429,headers:{...noStore,'Retry-After':'60'}});
+  }
+  const live=url.searchParams.get('live')==='1' && publicAddress(ip);
+  let db;
+  try { db=await open(env,url.origin); } catch (error) { console.warn('IPDB unavailable',error.message); }
+  if (!db) return Response.json({error:'ipdbUnavailable'},{status:503,headers:noStore});
+  const {load}=blockLoader(env,url.origin,db);
+  const result=await lookup(db.index,ip,load);
+  const body={...result,build:buildInfo(db.version)};
+  if (live) {
+    try {
+      body.live={registration:await liveRegistration(ip,url.origin,AbortSignal.any([request.signal,AbortSignal.timeout(8000)]))};
+    } catch {
+      body.live={registration:null,error:'registryUnavailable'};
+    }
+  }
+  return Response.json(body,{headers:{...headers,'Cache-Control':'public, max-age='+(live?600:3600)}});
+}
+
+export async function ipBulk(request,env,context) {
+  if (request.method!=='POST') return new Response(null,{status:405,headers:{...headers,Allow:'POST'}});
+  if (env.IP_BULK && !(await env.IP_BULK.limit({key:clientKey(request)})).success) {
+    return Response.json({error:'ipRateLimit'},{status:429,headers:{...noStore,'Retry-After':'60'}});
+  }
+  let ips;
+  try {
+    const text=await request.text();
+    if (text.length>4096) throw Error('Too large');
+    ips=JSON.parse(text)?.ips;
+  } catch {}
+  if (!Array.isArray(ips) || !ips.length || ips.length>BULK_MAX || !ips.every(item=>typeof item==='string')) {
+    return Response.json({error:'ipBulkInvalid',max:BULK_MAX},{status:400,headers:noStore});
+  }
+  const origin=new URL(request.url).origin;
+  let db;
+  try { db=await open(env,origin); } catch (error) { console.warn('IPDB unavailable',error.message); }
+  if (!db) return Response.json({error:'ipdbUnavailable'},{status:503,headers:noStore});
+  const {load}=blockLoader(env,origin,db,BULK_BLOCK_BUDGET);
+  const results={};
+  for (const item of ips) {
+    const ip=address(item.trim());
+    if (!ip) { results[item]={error:'ipInvalid'}; continue; }
+    try {
+      results[item]=await lookup(db.index,ip,load);
+    } catch (error) {
+      if (!error.deferred) throw error;
+      results[item]={ip,deferred:true};
+    }
+  }
+  // Visitor egress addresses: never cached, never logged.
+  return Response.json({build:buildInfo(db.version),results},{headers:noStore});
+}

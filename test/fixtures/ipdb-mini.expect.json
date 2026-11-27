@@ -1,0 +1,263 @@
+{
+  "bytes": 51979,
+  "indexRegionLen": 7568,
+  "lookups": [
+    {
+      "geo": null,
+      "ip": "0.0.0.0",
+      "network": null,
+      "registry": null,
+      "route": null
+    },
+    {
+      "geo": null,
+      "ip": "1.1.1.1",
+      "network": {
+        "cloud": {
+          "provider": "Cloudflare",
+          "region": null,
+          "services": []
+        }
+      },
+      "registry": {
+        "cc": "AU",
+        "date": "2011-08-11",
+        "opaqueId": "A1",
+        "range": "1.1.1.0 - 1.1.1.255",
+        "rir": "apnic",
+        "status": "assigned"
+      },
+      "route": null
+    },
+    {
+      "geo": null,
+      "ip": "1.1.0.255",
+      "network": null,
+      "registry": null,
+      "route": null
+    },
+    {
+      "geo": null,
+      "ip": "8.0.0.0",
+      "network": null,
+      "registry": {
+        "cc": "US",
+        "date": "1992-12-01",
+        "opaqueId": "o0",
+        "range": "8.0.0.0 - 8.0.255.255",
+        "rir": "arin",
+        "status": "allocated"
+      },
+      "route": null
+    },
+    {
+      "geo": null,
+      "ip": "8.5.0.1",
+      "network": {
+        "cloud": {
+          "provider": "AWS",
+          "region": "us-east-1",
+          "services": [
+            "EC2"
+          ]
+        }
+      },
+      "registry": {
+        "cc": "US",
+        "date": "1992-12-01",
+        "opaqueId": "o5",
+        "range": "8.5.0.0 - 8.5.255.255",
+        "rir": "arin",
+        "status": "allocated"
+      },
+      "route": null
+    },
+    {
+      "geo": null,
+      "ip": "8.5.7.9",
+      "network": {
+        "cloud": {
+          "provider": "AWS",
+          "region": "us-east-1",
+          "services": [
+            "S3"
+          ]
+        }
+      },
+      "registry": {
+        "cc": "US",
+        "date": "1992-12-01",
+        "opaqueId": "o5",
+        "range": "8.5.0.0 - 8.5.255.255",
+        "rir": "arin",
+        "status": "allocated"
+      },
+      "route": null
+    },
+    {
+      "geo": null,
+      "ip": "8.5.8.0",
+      "network": {
+        "cloud": {
+          "provider": "AWS",
+          "region": "us-east-1",
+          "services": [
+            "EC2"
+          ]
+        }
+      },
+      "registry": {
+        "cc": "US",
+        "date": "1992-12-01",
+        "opaqueId": "o5",
+        "range": "8.5.0.0 - 8.5.255.255",
+        "rir": "arin",
+        "status": "allocated"
+      },
+      "route": null
+    },
+    {
+      "geo": null,
+      "ip": "8.199.255.255",
+      "network": null,
+      "registry": {
+        "cc": "US",
+        "date": "1992-12-01",
+        "opaqueId": "o3",
+        "range": "8.199.0.0 - 8.199.255.255",
+        "rir": "arin",
+        "status": "allocated"
+      },
+      "route": null
+    },
+    {
+      "geo": null,
+      "ip": "8.200.0.0",
+      "network": null,
+      "registry": null,
+      "route": null
+    },
+    {
+      "geo": null,
+      "ip": "10.20.30.40",
+      "network": null,
+      "registry": {
+        "globallyReachable": false,
+        "rfc": "RFC1918",
+        "special": "Private-Use"
+      },
+      "route": null
+    },
+    {
+      "geo": null,
+      "ip": "255.255.255.255",
+      "network": null,
+      "registry": null,
+      "route": null
+    },
+    {
+      "geo": null,
+      "ip": "::",
+      "network": null,
+      "registry": null,
+      "route": null
+    },
+    {
+      "geo": null,
+      "ip": "2001:db8::1",
+      "network": null,
+      "registry": {
+        "globallyReachable": false,
+        "rfc": "RFC3849",
+        "special": "Documentation"
+      },
+      "route": null
+    },
+    {
+      "geo": null,
+      "ip": "2a00:1000::1",
+      "network": null,
+      "registry": {
+        "cc": "DE",
+        "date": "2005-10-10",
+        "opaqueId": "r0",
+        "range": "2a00:1000:: - 2a00:1000:ffff:ffff:ffff:ffff:ffff:ffff",
+        "rir": "ripencc",
+        "status": "allocated"
+      },
+      "route": null
+    },
+    {
+      "geo": null,
+      "ip": "2a00:1001::5",
+      "network": {
+        "cloud": {
+          "provider": "Google Cloud",
+          "region": "europe-west3",
+          "services": [
+            "Google Cloud"
+          ]
+        }
+      },
+      "registry": {
+        "cc": "DE",
+        "date": "2005-10-10",
+        "opaqueId": "r1",
+        "range": "2a00:1001:: - 2a00:1001:ffff:ffff:ffff:ffff:ffff:ffff",
+        "rir": "ripencc",
+        "status": "allocated"
+      },
+      "route": null
+    },
+    {
+      "geo": null,
+      "ip": "2a00:1001:0:1::1",
+      "network": {
+        "cloud": {
+          "provider": "Google Cloud",
+          "region": "europe-west3",
+          "services": [
+            "Google Cloud"
+          ]
+        }
+      },
+      "registry": {
+        "cc": "DE",
+        "date": "2005-10-10",
+        "opaqueId": "r1",
+        "range": "2a00:1001:: - 2a00:1001:ffff:ffff:ffff:ffff:ffff:ffff",
+        "rir": "ripencc",
+        "status": "allocated"
+      },
+      "route": null
+    },
+    {
+      "geo": null,
+      "ip": "2a00:10c7:ffff::1",
+      "network": null,
+      "registry": {
+        "cc": "DE",
+        "date": "2005-10-10",
+        "opaqueId": "r4",
+        "range": "2a00:10c7:: - 2a00:10c7:ffff:ffff:ffff:ffff:ffff:ffff",
+        "rir": "ripencc",
+        "status": "allocated"
+      },
+      "route": null
+    },
+    {
+      "geo": null,
+      "ip": "2a00:10c8::",
+      "network": null,
+      "registry": null,
+      "route": null
+    },
+    {
+      "geo": null,
+      "ip": "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+      "network": null,
+      "registry": null,
+      "route": null
+    }
+  ]
+}

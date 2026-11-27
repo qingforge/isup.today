@@ -1,0 +1,106 @@
+name: IP database
+
+# Builds the IP database (docs/ipdb-format.md) from IANA, RIR and cloud-provider data and publishes it to the
+# private R2 bucket read by the Worker. Pull requests that touch the builder only run the tests.
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'pipeline/**'
+      - 'worker/ipdb*.mjs'
+      - 'test/fixtures/ipdb-mini*'
+      - '.github/workflows/ipdb.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ipdb-${{ github.event_name == 'pull_request' && github.ref || 'publish' }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and publish
+    # IPDB_RUNNER=self-hosted moves the build to the runner labelled "ipdb" (docs/ipdb-infra-setup.md).
+    runs-on: ${{ vars.IPDB_RUNNER == 'self-hosted' && fromJSON('["self-hosted","ipdb"]') || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    env:
+      BUCKET: ${{ vars.IPDB_BUCKET || 'isup-ipdb' }}
+      PUBLISH: ${{ github.event_name != 'pull_request' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            pipeline/target
+          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pipeline/Cargo.lock') }}
+
+      - name: Test the builder
+        working-directory: pipeline
+        run: cargo test --release --locked
+
+      # The JS reader tests use a fixture written by the Rust writer; it must match the current writer.
+      - name: Check the reader fixture is current
+        run: |
+          cargo run --release --locked --manifest-path pipeline/Cargo.toml -- fixture "$RUNNER_TEMP/fixture"
+          cmp "$RUNNER_TEMP/fixture/ipdb-mini.bin" test/fixtures/ipdb-mini.bin
+          cmp "$RUNNER_TEMP/fixture/ipdb-mini.expect.json" test/fixtures/ipdb-mini.expect.json
+
+      - name: Download sources
+        if: env.PUBLISH == 'true'
+        run: pipeline/fetch-light.sh "$RUNNER_TEMP/src"
+
+      - name: Read the published manifest
+        if: env.PUBLISH == 'true'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          ENDPOINT: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+        run: |
+          if aws s3 cp "s3://$BUCKET/ipdb/manifest.json" "$RUNNER_TEMP/previous-manifest.json" --endpoint-url "$ENDPOINT" --only-show-errors; then
+            jq '.versions[.current].counts' "$RUNNER_TEMP/previous-manifest.json" > "$RUNNER_TEMP/previous-stats.json"
+          else
+            echo "No published manifest yet; this is the first version."
+          fi
+
+      - name: Build and verify
+        if: env.PUBLISH == 'true'
+        run: |
+          echo "VERSION=$(date -u +%Y%m%dT%H%MZ)" >> "$GITHUB_ENV"
+          ipdb=pipeline/target/release/ipdb
+          $ipdb build --src "$RUNNER_TEMP/src" --out "$RUNNER_TEMP/ipdb.bin" --stats "$RUNNER_TEMP/stats.json" --open-data
+          $ipdb verify "$RUNNER_TEMP/ipdb.bin" --golden pipeline/golden.json --stats "$RUNNER_TEMP/stats.json" \
+            --previous "$RUNNER_TEMP/previous-stats.json"
+          jq 'del(.sources, .cloudSamples)' "$RUNNER_TEMP/stats.json"
+
+      # The database file goes first and the manifest last, so the Worker only ever sees complete versions.
+      - name: Publish to R2
+        if: env.PUBLISH == 'true'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          ENDPOINT: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+        run: |
+          aws s3 cp "$RUNNER_TEMP/ipdb.bin" "s3://$BUCKET/ipdb/v/$VERSION/ipdb.bin" --endpoint-url "$ENDPOINT" \
+            --content-type application/octet-stream --only-show-errors
+          node pipeline/manifest.mjs --stats "$RUNNER_TEMP/stats.json" --version "$VERSION" \
+            --previous "$RUNNER_TEMP/previous-manifest.json" --out "$RUNNER_TEMP/manifest.json" --prune "$RUNNER_TEMP/prune.txt"
+          aws s3 cp "$RUNNER_TEMP/manifest.json" "s3://$BUCKET/ipdb/manifest.json" --endpoint-url "$ENDPOINT" \
+            --content-type application/json --cache-control no-cache --only-show-errors
+          while read -r key; do
+            [ -n "$key" ] && aws s3 rm "s3://$BUCKET/$key" --endpoint-url "$ENDPOINT" --only-show-errors
+          done < "$RUNNER_TEMP/prune.txt"
+          echo "Published $VERSION"

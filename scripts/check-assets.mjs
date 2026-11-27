@@ -3,7 +3,8 @@
 //  1. every relative ES module import resolves to a file;
 //  2. the service worker precache list covers every module reachable from index.html and only lists existing files;
 //  3. the service worker cache name equals a content hash of the precached files (run with --fix to update it);
-//  4. both i18n dictionaries have the same keys and contain every key referenced by data-copy* attributes.
+//  4. every /data/*.json path written in a module exists;
+//  5. both i18n dictionaries have the same keys and contain every key referenced by data-copy* attributes.
 import {createHash} from 'node:crypto';
 import {existsSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import {dirname, join, relative} from 'node:path';
@@ -39,6 +40,13 @@ while (queue.length) {
 }
 for (const file of readdirSync(root).filter(name => name.endsWith('.js') && name !== 'sw.js')) {
   for (const target of imports(file)) if (!existsSync(join(root, target))) errors.push(`${file}: import ${target} does not exist`);
+}
+
+// Bundled data files fetched by literal path must exist (a fetch of a missing snapshot only fails at run time).
+for (const file of readdirSync(root).filter(name => name.endsWith('.js'))) {
+  for (const match of read(file).matchAll(/['"](\/data\/[\w.-]+\.json)['"]/g)) {
+    if (!existsSync(join(root, match[1]))) errors.push(`${file}: references missing data file ${match[1]}`);
+  }
 }
 
 // Module preloads: every module reachable from index.html is announced up front so the browser fetches the

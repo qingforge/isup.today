@@ -752,6 +752,27 @@ Actions runner 运行在云主机上，可以访问 `169.254.169.254` 这类元�
 
 ---
 
+### 14.1 P0 实施记录（2026-11-27）
+
+已完成：
+
+| 项 | 实现 |
+|---|---|
+| RDAP 拆分 | `worker/rdap-ip.mjs`；`geofeed.mjs` 改为引用它，现有测试全部通过 |
+| 格式 | `docs/ipdb-format.md`；Rust 写入器 `pipeline/src/format.rs`；JS 读取器 `worker/ipdb-format.mjs`。两端用同一个迷你库 `test/fixtures/ipdb-mini.*` 校验，另用真实数据随机抽 500 个地址比对，结果完全一致 |
+| 数据 | IANA 特殊用途地址、五大 RIR delegated-extended、AWS、Google Cloud、Oracle、Cloudflare、Fastly 的官方网段（含 Region）。实测单版本 13 MB，构建 4 秒；IPv4 约 28 万个区间，IPv6 约 39 万个区间 |
+| 接口 | `GET /api/ip/{ip}`（`?live=1` 叠加实时 RDAP，按 /24 或 /48 缓存）、`POST /api/ip/bulk`（最多 10 个） |
+| 前端 | `networkEvidence()` 通过 `/api/ip/bulk` 攒批查询云网段（显示 Region），数据库不可用时退回 `/data/cloud-ip-ranges.json` |
+| 构建 | `.github/workflows/ipdb.yml`：每天 UTC 02:17，在 GitHub runner 上运行，约 4 分钟；`IPDB_RUNNER=self-hosted` 时切换到自托管 runner |
+| 检查 | `check-assets.mjs` 新增“引用的 `/data/*.json` 必须存在”；新增单元测试和 e2e 测试 |
+
+与原计划的差异：
+
+- Workers 无法测量单次请求的 CPU 时间（`Date.now()` 只在 I/O 时前进），所以批量接口改为按“本次请求最多新解压 12 个块”来控制预算，超出的 IP 返回 `deferred`，前端重试一次。
+- Azure ServiceTags 的下载地址每周变化，需要解析下载页面，放到 P2 和其他地理来源一起做。
+- D1 迁移 `0010_ipdb.sql` 推迟到 P3：P0 不需要这些表，版本信息由 manifest 记录。
+- 浏览器端的 RIPEstat 查询（路由、whois、地理）暂时保留，等 P1、P2 补齐路由和地理图层后再迁移。
+
 ## 15. 已知限制
 
 1. **住宅代理无法识别**，没有免费数据源能覆盖。

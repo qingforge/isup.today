@@ -1,0 +1,16 @@
+[
+  {"ip": "10.1.2.3", "expect": {"registry.special": "Private-Use", "registry.globallyReachable": false}},
+  {"ip": "192.168.0.1", "expect": {"registry.special": "Private-Use"}},
+  {"ip": "127.0.0.1", "expect": {"registry.special": "Loopback"}},
+  {"ip": "2001:db8::1", "expect": {"registry.special": "Documentation"}},
+  {"ip": "fc00::1", "expect": {"registry.special": "Unique-Local"}},
+  {"ip": "8.8.8.8", "expect": {"registry.rir": "arin", "registry.cc": "US"}},
+  {"ip": "1.1.1.1", "expect": {"registry.rir": "apnic", "registry.cc": "AU"}},
+  {"ip": "193.0.6.139", "expect": {"registry.rir": "ripencc", "registry.cc": "NL"}},
+  {"ip": "200.160.0.1", "expect": {"registry.rir": "lacnic", "registry.cc": "BR"}},
+  {"ip": "196.216.2.1", "expect": {"registry.rir": "afrinic"}},
+  {"ip": "2a03:2880::1", "expect": {"registry.rir": "ripencc"}},
+  {"ip": "2400:cb00::1", "expect": {"registry.rir": "apnic", "network.cloud.provider": "Cloudflare"}},
+  {"ip": "104.16.0.1", "expect": {"network.cloud.provider": "Cloudflare"}},
+  {"ip": "3.5.140.1", "expect": {"network.cloud.provider": "AWS"}}
+]
