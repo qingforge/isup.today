@@ -103,8 +103,9 @@ export default {
     if (controller.cron==='*/15 * * * *') {
       context.waitUntil(refreshRegionHistory(env.OBSERVATIONS,adapters));
       context.waitUntil(refreshIpLists(env));
-      context.waitUntil(consumeGeoQueue(env));
     }
+    // Geofeed sampling runs in its own invocation so the list refresh above cannot starve it of CPU time.
+    if (controller.cron==='7-59/15 * * * *') context.waitUntil(consumeGeoQueue(env));
     if (controller.cron==='*/2 * * * *') {
       context.waitUntil(recordObservations(env,controller.scheduledTime));
       if (env.ALERT_EVENT_COLLECTION==='true') {
