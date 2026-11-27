@@ -172,7 +172,8 @@ export async function lastSamplingRun(env) {
   try { return JSON.parse(await env.SHARE_RESULTS?.get(SAMPLING_STATUS_KEY) || 'null'); } catch { return null; }
 }
 
-export async function consumeGeoQueue(env,batch=4) {
+// 8 samples x 5 probes, four times an hour: 160 probe results an hour, within Globalping's anonymous 250.
+export async function consumeGeoQueue(env,batch=8) {
   if (!env.OBSERVATIONS) return {measured:0};
   const run=await consumeBatch(env,batch).catch(error=>({measured:0,error:String(error.message).slice(0,200)}));
   return recordRun(env,run);
