@@ -1,6 +1,7 @@
 name: IP database
 
-# Builds the IP database (docs/ipdb-format.md) from IANA, RIR and cloud-provider data and publishes it to the
+# Builds the IP database (docs/ipdb-format.md) from IANA, RIR, cloud-provider, RIS/RouteViews, RPKI, whois and
+# PeeringDB data and publishes it to the
 # private R2 bucket read by the Worker. Pull requests that touch the builder only run the tests.
 on:
   schedule:
@@ -25,7 +26,7 @@ jobs:
     name: Build and publish
     # IPDB_RUNNER=self-hosted moves the build to the runner labelled "ipdb" (docs/ipdb-infra-setup.md).
     runs-on: ${{ vars.IPDB_RUNNER == 'self-hosted' && fromJSON('["self-hosted","ipdb"]') || 'ubuntu-latest' }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       BUCKET: ${{ vars.IPDB_BUCKET || 'isup-ipdb' }}
       PUBLISH: ${{ github.event_name != 'pull_request' }}
@@ -55,6 +56,8 @@ jobs:
 
       - name: Download sources
         if: env.PUBLISH == 'true'
+        env:
+          PEERINGDB_API_KEY: ${{ secrets.PEERINGDB_API_KEY }}
         run: pipeline/fetch-light.sh "$RUNNER_TEMP/src"
 
       - name: Read the published manifest
@@ -78,10 +81,12 @@ jobs:
         run: |
           echo "VERSION=$(date -u +%Y%m%dT%H%MZ)" >> "$GITHUB_ENV"
           ipdb=pipeline/target/release/ipdb
-          $ipdb build --src "$RUNNER_TEMP/src" --out "$RUNNER_TEMP/ipdb.bin" --stats "$RUNNER_TEMP/stats.json" --open-data
+          $ipdb build --src "$RUNNER_TEMP/src" --asn-types public/data/asn-types.json --out "$RUNNER_TEMP/ipdb.bin" \
+            --stats "$RUNNER_TEMP/stats.json" --open-data
           $ipdb verify "$RUNNER_TEMP/ipdb.bin" --golden pipeline/golden.json --stats "$RUNNER_TEMP/stats.json" \
             --previous "$RUNNER_TEMP/previous-stats.json"
           jq 'del(.sources, .cloudSamples)' "$RUNNER_TEMP/stats.json"
+          rm -rf "$RUNNER_TEMP/src/rib"
 
       # The database file goes first and the manifest last, so the Worker only ever sees complete versions.
       - name: Publish to R2

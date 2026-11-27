@@ -34,7 +34,7 @@ export function renderAboutCopy() {
   descriptionRows('aboutPrivacyRows',['local','worker','thirdParty'].map(key=>[t('aboutPrivacy_'+key),t('aboutAccess_'+key)]));
   descriptionRows('aboutApiRows',[
     ['GET /api/status',t('aboutApi_cloud')],['GET /api/incidents?vendor=&region=',t('aboutApi_incidents')],
-    ['GET /api/health',t('aboutApi_health')],['GET /api/ip/{ip}',t('aboutApi_ip')],['GET /api/ip-lists?ip=',t('aboutApi_ipLists')],['GET /api/ai-status',t('aboutApi_ai')],
+    ['GET /api/health',t('aboutApi_health')],['GET /api/ip/{ip}',t('aboutApi_ip')],['GET /api/prefix/{cidr}',t('aboutApi_prefix')],['GET /api/asn/{asn}',t('aboutApi_asn')],['GET /api/ip-lists?ip=',t('aboutApi_ipLists')],['GET /api/ai-status',t('aboutApi_ai')],
     ['GET /api/maintenance',t('aboutApi_maintenance')],['GET /api/observe',t('observeNav')],['GET /api/region-history?region=',t('regionVendorTrends')],['GET /api/tools/rdap?target=',t('whois')],
     ['GET /api/tools/bgp?target=',t('bgp')],['GET /feed.xml?w=',t('aboutApi_rss')],
     ['GET /badge/{type}/{id}.svg',t('watchBadge')],

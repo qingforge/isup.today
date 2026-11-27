@@ -18,14 +18,20 @@ pub const FLAG_OPEN_DATA: u16 = 1;
 
 pub const SEC_IV4: u16 = 1;
 pub const SEC_IV6: u16 = 2;
+pub const SEC_R4: u16 = 3;
+pub const SEC_R6: u16 = 4;
+pub const SEC_DORIG: u16 = 5;
+pub const SEC_DUPS: u16 = 6;
 pub const SEC_DREG: u16 = 7;
 pub const SEC_DGEO: u16 = 8;
 pub const SEC_DATTR: u16 = 9;
+pub const SEC_ASN: u16 = 10;
+pub const SEC_DASN: u16 = 11;
 
 const CODEC_DEFLATE_RAW: u8 = 1;
-const KEY_NONE: u8 = 0;
-const KEY_U32: u8 = 1;
-const KEY_U64: u8 = 2;
+pub const KEY_NONE: u8 = 0;
+pub const KEY_U32: u8 = 1;
+pub const KEY_U64: u8 = 2;
 
 pub fn iv_record_len(family: Family) -> usize {
     match family {
@@ -76,7 +82,7 @@ impl DictBuilder {
     }
 }
 
-struct Section {
+pub struct Section {
     id: u16,
     key_kind: u8,
     record_size: u32,
@@ -86,15 +92,14 @@ struct Section {
     blocks: Vec<(u64, Vec<u8>, u32)>,
 }
 
-fn interval_section(family: Family, intervals: &[Interval], block: usize) -> Section {
-    let size = iv_record_len(family);
-    let per_block = (block / size).max(1);
+/// Interval records: start key (u32 or u64) followed by the four layer ids.
+pub fn interval_rows(family: Family, intervals: &[Interval]) -> Vec<(u64, Vec<u8>)> {
     let limit: u128 = if family == Family::V4 { 1 << 32 } else { 1 << 64 };
-    let rows: Vec<&Interval> = intervals.iter().filter(|i| i.start < limit).collect();
-    let mut blocks = Vec::new();
-    for chunk in rows.chunks(per_block) {
-        let mut bytes = Vec::with_capacity(chunk.len() * size);
-        for row in chunk {
+    intervals
+        .iter()
+        .filter(|i| i.start < limit)
+        .map(|row| {
+            let mut bytes = Vec::with_capacity(iv_record_len(family));
             match family {
                 Family::V4 => bytes.extend_from_slice(&(row.start as u32).to_le_bytes()),
                 Family::V6 => bytes.extend_from_slice(&(row.start as u64).to_le_bytes()),
@@ -102,20 +107,34 @@ fn interval_section(family: Family, intervals: &[Interval], block: usize) -> Sec
             for layer in [REG, GEO, ATTR, ROUTE] {
                 bytes.extend_from_slice(&row.ids[layer].to_le_bytes());
             }
+            (row.start as u64, bytes)
+        })
+        .collect()
+}
+
+/// A section of fixed-size records sorted by key; each row is (key, record bytes).
+pub fn fixed_section(id: u16, key_kind: u8, record_size: usize, rows: Vec<(u64, Vec<u8>)>, block: usize) -> Section {
+    let per_block = (block / record_size).max(1);
+    let mut blocks = Vec::new();
+    for chunk in rows.chunks(per_block) {
+        let mut bytes = Vec::with_capacity(chunk.len() * record_size);
+        for (_, row) in chunk {
+            debug_assert_eq!(row.len(), record_size);
+            bytes.extend_from_slice(row);
         }
-        blocks.push((chunk[0].start as u64, bytes, chunk.len() as u32));
+        blocks.push((chunk[0].0, bytes, chunk.len() as u32));
     }
     Section {
-        id: if family == Family::V4 { SEC_IV4 } else { SEC_IV6 },
-        key_kind: if family == Family::V4 { KEY_U32 } else { KEY_U64 },
-        record_size: size as u32,
+        id,
+        key_kind,
+        record_size: record_size as u32,
         record_count: rows.len() as u64,
         records_per_block: per_block as u32,
         blocks,
     }
 }
 
-fn dict_section(id: u16, dict: DictBuilder) -> Section {
+pub fn dict_section(id: u16, dict: DictBuilder) -> Section {
     let count = dict.len() as u64;
     Section {
         id,
@@ -142,24 +161,13 @@ pub struct Built {
 }
 
 pub struct Inputs {
-    pub v4: Vec<Interval>,
-    pub v6: Vec<Interval>,
-    pub reg: DictBuilder,
-    pub geo: DictBuilder,
-    pub attr: DictBuilder,
+    pub sections: Vec<Section>,
     pub open_data: bool,
     pub created_unix: u32,
-    pub block: usize,
 }
 
 pub fn write(inputs: Inputs) -> Result<Built> {
-    let block = inputs.block;
-    let mut sections = vec![interval_section(Family::V4, &inputs.v4, block), interval_section(Family::V6, &inputs.v6, block)];
-    for (id, dict) in [(SEC_DREG, inputs.reg), (SEC_DGEO, inputs.geo), (SEC_DATTR, inputs.attr)] {
-        if !dict.is_empty() {
-            sections.push(dict_section(id, dict));
-        }
-    }
+    let sections: Vec<Section> = inputs.sections.into_iter().filter(|s| !s.blocks.is_empty()).collect();
 
     // Compress every block first so that offsets are known.
     let mut compressed: Vec<Vec<Vec<u8>>> = Vec::new();
@@ -261,6 +269,7 @@ fn u64_at(b: &[u8], o: usize) -> u64 {
 #[derive(Clone, Debug)]
 pub struct DirEntry {
     pub id: u16,
+    pub records_per_block: u32,
     pub key_kind: u8,
     pub record_size: u32,
     pub record_count: u64,
@@ -289,6 +298,7 @@ impl<'a> Reader<'a> {
             let o = HEADER_LEN + i * DIR_ENTRY_LEN;
             sections.push(DirEntry {
                 id: u16_at(bytes, o),
+                records_per_block: u32_at(bytes, o + 36),
                 key_kind: bytes[o + 3],
                 record_size: u32_at(bytes, o + 4),
                 record_count: u64_at(bytes, o + 24),
@@ -303,7 +313,7 @@ impl<'a> Reader<'a> {
         self.sections.iter().find(|s| s.id == id)
     }
 
-    fn block(&self, section: &DirEntry, n: usize) -> Result<Vec<u8>> {
+    pub fn block(&self, section: &DirEntry, n: usize) -> Result<Vec<u8>> {
         let entry = index_entry_len(section.key_kind);
         let o = section.block_index_offset as usize + n * entry;
         let key_len = entry - 16;
@@ -314,7 +324,7 @@ impl<'a> Reader<'a> {
         Ok(raw)
     }
 
-    fn first_key(&self, section: &DirEntry, n: usize) -> u64 {
+    pub fn first_key(&self, section: &DirEntry, n: usize) -> u64 {
         let o = section.block_index_offset as usize + n * index_entry_len(section.key_kind);
         if section.key_kind == KEY_U32 { u32_at(self.bytes, o) as u64 } else { u64_at(self.bytes, o) }
     }
@@ -347,6 +357,19 @@ impl<'a> Reader<'a> {
             *slot = u32_at(&raw, base + layer * 4);
         }
         Ok(Some(Hit { ids }))
+    }
+
+    /// Record `index` of a fixed-size section (records are packed records_per_block to a block).
+    pub fn record(&self, section_id: u16, index: u32) -> Result<Option<Vec<u8>>> {
+        let Some(section) = self.section(section_id) else { return Ok(None) };
+        if index as u64 >= section.record_count {
+            return Ok(None);
+        }
+        let per = section.records_per_block as usize;
+        let raw = self.block(section, index as usize / per)?;
+        let size = section.record_size as usize;
+        let o = (index as usize % per) * size;
+        Ok(Some(raw[o..o + size].to_vec()))
     }
 
     pub fn dict(&self, section_id: u16, id: u32) -> Result<Option<serde_json::Value>> {

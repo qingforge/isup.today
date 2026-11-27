@@ -158,7 +158,7 @@ npm run dev                # http://localhost:8787
 - **检测所有服务**：浏览器逐一请求候选主机，把回显的 IP 按地址池汇总，并区分自动取得、手动核验和未回显。
 - **运营商声明位置**（`worker/geofeed.mjs`）：IP 工具沿登记机构的 RDAP 记录（必要时向上查找覆盖网段）找到运营商的 geofeed，流式读取，并且只采信位于引用该 geofeed 的网段范围内的条目（RFC 9092 第 5 节）。结果会注明来源，或说明为何没有（未发布、未收录、无法访问）。
 - **网络类型**（`public/network-profile.js`）：优先采用地址级证据（公开转送／VPN／Tor／爬虫名单、云厂商公开网段、反向解析），再结合网络级证据（知名 ASN、ASN 分类快照、PeeringDB）。每个结论都给出类别、运营方、可信度、实际影响和判定依据。例如：Apple 私密转送名单中的地址判定为 *隐私转送 · iCloud 私密转送*（高可信）；不在任何名单中的 Fastly 地址判定为 *CDN 边缘网络*（中等可信，通常说明经过转送或代理），而不是“托管网络”；反向解析为 `lightspeed…sbcglobal.net` 的 AT&T 地址判定为 *住宅宽带*。
-- **IP 详情**：来自 RIPEstat（ASN、路由、登记、估计位置）和 Cloudflare 反向 DNS，网络类型参考公开云网段和 ASN 分类快照。公开云网段（含 Region）由本站 IP 数据库比对（`/api/ip`，每日由 IANA、RIR 和云厂商数据构建，格式见 [`docs/ipdb-format.md`](docs/ipdb-format.md)），所查地址不记录、不缓存。ISP 分类只描述网络类别，不代表单个地址。
+- **IP 详情**：来自 RIPEstat（ASN、路由、登记、估计位置）和 Cloudflare 反向 DNS，网络类型参考公开云网段和 ASN 分类快照。本站 IP 数据库（`/api/ip`、`/api/prefix`、`/api/asn`，格式见 [`docs/ipdb-format.md`](docs/ipdb-format.md)）提供公开云网段（含 Region）、起源 AS、运营组织和 RPKI 起源校验。数据库每日由 IANA、RIR、云厂商、RIPE RIS/RouteViews、rpki-client、RIR whois 和 PeeringDB 数据构建，所查地址不记录、不缓存。ISP 分类只描述网络类别，不代表单个地址。
 - **泄露检测**：
   - DNS 使用由 DNS Leak 权威服务器应答的一次性域名。
   - WebRTC 使用 Cloudflare STUN，与 ipify 的 HTTPS 基准对照。

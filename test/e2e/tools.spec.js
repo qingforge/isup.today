@@ -118,3 +118,20 @@ test('the IP tool takes published cloud ranges from the IP database', async ({pa
   expect(bulkBody).toEqual({ips: ['3.5.140.1']});
   expect(snapshotRequested).toBe(false);
 });
+
+test('the IP tool shows origin AS, operator and RPKI from the IP database', async ({page}) => {
+  await page.route(/stat\.ripe\.net|cloudflare-dns\.com|rdap\.|ip-api|ipinfo|ipapi/, route => route.abort());
+  await page.route('**/api/ip-lists?*', route => route.fulfill({json: {ip: '8.8.8.8', findings: []}}));
+  await page.route('**/api/tools/geofeed?*', route => route.fulfill({json: {ip: '8.8.8.8', status: 'none'}}));
+  await page.route('**/api/ip/bulk', route => route.fulfill({json: {build: {version: '20261127T0217Z'}, results: {'8.8.8.8': {
+    ip: '8.8.8.8', registry: {rir: 'arin', cc: 'US'}, geo: null, network: null,
+    routing: {prefix: '8.8.8.0/24', visibility: 1, moas: false, rovInvalid: false, otherOriginSubprefix: false, partial: false,
+      origins: [{asn: 15169, name: null, org: 'Google LLC', type: 'hosting', rov: 'valid'}]}}}}}));
+  await page.goto('/#tools/ip?target=8.8.8.8');
+  const facts = page.locator('.ip-ownership-facts').first();
+  await expect(facts.locator('> div', {hasText: '起源 ASN'})).toContainText('AS15169', {timeout: 20000});
+  await expect(facts.locator('> div', {hasText: '起源 ASN'})).toContainText('isup.today IPDB');
+  await expect(facts.locator('> div', {hasText: '路由前缀'})).toContainText('8.8.8.0/24');
+  await expect(facts).toContainText('Google LLC');
+  await expect(facts.locator('> div', {hasText: 'RPKI 起源校验'})).toContainText('AS15169 · RPKI 有效');
+});

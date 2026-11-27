@@ -1244,7 +1244,7 @@ async function flushIpdb() {
   } catch {}
   for (const item of batch) {
     const record=results?.[item.ip];
-    if (record?.deferred && item.attempts<1) {
+    if (record?.deferred && item.attempts<3) {
       ipdbPending.push({...item,attempts:item.attempts+1});
       scheduleIpdb();
     } else {
@@ -1266,14 +1266,32 @@ function memoRequest(cache, key, lookup) {
   }
   return cache.get(key);
 }
+// Origin ASNs and the routed prefix. The site's IP database answers first (RIS and RouteViews full tables, RPKI
+// checked); RIPEstat is the fallback. Both resolve to RIPEstat's {data:{asns, prefix}} shape.
 function routingInfo(ip) {
-  return memoRequest(routeCache,ip,()=>ripe('network-info',ip));
+  return memoRequest(routeCache,ip,async()=>{
+    const routing=(await ipdbProfile(ip).catch(()=>null))?.routing;
+    if (routing?.origins?.length) return {source:'ipdb',routing,data:{asns:routing.origins.map(origin=>String(origin.asn)),prefix:routing.prefix}};
+    return ripe('network-info',ip);
+  });
 }
-async function operatorNames(asns) {
-  const responses=await Promise.allSettled(asns.slice(0,3).map(asn=>
-    memoRequest(asnCache,asn,()=>ripe('as-overview','AS'+asn))));
+// "AS-NAME - Organisation", like RIPEstat's holder field.
+function holderName(origin) {
+  return origin.name && origin.org ? origin.name+' - '+origin.org : origin.org || origin.name || '';
+}
+// Operator names for the origin ASNs: from the IP database when it named them, otherwise RIPEstat.
+async function operatorNames(asns,route) {
+  const known=new Map((route?.routing?.origins || []).map(origin=>[String(origin.asn),holderName(origin)]).filter(([,name])=>name));
+  const responses=await Promise.allSettled(asns.slice(0,3).map(asn=>known.has(String(asn)) ?
+    Promise.resolve({data:{holder:known.get(String(asn))}}) : memoRequest(asnCache,asn,()=>ripe('as-overview','AS'+asn))));
   return [...new Set(responses.map(valueOf).flatMap(data=>data?.holder ? [data.holder] : []))];
 }
+const rpkiKeys={valid:'rpkiValid',invalid:'rpkiInvalid','not-found':'rpkiUnknown'};
+function rpkiSummary(route) {
+  const origins=route?.routing?.origins || [];
+  return origins.map(origin=>'AS'+origin.asn+' · '+t(rpkiKeys[origin.rov] || 'scoreUnknown')).join(' · ');
+}
+const ipdbRoutingSource='isup.today IPDB · RIS / RouteViews · rpki-client';
 function geoInfo(ip) {
   return memoRequest(geoCache,ip,async()=>{
     const response=await ripe('maxmind-geo-lite',ip);
@@ -1383,7 +1401,7 @@ function inlineProfile(ip) {
     const [route,geo,type,lists]=await Promise.allSettled([routingInfo(ip),geoInfo(ip),networkEvidence(ip),cachedRelayLists()]);
     const routeInfo=valueOf(route);
     const asns=originAsns(routeInfo);
-    const operator=await operatorNames(asns);
+    const operator=await operatorNames(asns,route.value);
     const location=geo.status==='fulfilled' ? geo.value : {};
     const {kind,cloud,peeringType}=type.status==='fulfilled' ? type.value : {};
     const profile=await networkProfile(ip,{network:type.value,asns,holders:operator,lists:matchedListKinds(ip,lists.value)})
@@ -1450,9 +1468,11 @@ async function lookupIpOwnership(ip,signal) {
   signal.throwIfAborted();
   const data=valueOf(routing);
   const asns=originAsns(data);
-  const operators=await operatorNames(asns);
+  const operators=await operatorNames(asns,routing.value);
+  const fromIpdb=routing.value?.source==='ipdb';
   const responses={
-    whois:whois.value?.whois,rdap:whois.value?.rdap,routing:routing.value,geo:geo.value?.response,
+    whois:whois.value?.whois,rdap:whois.value?.rdap,routing:fromIpdb?undefined:routing.value,
+    ipdb:fromIpdb?routing.value.routing:undefined,geo:geo.value?.response,
   };
   const available=Boolean(data || whois.value?.whois || geo.value || reverse.value || network.value?.cloud);
   const findings=lists.value || relayFindings(ip,null);
@@ -1470,6 +1490,7 @@ async function lookupIpOwnership(ip,signal) {
   const listed=findings.some(item=>item.match===true);
   return {available:available || listed || feed?.status==='found',profile,geofeed:feed ? {...feed,place:feed.entry ? placeLabel(feed.entry) : ''} : null,partial:[routing,geo,network,reverse].some(result=>result.status==='rejected') || !whois.value?.fields.size,
     prefix:data?.prefix,asns,operators,registration:whois.value?.fields || new Map(),registrationSource:whois.value?.source,
+    routingSource:fromIpdb?ipdbRoutingSource:null,rpki:fromIpdb?rpkiSummary(routing.value):null,
     location:geo.value,ptr:reverse.value,network:network.value,responses,
     lists:findings};
 }
@@ -1496,16 +1517,18 @@ function openDetails(ip, host, trace={}) {
     if (routing.status==='rejected' && registration.status==='rejected') throw Error('来源不可用');
     const data=valueOf(routing);
     const asns=originAsns(data);
-    const names=await operatorNames(asns);
+    const names=await operatorNames(asns,routing.value);
+    const fromIpdb=routing.value?.source==='ipdb';
     const keys=registration.value?.fields || new Map();
     const rows=[
       [t('ipRoutingPrefix'),data?.prefix], [t('ipOriginAsn'),asns.map(asn=>'AS'+asn).join('、')],
-      [t('ipAsnOperator'),names.join('、')], [t('ipRegistryRange'),keys.get('netrange') || keys.get('inetnum') || keys.get('inet6num')],
+      [t('ipAsnOperator'),names.join('、')], ...(fromIpdb?[[t('ipRoutingRpki'),rpkiSummary(routing.value)]]:[]), [t('ipRegistryRange'),keys.get('netrange') || keys.get('inetnum') || keys.get('inet6num')],
       [t('ipRegistryNetname'),keys.get('netname')], [t('ipRegistryOrg'),keys.get('organization') || keys.get('org-name')],
       [t('ipRegistryAuthority'),keys.get('source')], [t('ipRegistryCountry'),keys.get('country')], [t('ipRegistryAllocation'),keys.get('nettype') || keys.get('status')],
       ...(registration.value?.source?[[t('ipFactSource'),registration.value.source]]:[]),
     ];
-    const raw=rawIpResponses({whois:registration.value?.whois,rdap:registration.value?.rdap,routing:routing.value});
+    const raw=rawIpResponses({whois:registration.value?.whois,rdap:registration.value?.rdap,
+      routing:fromIpdb?undefined:routing.value,ipdb:fromIpdb?routing.value.routing:undefined});
     return {rows,extra:raw?[raw]:[]};
   });
   const network=lookupSection(t('ipNetworkClues'),async()=>networkRows(await networkEvidence(ip)));
