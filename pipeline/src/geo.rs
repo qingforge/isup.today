@@ -423,7 +423,16 @@ pub fn fuse(points: [Option<&Point>; 5], registry_cc: Option<&str>, anycast: boo
         }
         other => other,
     };
-    let fused = fuse_inner([feed, dbip, i2l, ipinfo], registry_cc, anycast);
+    let mut fused = fuse_inner([feed, dbip, i2l, ipinfo], registry_cc, anycast);
+    // An unvetted feed decides only where the databases disagree; Atlas measures those answers at about 73% within
+    // 100 km, so they carry a wider radius and lower confidence until sampling earns the feed a reputation.
+    if let (Some(v), Some(f)) = (fused.as_mut(), feed) {
+        if f.provisional && v["rule"] == "geofeed" {
+            v["radiusKm"] = json!(100);
+            v["confidence"] = json!(0.6);
+            v["provisional"] = json!(true);
+        }
+    }
     // A Chinese carrier's netname names the province: refine country-level answers for China.
     match (fused, province) {
         (Some(v), Some(p)) if v["level"] == "country" && v["cc"] == "CN" => Some(json!({
@@ -570,7 +579,8 @@ mod tests {
         feed.provisional = true;
         feed.feed = Some("example.net".into());
         let nl = p("NL", "North Holland", "Amsterdam", 52.37, 4.9);
-        assert_eq!(fuse([Some(&feed), Some(&nl), None, None, None], None, false, None).unwrap()["rule"], "geofeed");
+        let v = fuse([Some(&feed), Some(&nl), None, None, None], None, false, None).unwrap();
+        assert_eq!((v["rule"].as_str(), v["radiusKm"].as_u64(), v["provisional"].as_bool()), (Some("geofeed"), Some(100), Some(true)));
         let utrecht = p("NL", "Utrecht", "Utrecht", 52.09, 5.12);
         assert_eq!(fuse([Some(&feed), Some(&utrecht), None, None, None], None, false, None).unwrap()["rule"], "geofeed-country");
         // Agreeing databases outrank a provisional feed even when one of them names the feed's city.
