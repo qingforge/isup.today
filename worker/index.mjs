@@ -22,6 +22,7 @@ import {apiNotFound,pageResponse,robots,sitemap} from './pages.mjs';
 import {geofeedLookup} from './geofeed.mjs';
 import {asnLookup,currentGeo,ipBulk,ipLookup,manifestSummary,prefixLookup} from './ipdb.mjs';
 import {consumeGeoQueue,locationFeedback,verifyLocation} from './ipdb-verify.mjs';
+import {dispatchDailyBuild,dispatchDue} from './ipdb-dispatch.mjs';
 
 const freshMs = 2 * 60 * 1000;
 const retainSeconds = 24 * 60 * 60;
@@ -106,6 +107,7 @@ export default {
     }
     // Geofeed sampling runs in its own invocation so the list refresh above cannot starve it of CPU time.
     if (controller.cron==='7-59/15 * * * *') context.waitUntil(consumeGeoQueue(env));
+    if (controller.cron==='*/15 * * * *' && dispatchDue(controller.scheduledTime)) context.waitUntil(dispatchDailyBuild(env));
     if (controller.cron==='*/2 * * * *') {
       context.waitUntil(recordObservations(env,controller.scheduledTime));
       if (env.ALERT_EVENT_COLLECTION==='true') {
