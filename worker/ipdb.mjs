@@ -114,7 +114,7 @@ export async function samplingSummary(env) {
     ]);
     const {lastSamplingRun}=await import('./ipdb-verify.mjs');
     return {queue:Object.fromEntries(queue.results.map(r=>[r.status,r.n])),feedChecks:Object.fromEntries(checks.results.map(r=>[r.verdict,r.n])),
-      lastRun:await lastSamplingRun(env)};
+      lastRun:await lastSamplingRun(env),buildDispatch:await (await import('./ipdb-dispatch.mjs')).lastDispatch(env)};
   } catch { return null; }
 }
 
