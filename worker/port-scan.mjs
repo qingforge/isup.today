@@ -34,7 +34,7 @@ async function resolveTarget(target,signal) {
 // Workers on the Free plan may make 50 subrequests per invocation. A scan spends at most SUBREQUESTS: two DNS
 // lookups, one measurement per port, then polls shared across the ports until the budget or the time runs out.
 const SUBREQUESTS=48;
-const FILTERED_PORT_WAIT=12000;
+const FILTERED_PORT_WAIT=14000;
 function createJob(ip,port,signal,previous) {
   // The target is an address literal; Globalping rejects ipVersion unless the target is a hostname.
   return globalpingFetch({
@@ -130,12 +130,12 @@ export async function portScan(request,env,id) {
       } catch { job.done={port:job.port,state:'unknown'}; }
     }));
     // An open or refusing port answers at once, but a filtered one only reports no reply after Globalping's
-    // TCP timeout (about 10-13 s). Polling before then would spend the budget on measurements still running,
+    // TCP timeout (12-15 s). Polling before then would spend the budget on measurements still running,
     // so the first round waits for the timeout and later rounds take what is left.
     for (let round=0;!signal.aborted;round++) {
       const pending=jobs.filter(job=>job.id && !job.done);
       if (!pending.length || budget<=0) break;
-      await sleep(round?1500:FILTERED_PORT_WAIT);
+      await sleep(round?2000:FILTERED_PORT_WAIT);
       await Promise.all(pending.slice(0,Math.max(budget,0)).map(job=>poll(job).catch(()=>{})));
     }
     // A port measured from a different probe, or still running when the budget ran out, is unknown.
