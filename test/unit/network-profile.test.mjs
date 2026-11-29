@@ -72,3 +72,11 @@ test('residential reverse DNS outranks a network-wide hosting class', () => {
   assert.equal(profile.category, 'residential');
   assert.equal(profile.confidence, 'medium');
 });
+
+test('a CDN\'s own published ranges classify as a CDN, not a cloud', () => {
+  // Real example: 2a04:4e40:dc00::/48 is in Fastly's published ranges (api.fastly.com/public-ip-list).
+  const fastly = classifyNetwork({cloud: ['Fastly'], asns: [54113]});
+  assert.deepEqual([fastly.category, fastly.name, fastly.confidence], ['cdn', 'Fastly', 'high']);
+  assert.equal(classifyNetwork({cloud: ['Cloudflare']}).category, 'cdn');
+  assert.equal(classifyNetwork({cloud: ['Fastly', 'AWS']}).category, 'cloud');
+});

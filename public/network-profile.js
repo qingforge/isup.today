@@ -32,6 +32,8 @@ const knownAsns = new Map([
     .map(([asn, name]) => [asn, {role: 'mobile', name}]),
 ]);
 
+const cdnNames = new Set([...knownAsns.values()].filter(entry => entry.role === 'cdn').map(entry => entry.name));
+
 const ptrPatterns = {
   mobile: /(^|[.-])(mobile|mobil|wireless|cell|cellular|lte|4g|5g|gprs|umts|mycingular|tmodns|wap)([.-]|\d|$)/i,
   residential: /(^|[.-])(a?dsl|vdsl|xdsl|fib(er|re)|ftth|fttx|fttp|cable|catv|hsd|dyn(amic)?|dhcp|pool|residential|res|home|broadband|lightspeed|fios|cpe|pppoe?|cust(omer)?|client|subscriber|bb|dial(up)?|ip-?\d+-\d+)([.-]|\d|$)/i,
@@ -71,10 +73,11 @@ export function classifyNetwork(input = {}) {
     const via = kind === 'relay' && known ? relayNames.relay + ' · ' + known[1].name : relayNames[kind];
     return result(category, via, 'high', relayNames[kind]);
   }
-  // 2. Published cloud ranges are address-level evidence too.
+  // 2. Published cloud ranges are address-level evidence too. CDNs publish their edge ranges the same way, and an
+  // egress there is a CDN edge (a relay or proxy), not a cloud server.
   if (cloud.length) {
     add('profileEvidenceCloud', {name: cloud.join(', ')});
-    return result('cloud', cloud.join(', '), 'high');
+    return result(cloud.every(name => cdnNames.has(name)) ? 'cdn' : 'cloud', cloud.join(', '), 'high');
   }
   if (ptrKind) add('profileEvidencePtr', {host: ptr});
 
