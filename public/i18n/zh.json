@@ -83,7 +83,7 @@
   "aboutHealthReset": "此 Worker 出口的额度预计于 {time} 重置",
   "aboutHealthQuotaScope": "以发起探测时的额度为准",
   "aboutHealthEgressScope": "出口 IP 由目标站点确认",
-  "aboutHealthAlert_unconfigured": "尚未配置发送",
+  "aboutHealthAlert_unconfigured": "暂未开放",
   "aboutHealthAlert_waiting": "等待首次采集",
   "aboutHealthAlert_collecting": "采集已运行",
   "aboutHealthAlert_stale": "最近采集已过期",
@@ -234,7 +234,7 @@
   "watchQuiet_start": "开始",
   "watchQuiet_end": "结束",
   "watchChannels": "提醒渠道",
-  "watchDeliveryPending": "RSS 可用。其他提醒渠道需要服务配置。",
+  "watchDeliveryPending": "RSS 现在可用。邮件、Webhook、Telegram 和浏览器推送暂未开放。",
   "watchEmail": "邮件",
   "watchVerify": "发送验证邮件",
   "watchLinkTelegram": "打开机器人绑定",
@@ -1469,5 +1469,8 @@
   "geofeedStatus_notListed": "geofeed 未包含该地址",
   "geofeedStatus_feedUnavailable": "geofeed 地址无法访问",
   "geofeedStatus_noRegistry": "未找到对应的登记机构",
-  "geofeedStatus_unavailable": "查询暂不可用"
+  "geofeedStatus_unavailable": "查询暂不可用",
+  "watchChannelNotOffered": "本站暂未开放此渠道。",
+  "watchPushNotOffered": "本站暂未开放浏览器推送，可先订阅 RSS。",
+  "watchTypeRegion": "区域"
 }

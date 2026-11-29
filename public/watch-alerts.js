@@ -33,7 +33,11 @@ export function mountWatchAlerts(getSettings) {
       disconnect.hidden=!active && !pending;
       disconnect.disabled=Boolean(busy);
       disconnect.textContent=t(active?'watchAlertDisconnect':'watchAlertCancel');
-      const fallback=active ? 'watchAlertConnected' : pending ? 'watchAlertPending_'+kind : '';
+      // A channel the server has not enabled shows why instead of controls that cannot be used.
+      const unavailable=channel.checked && !enabled && !active && !pending;
+      $(kind+'Connect').closest('section').classList.toggle('channel-unavailable',unavailable);
+      const fallback=active ? 'watchAlertConnected' : pending ? 'watchAlertPending_'+kind :
+        unavailable ? (kind==='push'?'watchPushNotOffered':'watchChannelNotOffered') : '';
       $(kind+'Feedback').textContent=feedback || fallback ? t(feedback || fallback) : '';
     }
     $('emailForm').hidden=email.active;
@@ -78,7 +82,7 @@ export function mountWatchAlerts(getSettings) {
     if (loaded) return;
     loaded=true;
     await Promise.all(channels.map(async channel=>{
-      try { await request(channel,'GET'); }
+      try { await request(channel,'GET'); channel.checked=true; }
       catch { loaded=false; }
     }));
     render();
