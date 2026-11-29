@@ -67,9 +67,9 @@ function maintenanceSources(cache,origin) {
   return Promise.all(Object.entries(maintenanceAdapters).map(([id,adapter])=>
     readSource(id,adapter,cache,origin,{namespace:'maintenance',age:60000,transform:payload=>payload,empty:{events:[]}})));
 }
-function incidentReaders(cache,origin,{budget}={}) {
+function incidentReaders(cache,origin,{db,budget,refreshAfter}={}) {
   const reads=new Map();
-  const store=serviceStore(cache,origin,{budget});
+  const store=serviceStore(db,{budget,refreshAfter});
   const cloud=id=>{
     if (!reads.has(id)) reads.set(id,readSource(id,adapters[id],cache,origin));
     return reads.get(id);
@@ -101,7 +101,7 @@ function incidentReaders(cache,origin,{budget}={}) {
 const serviceCron='* * * * *';
 async function refreshServices(env,scheduledTime) {
   const alerts=env.ALERT_EVENT_COLLECTION==='true';
-  const {aiIncidents,store}=incidentReaders(globalThis.caches?.default,scheduledOrigin,{budget:alerts?9:20});
+  const {aiIncidents,store}=incidentReaders(globalThis.caches?.default,scheduledOrigin,{db:env.OBSERVATIONS,budget:alerts?9:20,refreshAfter:60*1000});
   await store.ensure(storedServices);
   await store.save();
   if (!alerts || !store.refreshed.size) return;
@@ -137,7 +137,7 @@ export default {
     if (controller.cron==='*/2 * * * *') {
       context.waitUntil(recordObservations(env,controller.scheduledTime));
       if (env.ALERT_EVENT_COLLECTION==='true') {
-        const {cloud,aiIncidents}=incidentReaders(globalThis.caches?.default,scheduledOrigin);
+        const {cloud,aiIncidents}=incidentReaders(globalThis.caches?.default,scheduledOrigin,{db:env.OBSERVATIONS});
         context.waitUntil(recordAlertEvents(env,controller.scheduledTime,cloud,aiIncidents,{aiIds:[]}).finally(()=>enqueueAlerts(env)));
       }
     }
@@ -202,7 +202,7 @@ export default {
       const sources=await maintenanceSources(cache,url.origin);
       return Response.json({sources},{headers:{'Cache-Control':'public, max-age=30','X-Content-Type-Options':'nosniff'}});
     }
-    const {cloud,aiIncidents,ai,store}=incidentReaders(cache,url.origin,{budget:10});
+    const {cloud,aiIncidents,ai,store}=incidentReaders(cache,url.origin,{db:env.OBSERVATIONS,budget:10});
     if (url.pathname === '/api/incidents') return publicIncidents(url.searchParams,cloud);
     if (url.pathname === '/api/observe') return observeResponse(env,cloud);
     const saved=response=>{
