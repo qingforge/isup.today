@@ -89,7 +89,8 @@ export async function recordAlertSource(db,key,source,sampledAt) {
   throw Error('Alert source changed concurrently');
 }
 
-export async function recordAlertEvents(env,sampledAt,loadCloud,loadAiIncidents) {
+// aiIds: the services whose incidents were read fresh in this run (the rest are compared on a later run).
+export async function recordAlertEvents(env,sampledAt,loadCloud,loadAiIncidents,aiIds) {
   const db=env.OBSERVATIONS;
   const sources=new Map();
   async function process(key,load) {
@@ -102,7 +103,7 @@ export async function recordAlertEvents(env,sampledAt,loadCloud,loadAiIncidents)
     }
   }
   await Promise.all(Object.keys(adapters).map(id=>process(id,()=>loadCloud(id))));
-  const officialAi=Object.keys(aiSources).filter(id=>!aiSources[id].source);
+  const officialAi=aiIds ?? Object.keys(aiSources).filter(id=>!aiSources[id].source);
   await Promise.all(officialAi.map(id=>process('ai:'+id,()=>loadAiIncidents(id))));
   await process('observe',()=>alertObservationSource(env,id=>sources.get(id)));
   await db.prepare('DELETE FROM alert_events WHERE recorded_at<?').bind(sampledAt-retention).run();

@@ -1,6 +1,7 @@
 import {adapters} from './sources.mjs';
 import {asnInfo,registryQuery} from './registry.mjs';
 import {aiSources} from './ai-status.mjs';
+import {serviceStore,storedServices} from './service-store.mjs';
 import {maintenanceAdapters} from './maintenance.mjs';
 import {calendarRegion,maintenanceCalendar} from './maintenance-calendar.mjs';
 import {connectionDetails,dnsProbe} from './diagnostics.mjs';
@@ -66,21 +67,32 @@ function maintenanceSources(cache,origin) {
   return Promise.all(Object.entries(maintenanceAdapters).map(([id,adapter])=>
     readSource(id,adapter,cache,origin,{namespace:'maintenance',age:60000,transform:payload=>payload,empty:{events:[]}})));
 }
-function incidentReaders(cache,origin) {
+function incidentReaders(cache,origin,{budget}={}) {
   const reads=new Map();
+  const store=serviceStore(cache,origin,{budget});
   const cloud=id=>{
     if (!reads.has(id)) reads.set(id,readSource(id,adapters[id],cache,origin));
     return reads.get(id);
   };
   const aiIncidents=async id=>{
     const spec=aiSources[id];
-    const source=spec.source?await cloud(spec.source):await readSource(id,spec.readIncidents,cache,origin,{
-      namespace:'ai-incidents',transform:incidents=>({incidents}),
-    });
+    const source=spec.source?await cloud(spec.source):await store.incidents(id);
     const events=spec.source?spec.forService(source.incidents):source.incidents;
     return {...source,incidents:events.map(event=>({...event,id:spec.source?event.id:'ai:'+id+':'+event.id,ai:id}))};
   };
-  return {cloud,aiIncidents};
+  const ai=async id=>{
+    const spec=aiSources[id];
+    let result;
+    if (spec.source) {
+      const source=await cloud(spec.source);
+      result={id,fetchedAt:source.fetchedAt,availability:source.availability,
+        ...(source.availability === 'unavailable' ? {components:[]} : spec.fromEvents(source.incidents))};
+    } else {
+      result=await store.status(id);
+    }
+    return {...result,name:spec.name,url:spec.url};
+  };
+  return {cloud,aiIncidents,ai,store};
 }
 
 async function publicIncidents(params,loadCloud) {
@@ -110,10 +122,15 @@ export default {
     if (controller.cron==='*/15 * * * *' && dispatchDue(controller.scheduledTime)) context.waitUntil(dispatchDailyBuild(env));
     if (controller.cron==='*/2 * * * *') {
       context.waitUntil(recordObservations(env,controller.scheduledTime));
-      if (env.ALERT_EVENT_COLLECTION==='true') {
-        const {cloud,aiIncidents}=incidentReaders(globalThis.caches?.default,scheduledOrigin);
-        context.waitUntil(recordAlertEvents(env,controller.scheduledTime,cloud,aiIncidents).finally(()=>enqueueAlerts(env)));
-      }
+      // Each run refreshes a few services in rotation; alerts compare only the services read fresh in this run.
+      const {cloud,aiIncidents,store}=incidentReaders(globalThis.caches?.default,scheduledOrigin,{budget:6});
+      context.waitUntil((async ()=>{
+        await store.ensure(storedServices);
+        await store.save();
+        if (env.ALERT_EVENT_COLLECTION==='true') {
+          await recordAlertEvents(env,controller.scheduledTime,cloud,aiIncidents,[...store.refreshed]).finally(()=>enqueueAlerts(env));
+        }
+      })());
     }
   },
   queue(batch,env) {
@@ -176,28 +193,19 @@ export default {
       const sources=await maintenanceSources(cache,url.origin);
       return Response.json({sources},{headers:{'Cache-Control':'public, max-age=30','X-Content-Type-Options':'nosniff'}});
     }
-    const {cloud,aiIncidents}=incidentReaders(cache,url.origin);
+    const {cloud,aiIncidents,ai,store}=incidentReaders(cache,url.origin,{budget:10});
     if (url.pathname === '/api/incidents') return publicIncidents(url.searchParams,cloud);
     if (url.pathname === '/api/observe') return observeResponse(env,cloud);
-    const ai = async id=>{
-      const spec=aiSources[id];
-      let result;
-      if (spec.source) {
-        const source = await cloud(spec.source);
-        result = {id,fetchedAt:source.fetchedAt,availability:source.availability,
-          ...(source.availability === 'unavailable' ? {components:[]} : spec.fromEvents(source.incidents))};
-      } else {
-        result = await readSource(id,spec.read,cache,url.origin,{
-          namespace:'ai-status',age:60000,transform:payload=>payload,empty:{components:[]},
-        });
-      }
-      return {...result,name:spec.name,url:spec.url};
+    const saved=response=>{
+      context.waitUntil(store.save());
+      return response;
     };
-    if (badge) return statusBadge(url,cloud,ai);
-    if (feed) return statusFeed(url,cloud,aiIncidents);
+    if (badge) return saved(await statusBadge(url,cloud,ai));
+    if (feed) return saved(await statusFeed(url,cloud,aiIncidents));
     if (url.pathname === '/api/ai-status') {
+      await store.ensure(storedServices);
       const services = await Promise.all(Object.keys(aiSources).map(ai));
-      return Response.json({services},{headers:{'Cache-Control':'public, max-age=30','X-Content-Type-Options':'nosniff'}});
+      return saved(Response.json({services},{headers:{'Cache-Control':'public, max-age=30','X-Content-Type-Options':'nosniff'}}));
     }
     const providers = await Promise.all(Object.keys(adapters).map(cloud));
     return Response.json({providers}, {
