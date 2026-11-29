@@ -2,6 +2,8 @@ import {adapters} from './sources.mjs';
 import {asnInfo,registryQuery} from './registry.mjs';
 import {aiSources} from './ai-status.mjs';
 import {serviceStore,storedServices} from './service-store.mjs';
+import {readProbes,runProbes} from './service-probes.mjs';
+import {probeOnlyCatalog} from '../public/service-catalog.js';
 import {maintenanceAdapters} from './maintenance.mjs';
 import {calendarRegion,maintenanceCalendar} from './maintenance-calendar.mjs';
 import {connectionDetails,dnsProbe} from './diagnostics.mjs';
@@ -95,10 +97,15 @@ function incidentReaders(cache,origin,{db,budget,refreshAfter}={}) {
   return {cloud,aiIncidents,ai,store};
 }
 
-// The every-minute cron only refreshes catalogued services, in its own invocation with its own subrequest budget:
-// one snapshot read and write, two fetches per service and, when alerts are on, two D1 statements per service
-// plus the queue hand-off. That keeps every run under the 50-subrequest limit.
+// The every-minute cron works on catalogued services, in its own invocation with its own subrequest budget.
+// Even minutes refresh official status: one snapshot read and write, two fetches per service and, when alerts are
+// on, two D1 statements per service plus the queue hand-off. Odd minutes run the independent probes: one read,
+// one fetch per probe and one batch. Either way a run stays under the 50-subrequest limit.
 const serviceCron='* * * * *';
+async function serviceMinute(env,scheduledTime) {
+  if (Math.floor(scheduledTime/60000)%2) return runProbes(env.OBSERVATIONS,{now:scheduledTime});
+  return refreshServices(env,scheduledTime);
+}
 async function refreshServices(env,scheduledTime) {
   const alerts=env.ALERT_EVENT_COLLECTION==='true';
   const {aiIncidents,store}=incidentReaders(globalThis.caches?.default,scheduledOrigin,{db:env.OBSERVATIONS,budget:alerts?9:20,refreshAfter:60*1000});
@@ -126,7 +133,7 @@ async function publicIncidents(params,loadCloud) {
 
 export default {
   scheduled(controller,env,context) {
-    if (controller.cron===serviceCron) context.waitUntil(refreshServices(env,controller.scheduledTime));
+    if (controller.cron===serviceCron) context.waitUntil(serviceMinute(env,controller.scheduledTime));
     if (controller.cron==='*/15 * * * *') {
       context.waitUntil(refreshRegionHistory(env.OBSERVATIONS,adapters));
       context.waitUntil(refreshIpLists(env));
@@ -212,9 +219,12 @@ export default {
     if (badge) return saved(await statusBadge(url,cloud,ai));
     if (feed) return saved(await statusFeed(url,cloud,aiIncidents));
     if (url.pathname === '/api/ai-status') {
-      await store.ensure(storedServices);
-      const services = await Promise.all(Object.keys(aiSources).map(ai));
-      return saved(Response.json({services},{headers:{'Cache-Control':'public, max-age=30','X-Content-Type-Options':'nosniff'}}));
+      const [probes]=await Promise.all([readProbes(env.OBSERVATIONS),store.ensure(storedServices)]);
+      const services = (await Promise.all(Object.keys(aiSources).map(ai))).map(service=>
+        probes.has(service.id) ? {...service,probe:probes.get(service.id)} : service);
+      const probeOnly = Object.entries(probeOnlyCatalog).map(([id,{name,url}])=>({id,name,url,
+        ...(probes.has(id) ? {probe:probes.get(id)} : {})}));
+      return saved(Response.json({services,probeOnly},{headers:{'Cache-Control':'public, max-age=30','X-Content-Type-Options':'nosniff'}}));
     }
     const providers = await Promise.all(Object.keys(adapters).map(cloud));
     return Response.json({providers}, {

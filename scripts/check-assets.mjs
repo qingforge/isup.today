@@ -4,7 +4,7 @@
 //  2. the service worker precache list covers every module reachable from index.html and only lists existing files;
 //  3. the service worker cache name equals a content hash of the precached files (run with --fix to update it);
 //  4. every /data/*.json path written in a module exists;
-//  5. both i18n dictionaries have the same keys and contain every key referenced by data-copy* attributes.
+//  5. both i18n dictionaries have the same keys, no key twice, and contain every key referenced by data-copy* attributes.
 import {createHash} from 'node:crypto';
 import {existsSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import {dirname, join, relative} from 'node:path';
@@ -96,6 +96,14 @@ if (current !== version) {
 // 4
 const zh = JSON.parse(read('i18n/zh.json'));
 const en = JSON.parse(read('i18n/en.json'));
+// JSON.parse keeps the last of two equal keys, so a reused key silently replaces an existing string.
+for (const file of ['i18n/zh.json', 'i18n/en.json']) {
+  const seen = new Set();
+  for (const [, key] of read(file).matchAll(/^\s*"((?:[^"\\]|\\.)+)"\s*:/gm)) {
+    if (seen.has(key)) errors.push(`i18n: ${file} defines "${key}" twice`);
+    seen.add(key);
+  }
+}
 for (const key of Object.keys(zh)) if (!Object.hasOwn(en, key)) errors.push(`i18n: en.json missing "${key}"`);
 for (const key of Object.keys(en)) if (!key.endsWith('_one') && !Object.hasOwn(zh, key)) errors.push(`i18n: zh.json missing "${key}"`);
 for (const match of html.matchAll(/data-copy(?:-placeholder|-aria-label)?="([^"]+)"/g)) {

@@ -124,7 +124,7 @@ for (const alerts of [false, true]) {
       const waits = [];
       const env = {OBSERVATIONS: fakeD1(counter), ALERT_QUEUE: {async sendBatch() { counter.n++; }},
         ...(alerts ? {ALERT_EVENT_COLLECTION: 'true'} : {})};
-      worker.scheduled({cron: '* * * * *', scheduledTime: Date.now()}, env, {waitUntil: promise => waits.push(promise)});
+      worker.scheduled({cron: '* * * * *', scheduledTime: Math.floor(Date.now() / 120000) * 120000}, env, {waitUntil: promise => waits.push(promise)});
       await Promise.all(waits);
       assert.equal(fetches, alerts ? 18 : 40, 'two fetches per refreshed service');
       if (alerts) assert.ok(counter.n > fetches + 2 + 9, 'alert statements were counted');

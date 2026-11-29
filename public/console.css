@@ -354,6 +354,11 @@ kbd { background:var(--soft); border-radius:4px; color:var(--muted); padding:0 4
 .service-group + .service-group { margin-top:28px; }
 .service-group-heading { margin:0 0 12px; font-size:1.05rem; }
 .services-summary { margin:12px 0 0; color:var(--muted); }
+.service-group-note { margin:-4px 0 12px; color:var(--muted); font-size:.86rem; max-width:72ch; }
+.probe-line { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; padding:8px 0; border-top:1px solid var(--line); font-size:.84rem; }
+.probe-label { color:var(--muted); }
+.probe-detail { flex-basis:100%; color:var(--muted); }
+.ai-card .ai-notice.probe-alert { background:color-mix(in srgb,var(--amber) 16%,transparent); color:var(--ink); }
 .services-issue-links { display:inline-flex; flex-wrap:wrap; gap:4px 12px; }
 .ai-card h2,.ai-card h3,.connection-card h3 { margin:0; font-size:1rem; }
 .ai-card p,.ai-card small,.connection-card small { color:var(--muted); }

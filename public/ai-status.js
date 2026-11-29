@@ -1,13 +1,14 @@
 import {route} from './routes.js';
 import {t,formatTime,isFollowed,toggleFollow} from './shell.js';
 import {serviceProfiles} from './service-profiles.js';
-import {serviceCatalog,serviceCategories,serviceNames as names,servicesIn} from './service-catalog.js';
+import {probeOnlyCatalog,serviceCatalog,serviceCategories,serviceNames as names,servicesIn} from './service-catalog.js';
 
 const $ = id=>document.getElementById(id);
 const healthy = new Set(['none','noReports']);
 const stateKeys = {none:'aiOperational',minor:'aiMinor',major:'aiMajor',critical:'aiCritical',maintenance:'aiMaintenance',reported:'aiReported',noReports:'aiNoReports',
   operational:'aiOperational',degraded_performance:'aiMinor',partial_outage:'aiMajor',major_outage:'aiCritical',under_maintenance:'aiMaintenance'};
 let sources;
+let probeOnly;
 let request;
 let lastRequest = 0;
 
@@ -40,6 +41,31 @@ function official(source) {
   link.rel = 'noopener noreferrer';
   return link;
 }
+const probeTone = {up:'operational',suspect:'unknown',down:'degraded',stale:'unknown'};
+function probeBadge(probe) {
+  const state = probe?.state || 'waiting';
+  return node('span',t('probeState_'+state),'service-status '+(probeTone[state] || 'unknown'));
+}
+function probeReason(probe) {
+  return probe.error ? t('probeReason_'+probe.error) : t('probeReason_http',{status:probe.status});
+}
+// One line under a card: what the independent probe from Cloudflare's edge saw.
+function probeLine(probe) {
+  const line = node('div',null,'probe-line');
+  line.append(node('span',t('probeLabel'),'probe-label'),probeBadge(probe));
+  if (!probe) return line;
+  const parts = [];
+  if (probe.state === 'up' || probe.state === 'stale') parts.push(t('edgeProbeLatency',{ms:probe.ms}));
+  else if (probe.state === 'suspect') parts.push(t('probeFailedOnce',{reason:probeReason(probe)}));
+  else parts.push(t('probeFailedRun',{n:probe.fails,reason:probeReason(probe),
+    time:formatTime(probe.since || probe.checkedAt,{timeStyle:'short'})}));
+  if (probe.samples) parts.push(t('probeUptime',{n:probe.samples,pct:Math.round(probe.uptime*1000)/10}));
+  const detail = node('small',parts.join(' · '),'probe-detail');
+  detail.title = t('probeVantage')+' · '+formatTime(probe.checkedAt,{dateStyle:'medium',timeStyle:'short'});
+  line.append(detail);
+  return line;
+}
+const probeDown = probe=>probe?.state === 'down';
 function buildCards(ids,heading='h2') {
   return ids.map(id=>{
     const name = names[id];
@@ -57,6 +83,9 @@ function buildCards(ids,heading='h2') {
     if (source?.url) identity.append(official(source));
     header.append(mark,identity,badge(source));
     card.append(header);
+    if (probeDown(source?.probe)) {
+      card.append(node('p',t(problem(source)?'probeConfirms':'probeUnreported'),'ai-notice probe-alert'));
+    }
     if (source?.headline || source?.description && source.state !== 'none') {
       card.append(providerText('p',source.headline || source.description,'ai-notice'));
     }
@@ -82,6 +111,7 @@ function buildCards(ids,heading='h2') {
     } else if (source?.fetchedAt) {
       card.append(node('small',t('aiChecked',{time:formatTime(source.fetchedAt,{dateStyle:'medium',timeStyle:'short'})})));
     }
+    card.append(probeLine(source?.probe));
     const links = node('div',null,'ai-links');
     for (const [slug,profile] of Object.entries(serviceProfiles).filter(([,profile])=>profile.provider===id)) {
       const link = node('a',profile.name+' →');
@@ -104,9 +134,46 @@ function buildCards(ids,heading='h2') {
     return card;
   });
 }
-const problem = source=>source && (source.availability==='fresh' || source.availability==='stale') && !healthy.has(source.state);
+function problem(source) {
+  return Boolean(source && (source.availability==='fresh' || source.availability==='stale') && !healthy.has(source.state));
+}
+const issue = id=>Object.hasOwn(probeOnlyCatalog,id) ? probeDown(probeOnly?.get(id)?.probe) :
+  problem(sources?.get(id)) || probeDown(sources?.get(id)?.probe);
+const infraIds = ()=>[...Object.keys(names).filter(id=>serviceCatalog[id].category!=='ai'),...Object.keys(probeOnlyCatalog)];
+const displayName = id=>Object.hasOwn(probeOnlyCatalog,id) ?
+  (document.documentElement.lang==='en' ? '' : probeOnlyCatalog[id].zh) || probeOnlyCatalog[id].name : names[id];
+const statusBadge = id=>Object.hasOwn(probeOnlyCatalog,id) ? probeBadge(probeOnly?.get(id)?.probe) :
+  problem(sources?.get(id)) || !probeDown(sources?.get(id)?.probe) ? badge(sources?.get(id)) : probeBadge(sources?.get(id)?.probe);
+// Providers without readable official status: only what the independent probe saw.
+function probeOnlyCards() {
+  return Object.entries(probeOnlyCatalog).map(([id,entry])=>{
+    const probe = probeOnly?.get(id)?.probe;
+    const card = node('article',null,'reading ai-card');
+    card.id = 'ai-provider-'+id;
+    card.dataset.service = id;
+    card.tabIndex = -1;
+    const header = node('div',null,'ai-card-header');
+    const mark = node('span',entry.mark,'ai-mark');
+    mark.setAttribute('aria-hidden','true');
+    const identity = node('div',null,'ai-identity');
+    identity.append(node('h3',displayName(id)),official({url:entry.url}));
+    header.append(mark,identity,probeBadge(probe));
+    card.append(header);
+    if (probeDown(probe)) card.append(node('p',t('probeOnlyDown'),'ai-notice probe-alert'));
+    card.append(probeLine(probe));
+    return card;
+  });
+}
 function serviceSections() {
-  return serviceCategories.filter(category=>category!=='ai').map(category=>{
+  const probeSection = node('section',null,'service-group');
+  probeSection.id = 'service-group-probe';
+  probeSection.setAttribute('aria-labelledby','service-group-heading-probe');
+  const probeHeading = node('h2',t('serviceGroup_probe'),'service-group-heading');
+  probeHeading.id = 'service-group-heading-probe';
+  const probeGrid = node('div',null,'service-grid');
+  probeGrid.append(...probeOnlyCards());
+  probeSection.append(probeHeading,node('p',t('probeOnlyNote'),'service-group-note'),probeGrid);
+  return [...serviceCategories.filter(category=>category!=='ai').map(category=>{
     const ids = servicesIn(category);
     const section = node('section',null,'service-group');
     section.id = 'service-group-'+category;
@@ -117,16 +184,16 @@ function serviceSections() {
     grid.append(...buildCards(ids,'h3'));
     section.append(heading,grid);
     return section;
-  });
+  }),probeSection];
 }
 function servicesSummary() {
-  const ids = Object.keys(names).filter(id=>serviceCatalog[id].category!=='ai');
-  const issues = ids.filter(id=>problem(sources?.get(id)));
+  const ids = infraIds();
+  const issues = ids.filter(issue);
   const summary = node('p',sources ? t(issues.length ? 'servicesIssues' : 'servicesAllClear',{n:ids.length,issues:issues.length}) : t('loading'),'services-summary');
   if (issues.length) {
     const list = node('span',null,'services-issue-links');
     for (const id of issues) {
-      const link = node('a',names[id]);
+      const link = node('a',displayName(id));
       link.href = '#services?provider='+id;
       list.append(link);
     }
@@ -138,15 +205,15 @@ function servicesSummary() {
 function homeLists() {
   $('cloudAiList').replaceChildren(...servicesIn('ai').map(id=>{
     const item = node('div',null,'ai-component');
-    item.append(node('span',names[id]),badge(sources?.get(id)));
+    item.append(node('span',names[id]),statusBadge(id));
     return item;
   }));
-  const ids = Object.keys(names).filter(id=>serviceCatalog[id].category!=='ai');
-  const issues = ids.filter(id=>problem(sources?.get(id)));
+  const ids = infraIds();
+  const issues = ids.filter(issue);
   const rows = issues.map(id=>{
     const item = node('a',null,'ai-component');
     item.href = '#services?provider='+id;
-    item.append(node('span',names[id]),badge(sources?.get(id)));
+    item.append(node('span',displayName(id)),statusBadge(id));
     return item;
   });
   const rest = node('div',null,'ai-component services-rest');
@@ -212,6 +279,8 @@ async function refresh() {
     if (!Array.isArray(body.services) || !body.services.some(service=>Object.hasOwn(names,service?.id))) throw Error('Invalid response');
     if (request!==controller || !navigator.onLine) return;
     sources = new Map(body.services.filter(service=>Object.hasOwn(names,service?.id)).map(source=>[source.id,source]));
+    probeOnly = new Map((Array.isArray(body.probeOnly) ? body.probeOnly : [])
+      .filter(entry=>Object.hasOwn(probeOnlyCatalog,entry?.id)).map(entry=>[entry.id,entry]));
   } catch {
     if (request===controller) retainSources();
   } finally {
@@ -231,7 +300,7 @@ function renderRoute() {
     location.replace('#services?provider='+encodeURIComponent(provider));
     return;
   }
-  if ((page === 'ai' || page === 'services') && Object.hasOwn(names,provider)) {
+  if ((page === 'ai' || page === 'services') && (Object.hasOwn(names,provider) || Object.hasOwn(probeOnlyCatalog,provider))) {
     requestAnimationFrame(()=>{
       const card = $('ai-provider-'+provider);
       card?.focus({preventScroll:true});
