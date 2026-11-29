@@ -77,3 +77,30 @@ test('the incident total explains its live and archived parts', async ({page}) =
   const [live, archived] = (await page.locator('#eventScope').textContent()).match(/\d+/g).map(Number);
   await expect(page.locator('#incidentsTitle')).toContainText(String(live + archived));
 });
+
+test('developer and infrastructure services are grouped, and problems surface on the home page', async ({page}) => {
+  await mockApis(page);
+  await page.goto('/status/services');
+  await expect(page.locator('#service-group-dev h2')).toHaveText('代码托管与软件包');
+  const npm = page.locator('#ai-provider-npm');
+  await expect(npm.locator('.ai-card-header .service-status')).toHaveText('轻微故障');
+  await expect(npm.locator('.ai-notice')).toHaveText('Elevated publish latency');
+  await expect(page.locator('#ai-provider-docker .ai-card-header .service-status')).toHaveText('正常');
+  await expect(page.locator('.services-summary')).toContainText('npm');
+  // AI services stay on the AI page.
+  await expect(page.locator('#servicesGrid #ai-provider-openai')).toHaveCount(0);
+
+  await page.goto('/');
+  const issues = page.locator('#cloudInfraList a.ai-component');
+  await expect(issues).toHaveCount(1);
+  await expect(issues).toContainText('npm');
+  await expect(page.locator('#cloudInfraList .services-rest')).toBeVisible();
+});
+
+test('old AI-page links to non-AI services open the services page', async ({page}) => {
+  await mockApis(page);
+  await page.goto('/#ai?provider=github');
+  await expect(page).toHaveURL(/#services\?provider=github$/);
+  await expect(page.locator('#servicesView')).toBeVisible();
+  await expect(page.locator('#ai-provider-github')).toBeVisible();
+});

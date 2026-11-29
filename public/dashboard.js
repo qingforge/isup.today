@@ -461,7 +461,7 @@ function showIncidents() {
 }
 function navigate() {
   const {parts: [target, slug], params} = route();
-  const views = ['cloud', 'incidents', 'network', 'split', 'tools', 'watch', 'about', 'ai', 'maint', 'mine','shared','observe','region','notfound'];
+  const views = ['cloud', 'incidents', 'network', 'split', 'tools', 'watch', 'about', 'ai', 'services', 'maint', 'mine','shared','observe','region','notfound'];
   const view = !target ? 'cloud' : views.includes(target) ? target : 'notfound';
   const service = slug;
   if (currentView && currentView !== view) window.scrollTo(0, 0);

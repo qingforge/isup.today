@@ -20,7 +20,8 @@
 | | |
 |---|---|
 | ☁️ **云服务状态** | AWS、Azure、Google Cloud、Cloudflare、阿里云、腾讯云的官方来源，配世界地图、区域详情和 30 天存档。 |
-| 🤖 **AI 服务** | Anthropic、OpenAI、Google AI / Vertex、GitHub、DeepSeek、Amazon Bedrock 的官方状态与组件。 |
+| 🤖 **AI 服务** | Anthropic、OpenAI、Google AI / Vertex、DeepSeek、Amazon Bedrock、Mistral、Cohere、Groq、Perplexity、Together AI、Hugging Face 的官方状态与组件。 |
+| 🧱 **开发者与基础设施** | 另外 33 项服务，分六组：云主机与 GPU 算力（DigitalOcean、Linode、OVHcloud、Scaleway、Hetzner、IBM Cloud、CoreWeave、Nebius、Lambda）、代码托管与软件包（GitHub、GitLab、Bitbucket、npm、PyPI、Docker Hub）、部署平台与数据库（Vercel、Netlify、Render、Fly.io、Heroku、Supabase、MongoDB Atlas）、CDN、存储与证书（Akamai、Let's Encrypt、Wasabi、Cloudinary）、监控与可观测（Sentry、Grafana Cloud、New Relic）、通信与协作（Slack、Zoom、Discord、Twilio）。服务目录在 `public/service-catalog.js`。 |
 | 🛰️ **出口检测** | 由你的浏览器直接询问各服务看到的 IP，中间不经过服务器。可比较 Claude、ChatGPT、OpenAI API、Bedrock、Vertex AI、Copilot 等服务的出口。 |
 | 🧰 **网络工具** | IP 归属、DNS、全球 DNS、WHOIS（RDAP）、BGP、全球 Ping、路由追踪、MTR、TCP 端口、端口扫描、HTTP 检测，结果可分享。 |
 | 🔔 **关注与提醒** | 关注厂商、区域或服务，通过邮件、Webhook（Slack、Discord、飞书、企业微信、钉钉）、Telegram、浏览器推送或 RSS 接收提醒。 |
@@ -36,6 +37,7 @@
 | [`/status/incidents`](https://isup.today/status/incidents?lang=zh) | 📋 事件浏览，可按时间、厂商、区域筛选 |
 | [`/status/region/asia`](https://isup.today/status/region/asia?lang=zh) | 🧭 区域历史与估算可用率 |
 | [`/status/ai`](https://isup.today/status/ai?lang=zh) · [`/status/maintenance`](https://isup.today/status/maintenance?lang=zh) | 🤖 AI 服务状态 · 🛠️ 未来 7 天维护日历（`/maintenance.ics`） |
+| [`/status/services`](https://isup.today/status/services?lang=zh) | 🧱 按类别分组的开发者与基础设施服务状态 |
 | [`/check`](https://isup.today/check?lang=zh) · [`/check/claude`](https://isup.today/check/claude?lang=zh) | 🛰️ 全部服务或单项服务的出口 IP 检测 |
 | [`/check/split/country`](https://isup.today/check/split/country?lang=zh) · [`/check/rules`](https://isup.today/check/rules?lang=zh) | 🔀 分流检测 · 📤 Clash／Mihomo 规则导出 |
 | [`/me`](https://isup.today/me?lang=zh) · [`/me/leak`](https://isup.today/me/leak?lang=zh) · [`/me/speed`](https://isup.today/me/speed?lang=zh) | 🏠 本机出口 · 🕵️ 泄露检测 · ⚡ 测速 |
@@ -140,7 +142,7 @@ npm run dev                # http://localhost:8787
 |---|---|
 | `GET /api/status` | 六家云厂商的官方状态与事件 |
 | `GET /api/incidents?vendor=aws&vendor=gcp&region=asia` | 筛选后的事件和各来源状态，区域查询包含全球性事件 |
-| `GET /api/ai-status` | AI 服务的官方状态与组件 |
+| `GET /api/ai-status` | 服务目录中所有 AI、开发者与基础设施服务的官方状态与组件 |
 | `GET /api/maintenance` | 已公布的维护窗口 |
 | `GET /api/region-history?region=asia` | 各厂商在该区域近 30 天的历史 |
 | `GET /api/observe` | 独立观测线索 |

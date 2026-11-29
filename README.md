@@ -20,7 +20,8 @@
 | | |
 |---|---|
 | ☁️ **Cloud status** | AWS, Azure, Google Cloud, Cloudflare, Alibaba Cloud and Tencent Cloud, from their official feeds, on a world map with regional drill-down and a 30-day archive. |
-| 🤖 **AI services** | Official status and components for Anthropic, OpenAI, Google AI / Vertex, GitHub, DeepSeek and Amazon Bedrock. |
+| 🤖 **AI services** | Official status and components for Anthropic, OpenAI, Google AI / Vertex, DeepSeek, Amazon Bedrock, Mistral, Cohere, Groq, Perplexity, Together AI and Hugging Face. |
+| 🧱 **Developer & infrastructure** | 33 more services in six groups: compute and GPU clouds (DigitalOcean, Linode, OVHcloud, Scaleway, Hetzner, IBM Cloud, CoreWeave, Nebius, Lambda), code and packages (GitHub, GitLab, Bitbucket, npm, PyPI, Docker Hub), deployment and databases (Vercel, Netlify, Render, Fly.io, Heroku, Supabase, MongoDB Atlas), CDN, storage and certificates (Akamai, Let's Encrypt, Wasabi, Cloudinary), observability (Sentry, Grafana Cloud, New Relic) and communication (Slack, Zoom, Discord, Twilio). The list lives in `public/service-catalog.js`. |
 | 🛰️ **Egress checks** | Your browser asks each service which IP it sees, with no server in the middle. Compare exits across Claude, ChatGPT, OpenAI API, Bedrock, Vertex AI, Copilot and more. |
 | 🧰 **Network toolbox** | IP ownership, DNS, global DNS, WHOIS (RDAP), BGP, global ping, traceroute, MTR, TCP port, port scan and HTTP checks. Results are shareable. |
 | 🔔 **Watch & alerts** | Follow providers, regions or services and get notified by email, webhook (Slack, Discord, Feishu, WeCom, DingTalk), Telegram, browser push or RSS. |
@@ -36,6 +37,7 @@
 | [`/status/incidents`](https://isup.today/status/incidents) | 📋 Incident browser with filters by time, provider and region |
 | [`/status/region/asia`](https://isup.today/status/region/asia) | 🧭 Regional history and estimated availability |
 | [`/status/ai`](https://isup.today/status/ai) · [`/status/maintenance`](https://isup.today/status/maintenance) | 🤖 AI service status · 🛠️ 7-day maintenance calendar (`/maintenance.ics`) |
+| [`/status/services`](https://isup.today/status/services) | 🧱 Developer and infrastructure services, grouped by kind |
 | [`/check`](https://isup.today/check) · [`/check/claude`](https://isup.today/check/claude) | 🛰️ Egress IP checks for all services or one service |
 | [`/check/split/country`](https://isup.today/check/split/country) · [`/check/rules`](https://isup.today/check/rules) | 🔀 Split-routing checks · 📤 Clash/Mihomo rule export |
 | [`/me`](https://isup.today/me) · [`/me/leak`](https://isup.today/me/leak) · [`/me/speed`](https://isup.today/me/speed) | 🏠 My egress · 🕵️ Leak tests · ⚡ Speed test |
@@ -140,7 +142,7 @@ Hosting `public/` alone still gives you the egress checks; cloud status needs th
 |---|---|
 | `GET /api/status` | Official status and incidents from the six cloud providers |
 | `GET /api/incidents?vendor=aws&vendor=gcp&region=asia` | Filtered incidents plus each source's state; global incidents are included in regional queries |
-| `GET /api/ai-status` | Official status and components of AI services |
+| `GET /api/ai-status` | Official status and components of every AI, developer and infrastructure service in the catalog |
 | `GET /api/maintenance` | Published maintenance windows |
 | `GET /api/region-history?region=asia` | Per-provider 30-day regional history |
 | `GET /api/observe` | Independent observation clues |

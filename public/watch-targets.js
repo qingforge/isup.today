@@ -1,4 +1,5 @@
 import {serviceProfiles} from './service-profiles.js';
+import {serviceCatalog,serviceNames} from './service-catalog.js';
 
 export const feedTokenLimit=32;
 export const feedFilterLimit=3000;
@@ -12,13 +13,14 @@ export const watchRegions = {
   eu:['europe','Europe','欧洲'],mea:['mea','Middle East & Africa','中东及非洲'],
   asia:['asia','Asia','亚洲'],oc:['oceania','Oceania','大洋洲'],
 };
-export const watchAi = {anthropic:'Anthropic',openai:'OpenAI',google:'Google AI / Vertex',github:'GitHub',deepseek:'DeepSeek',bedrock:'Amazon Bedrock'};
+export const watchAi = serviceNames;
+export const serviceHref = id=>(serviceCatalog[id]?.category==='ai' ? '#ai' : '#services')+'?provider='+id;
 export const watchServices=Object.fromEntries(Object.entries(serviceProfiles).flatMap(([id,{name,provider}])=>provider?[[id,[name,provider]]]:[]));
 export const watchTargets = [
   ...Object.entries(vendors).map(([id,name])=>({key:id,id,name,type:'v',href:'#incidents?vendor='+id})),
   ...Object.entries(watchRegions).map(([id,[label,name]])=>({key:'region:'+id,id,label,name,type:'r',href:'#region/'+id})),
   ...Object.entries(watchServices).map(([id,[name,ai]])=>({key:'service:'+id,id,name,ai,type:'s',href:'#network/'+id})),
-  ...Object.entries(watchAi).map(([id,name])=>({key:'ai:'+id,id,name,ai:id,type:'a',href:'#ai?provider='+id})),
+  ...Object.entries(watchAi).map(([id,name])=>({key:'ai:'+id,id,name,ai:id,type:'a',href:serviceHref(id)})),
 ];
 const incidentPattern=/^(aws|azure|gcp|cloudflare|alibaba|tencent):[^\u0000-\u001f\u007f\ud800-\udfff]{1,450}$/u;
 
