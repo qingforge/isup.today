@@ -1064,6 +1064,8 @@
   "checkNoRows": "No matches. Adjust your search or filters.",
   "checkRequesting": "Requesting…",
   "checkRequestTimeout": "Timed out. Try manual verification.",
+  "checkManualOnly": "Manual verification required",
+  "manualRecordOnlyIntro": "This service’s hosts do not echo the visitor IP, and no browser-readable echo exists on the same network. Find the host in your proxy or gateway connection log and enter the public egress IP recorded there.",
   "checkResponseUnreadable": "IP unreadable due to cross-origin or network restrictions",
   "fieldUnavailable": "Unavailable",
   "lookupRequestFailed": "Request failed",

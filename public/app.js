@@ -30,6 +30,8 @@ for (const [key, service] of Object.entries(profiles)) {
   const endpoints=service.endpoints || service.core.map(host=>({host,scope:'global'}));
   hosts.push(...endpoints.map(endpoint=>({...endpoint,service:service.name,profile:key})));
 }
+const hostProfile = new Map(hosts.map(host=>[host.host,host.profile]));
+const echoFor = host => profiles[hostProfile.get(host)]?.echo;
 const profileHosts = () => hosts.filter(host => host.profile === profile);
 const states = new Map();
 const baseline = new Map();
@@ -64,7 +66,8 @@ function parseTrace(text, host) {
 function parseBusinessIp(text,format) {
   if (text.length>8192) throw Error(t('traceTooLong'));
   let value;
-  if (format==='googleVideo') value=text.trim().match(/^([0-9a-f:.]+)[ \t]+=>[ \t]+\S/i)?.[1];
+  if (format==='plainIp') value=text.trim();
+  else if (format==='googleVideo') value=text.trim().match(/^([0-9a-f:.]+)[ \t]+=>[ \t]+\S/i)?.[1];
   else if (format==='bilibiliLive') {
     const data=JSON.parse(text);
     if (data?.code===0) value=data.data?.addr;
@@ -114,12 +117,13 @@ function hostRow(h) {
   const [label,cls]=view(h.host), state=element('div',label,'state '+cls);
   if (rec?.ip) {
     state.append(button(rec.ip+' · '+rec.colo,'ip-result mono',()=>openDetails(rec.ip,h.host,rec)),
-      element('small',traceSource(rec.source)+' · '+formatTime(rec.time,{hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'})));
+      element('small',traceSource(rec.source)+(rec.echoHost?' · '+rec.echoHost:'')+' · '+formatTime(rec.time,{hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'})));
   }
   const go=button(rec?.busy?t('checkRunning'):t('checkAction'),'action',()=>check(h.host));
   go.dataset.onlineAction='';
   go.disabled=Boolean(rec?.busy || batch);
-  const manual=button(t('manualEcho'),'link',()=>openManual(h.host));
+  go.hidden=Boolean(echoFor(h.host)?.manual);
+  const manual=button(t('manualEcho'),'link',()=>openServiceManual(h.host));
   manual.disabled=Boolean(rec?.busy);
   const actions=element('div',undefined,'row-actions'); actions.append(go,manual);
   row.append(icon,target,state,actions);
@@ -262,7 +266,12 @@ function updateServiceCards(busy) {
       const addresses=[...new Set(matched.map(record=>record.ip).filter(Boolean))];
       const pending=matched.some(record=>record.busy);
       const state=t(pending?'checkPending':matched.length?'noEcho':targets.length?'unchecked':'serviceNoEndpoint');
-      cell.textContent=addresses.length>1?t('exitCount',{n:addresses.length}):addresses[0] || state;
+      const manualOnly=profiles[card.hosts[0].profile].echo?.manual && targets.length && !addresses.length && !pending;
+      if (manualOnly) {
+        const verify=button(t('manualEcho'),'link',()=>openServiceManual(targets[0].host));
+        verify.setAttribute('aria-label',t('manualEcho')+' '+profiles[card.hosts[0].profile].name);
+        cell.replaceChildren(verify);
+      } else cell.textContent=addresses.length>1?t('exitCount',{n:addresses.length}):addresses[0] || state;
       cell.classList.toggle('has-address',addresses.length>0);
       cell.classList.toggle('unmeasured-region',!targets.length);
       if (addresses.length===1) cell.style.setProperty('--exit-color',exitColor(addresses[0]));
@@ -966,16 +975,25 @@ async function readEcho(host,endpoint) {
 async function check(host) {
   const previous=states.get(host);
   if (previous?.busy) return;
+  const echo=echoFor(host);
+  // A manual-only echo cannot be read from the page; keep any IP the visitor already verified.
+  if (echo?.manual) {
+    if (!previous?.ip) { states.set(host,{message:'checkManualOnly',manual:true}); render(); }
+    return;
+  }
   states.set(host,{...previous,busy:true,message:'checkRequesting'}); render();
   try {
-    save(host,await readEcho(host),'浏览器直测');
+    save(host,{...await readEcho(echo?.host || host,echo),...(echo?{echoHost:echo.host}:{})},'浏览器直测');
   } catch (error) {
     const message=error.name==='AbortError'?'checkRequestTimeout':error instanceof TypeError?'checkResponseUnreadable':error.message;
     states.set(host,{message});
   } finally {render();}
 }
-function openManual(host,callback=trace=>{save(host,trace,'手动录入');render();},{primaryHost=host,split=false,endpoint,networkEvidence}={}) {
+function openManual(host,callback=trace=>{save(host,trace,'手动录入');render();},{primaryHost=host,split=false,endpoint,networkEvidence,recordOnly=false}={}) {
   $('manualHost').textContent=host;
+  $('manualIntro').textContent=t(recordOnly?'manualRecordOnlyIntro':'manualIntro');
+  $('manualSteps').hidden=recordOnly;
+  $('manualVerifyForm').hidden=recordOnly;
   parseManual=text=>endpoint?parseBusinessIp(text,endpoint.format):parseTrace(text,host);
   onManual=callback;
   const url=new URL(endpoint?.path || '/cdn-cgi/trace','https://'+host);
@@ -990,7 +1008,7 @@ function openManual(host,callback=trace=>{save(host,trace,'手动录入');render
   $('manualSplitHelp').hidden=!split;
   const network=$('manualNetworkEvidence');
   network.hidden=!networkEvidence;
-  network.open=Boolean(networkEvidence?.ip);
+  network.open=recordOnly || Boolean(networkEvidence?.ip);
   $('manualNetworkHost').textContent=host;
   $('manualNetworkIp').value=networkEvidence?.ip || '';
   $('manualNetworkError').textContent='';
@@ -1001,7 +1019,27 @@ function openManual(host,callback=trace=>{save(host,trace,'手动录入');render
   $('paste').removeAttribute('aria-invalid');
   $('manualError').textContent='';
   $('manual').showModal();
-  $('paste').focus();
+  (recordOnly?$('manualNetworkIp'):$('paste')).focus();
+}
+// Services whose own hosts have no echo: verify through the provider echo, or from a proxy or gateway log. One
+// result fills every host of the service because they all share that echo.
+function openServiceManual(host) {
+  const echo=echoFor(host);
+  if (!echo) { openManual(host); return; }
+  const targets=hosts.filter(entry=>entry.profile===hostProfile.get(host)).map(entry=>entry.host);
+  const fill=(fields,source)=>{ for (const target of targets) save(target,fields,source); render(); };
+  const recorded=states.get(host);
+  openManual(echo.host || host,trace=>fill({...trace,echoHost:echo.host},'手动录入'),{
+    primaryHost:host,endpoint:echo.host?echo:undefined,recordOnly:!echo.host,
+    networkEvidence:{
+      ip:recorded?.networkRecord?recorded.ip:'',
+      removable:Boolean(recorded?.networkRecord),
+      save(ip) {
+        if (ip) fill({ip,networkRecord:true},'手动录入');
+        else { for (const target of targets) states.delete(target); render(); }
+      },
+    },
+  });
 }
 $('paste').oninput=()=>{
   $('paste').removeAttribute('aria-invalid');
