@@ -18,8 +18,10 @@ const meta = {
     en: {title: 'Incident', description: 'Details and timeline of a public cloud incident report.'}},
   maint: {zh: {title: '计划维护', description: '未来 7 天云厂商公布的维护窗口，可订阅日历。'},
     en: {title: 'Scheduled maintenance', description: 'Maintenance windows published by cloud providers for the next 7 days, with calendar feeds.'}},
-  ai: {zh: {title: 'AI 服务官方状态', description: 'Anthropic、OpenAI、Google AI、GitHub、DeepSeek、Amazon Bedrock 官方状态与组件。'},
-    en: {title: 'AI service status', description: 'Official status and components for Anthropic, OpenAI, Google AI, GitHub, DeepSeek and Amazon Bedrock.'}},
+  ai: {zh: {title: 'AI 服务官方状态', description: 'Anthropic、OpenAI、Google AI、DeepSeek、Amazon Bedrock、Mistral、Hugging Face 等 AI 服务官方状态与组件。'},
+    en: {title: 'AI service status', description: 'Official status and components for Anthropic, OpenAI, Google AI, DeepSeek, Amazon Bedrock, Mistral, Hugging Face and more.'}},
+  services: {zh: {title: '开发者与基础设施服务状态', description: 'GitHub、GitLab、npm、PyPI、Docker Hub、Vercel、Heroku、DigitalOcean、Hetzner、Akamai、Slack 等服务的官方状态与组件。'},
+    en: {title: 'Developer & infrastructure status', description: 'Official status for GitHub, GitLab, npm, PyPI, Docker Hub, Vercel, Heroku, DigitalOcean, Hetzner, Akamai, Slack and more.'}},
   observe: {zh: {title: '独立观测', description: '多地公网探针定时检查云厂商端点的异常线索。'},
     en: {title: 'Independent observations', description: 'Scheduled multi-region probes of cloud provider endpoints.'}},
   region: {zh: {title: '区域状态', description: '按地区查看各云厂商近 30 天事件。'},
@@ -62,6 +64,7 @@ export function pageRoute(pathname) {
   if (path === '/') return {key: 'cloud', meta: meta.cloud, indexable: true};
   if (path === '/observe' || path === '/status/observe') return {key: 'observe', meta: meta.observe, indexable: true};
   if (path === '/status/ai') return {key: 'ai', meta: meta.ai, indexable: true};
+  if (path === '/status/services') return {key: 'services', meta: meta.services, indexable: true};
   if (path === '/status/maintenance') return {key: 'maint', meta: meta.maint, indexable: true};
   if (path === '/status/incidents') return {key: 'incidents', meta: meta.incidents, indexable: true};
   let match = /^\/status\/region\/([a-z]+)$/.exec(path);
@@ -96,7 +99,7 @@ export function pageRoute(pathname) {
 }
 
 export const sitemapPaths = [
-  '/', '/status/incidents', '/status/maintenance', '/status/ai', '/status/observe',
+  '/', '/status/incidents', '/status/maintenance', '/status/ai', '/status/services', '/status/observe',
   ...regionIds.filter(id => id !== 'unspecified').map(id => '/status/region/' + id),
   '/check', '/check/split/country', '/check/split/major', ...Object.keys(serviceProfiles).map(id => '/check/' + id), '/check/rules',
   '/me', '/me/leak', '/me/speed', '/me/device',

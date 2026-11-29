@@ -25,7 +25,7 @@ test('legacy incident permalinks are still understood', () => {
 });
 
 test('known page routes resolve, unknown ones do not', () => {
-  for (const path of ['/', '/status/ai', '/status/region/asia', '/check', '/check/claude', '/check/split/major', '/me/leak',
+  for (const path of ['/', '/status/ai', '/status/services', '/status/region/asia', '/check', '/check/claude', '/check/split/major', '/me/leak',
     '/tools/dns', '/tools/ping', '/about/api', '/watch', '/incidents/cloudflare/abc', '/status/incidents/']) {
     assert.ok(pageRoute(path), path);
   }

@@ -9,6 +9,7 @@ const at = href => { globalThis.location = new URL(href, 'https://isup.today'); 
 test('path and hash routes map to views', () => {
   assert.deepEqual(at('/').parts, ['cloud']);
   assert.deepEqual(at('/status/ai').parts, ['ai']);
+  assert.deepEqual(at('/status/services').parts, ['services']);
   assert.deepEqual(at('/tools/ping').parts, ['tools', 'gping']);
   assert.deepEqual(at('/#tools/ping').parts, ['tools', 'gping']);
   assert.deepEqual(at('/me/leak').parts, ['mine', 'leak']);
