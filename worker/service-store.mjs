@@ -3,12 +3,12 @@
 // A Worker invocation may make only 50 subrequests, and Cache API reads and writes count towards that limit.
 // Reading, fetching and writing each service separately would need well over a hundred, so the snapshot is read and
 // written once per invocation, and each invocation refreshes at most `budget` services (two fetches each), oldest
-// first. Visitors and the two-minute cron share the work of keeping every service current.
+// first. An every-minute cron (worker/index.mjs) and visitors share the work of keeping every service current.
 import {aiSources} from './ai-status.mjs';
 
 export const storedServices = Object.keys(aiSources).filter(id=>!aiSources[id].source);
 const refreshAfter = 60 * 1000;
-const freshFor = 20 * 60 * 1000;
+const freshFor = 10 * 60 * 1000;
 const keepFor = 24 * 60 * 60 * 1000;
 const retainSeconds = 24 * 60 * 60;
 const time = value=>{

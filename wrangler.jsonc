@@ -26,7 +26,7 @@
     "producers": [{"binding":"ALERT_QUEUE","queue":"isup-alert-deliveries"}],
     "consumers": [{"queue":"isup-alert-deliveries","max_batch_size":5,"max_batch_timeout":2,"max_retries":3}]
   },
-  "triggers":{"crons":["*/2 * * * *","*/15 * * * *","7-59/15 * * * *"]},
+  "triggers":{"crons":["* * * * *","*/2 * * * *","*/15 * * * *","7-59/15 * * * *"]},
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
