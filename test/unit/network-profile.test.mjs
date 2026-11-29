@@ -80,3 +80,14 @@ test('a CDN\'s own published ranges classify as a CDN, not a cloud', () => {
   assert.equal(classifyNetwork({cloud: ['Cloudflare']}).category, 'cdn');
   assert.equal(classifyNetwork({cloud: ['Fastly', 'AWS']}).category, 'cloud');
 });
+
+test('PeeringDB network types read with their meaning', async () => {
+  const dictionaries = {zh: JSON.parse(await (await import('node:fs/promises')).readFile(new URL('../../public/i18n/zh.json', import.meta.url), 'utf8'))};
+  // Same lookup the page uses: peeringType_<slug>, wrapped by peeringTypeLabel.
+  const slug = type => 'peeringType_' + type.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+  for (const type of ['NSP', 'Cable/DSL/ISP', 'Content', 'Enterprise', 'Educational/Research', 'Non-Profit', 'Route Server',
+    'Route Collector', 'Network Services', 'Government', 'Not Disclosed']) {
+    assert.ok(dictionaries.zh[slug(type)], `${type} has a description`);
+  }
+  assert.match(dictionaries.zh[slug('NSP')], /Network Service Provider/);
+});
