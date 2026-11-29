@@ -273,7 +273,8 @@ function incidentDuration(event,now,provider) {
   const end=event.active?since:Date.parse(event.endedAt);
   if (!Number.isFinite(start) || !Number.isFinite(end) || end<start || event.dateOnly) return '—';
   const minutes=Math.round((end-start)/60000);
-  if (minutes>=1440) return t('incidentDurationDays',{n:Math.floor(minutes/1440)});
+  // Under two days, hours read better than a rounded-down "1 days".
+  if (minutes>=2880) return t('incidentDurationDays',{n:Math.floor(minutes/1440)});
   if (minutes>=60) return t('regionHoursMinutes',{hours:Math.floor(minutes/60),minutes:minutes%60});
   return t('regionMinutes',{minutes});
 }

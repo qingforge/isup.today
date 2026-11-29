@@ -83,7 +83,7 @@
   "aboutHealthReset": "Worker egress quota resets at {time}",
   "aboutHealthQuotaScope": "Quota applies when a measurement is created",
   "aboutHealthEgressScope": "Egress IPs are measured by the target hosts",
-  "aboutHealthAlert_unconfigured": "Delivery unconfigured",
+  "aboutHealthAlert_unconfigured": "Not available yet",
   "aboutHealthAlert_waiting": "Awaiting first collection",
   "aboutHealthAlert_collecting": "Collection is running",
   "aboutHealthAlert_stale": "Collection is stale",
@@ -234,7 +234,7 @@
   "watchQuiet_start": "Start",
   "watchQuiet_end": "End",
   "watchChannels": "Notification channels",
-  "watchDeliveryPending": "RSS is available. Other notification channels require service configuration.",
+  "watchDeliveryPending": "RSS works now. Email, webhook, Telegram and browser push are not available on this site yet.",
   "watchEmail": "Email",
   "watchVerify": "Send verification email",
   "watchLinkTelegram": "Link Telegram bot",
@@ -1481,5 +1481,8 @@
   "geofeedStatus_notListed": "The geofeed does not list this address",
   "geofeedStatus_feedUnavailable": "The geofeed could not be fetched",
   "geofeedStatus_noRegistry": "No registry was found for this address",
-  "geofeedStatus_unavailable": "Lookup unavailable right now"
+  "geofeedStatus_unavailable": "Lookup unavailable right now",
+  "watchChannelNotOffered": "Not available on this site yet.",
+  "watchPushNotOffered": "Browser push is not available on this site yet. Use the RSS feed meanwhile.",
+  "watchTypeRegion": "Region"
 }

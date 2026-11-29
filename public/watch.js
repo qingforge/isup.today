@@ -15,7 +15,7 @@ try { Object.assign(preferences,JSON.parse(localStorage.getItem(preferencesKey) 
 let cloud=[];
 let ai=[];
 let style='flat';
-const labels={v:'vendor',r:'region',s:'watchTypeService',a:'aiOfficialLabel',i:'watchTypeIncident'};
+const labels={v:'vendor',r:'watchTypeRegion',s:'watchTypeService',a:'aiOfficialLabel',i:'watchTypeIncident'};
 const good=new Set(['normal','noReports','resolved']);
 const bad=new Set(['active','major','critical']);
 const alerts=mountWatchAlerts(()=>({
