@@ -95,6 +95,19 @@ function incidentReaders(cache,origin,{budget}={}) {
   return {cloud,aiIncidents,ai,store};
 }
 
+// The every-minute cron only refreshes catalogued services, in its own invocation with its own subrequest budget:
+// one snapshot read and write, two fetches per service and, when alerts are on, two D1 statements per service
+// plus the queue hand-off. That keeps every run under the 50-subrequest limit.
+const serviceCron='* * * * *';
+async function refreshServices(env,scheduledTime) {
+  const alerts=env.ALERT_EVENT_COLLECTION==='true';
+  const {aiIncidents,store}=incidentReaders(globalThis.caches?.default,scheduledOrigin,{budget:alerts?9:20});
+  await store.ensure(storedServices);
+  await store.save();
+  if (!alerts || !store.refreshed.size) return;
+  await recordAlertEvents(env,scheduledTime,null,aiIncidents,{clouds:false,aiIds:[...store.refreshed]}).finally(()=>enqueueAlerts(env));
+}
+
 async function publicIncidents(params,loadCloud) {
   const vendors=[...new Set(params.getAll('vendor').filter(Boolean))];
   const regions=params.getAll('region').filter(Boolean);
@@ -113,6 +126,7 @@ async function publicIncidents(params,loadCloud) {
 
 export default {
   scheduled(controller,env,context) {
+    if (controller.cron===serviceCron) context.waitUntil(refreshServices(env,controller.scheduledTime));
     if (controller.cron==='*/15 * * * *') {
       context.waitUntil(refreshRegionHistory(env.OBSERVATIONS,adapters));
       context.waitUntil(refreshIpLists(env));
@@ -122,15 +136,10 @@ export default {
     if (controller.cron==='*/15 * * * *' && dispatchDue(controller.scheduledTime)) context.waitUntil(dispatchDailyBuild(env));
     if (controller.cron==='*/2 * * * *') {
       context.waitUntil(recordObservations(env,controller.scheduledTime));
-      // Each run refreshes a few services in rotation; alerts compare only the services read fresh in this run.
-      const {cloud,aiIncidents,store}=incidentReaders(globalThis.caches?.default,scheduledOrigin,{budget:6});
-      context.waitUntil((async ()=>{
-        await store.ensure(storedServices);
-        await store.save();
-        if (env.ALERT_EVENT_COLLECTION==='true') {
-          await recordAlertEvents(env,controller.scheduledTime,cloud,aiIncidents,[...store.refreshed]).finally(()=>enqueueAlerts(env));
-        }
-      })());
+      if (env.ALERT_EVENT_COLLECTION==='true') {
+        const {cloud,aiIncidents}=incidentReaders(globalThis.caches?.default,scheduledOrigin);
+        context.waitUntil(recordAlertEvents(env,controller.scheduledTime,cloud,aiIncidents,{aiIds:[]}).finally(()=>enqueueAlerts(env)));
+      }
     }
   },
   queue(batch,env) {
