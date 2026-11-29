@@ -15,6 +15,7 @@ import {probeDns,probeWebRtc} from './probes.js';
 import {openShare} from './sharing.js';
 import {serviceProfiles as profiles} from './service-profiles.js';
 import {mountIpOwnership,rawIpResponses} from './ip-ownership.js';
+import {ipFacts,renderFacts} from './ip-facts.js';
 import {address,ipBits,matchingRanges,ptrName,publicAddress} from './ip-address.js';
 import {ipListSources,listMatch,normalizeList} from './ip-lists.js';
 const $ = id => document.getElementById(id);
@@ -614,35 +615,47 @@ function baselineRow(cell,version,url) {
   } else cell.textContent=t(baselineAttempts.get(version) || 'unchecked');
 }
 
-function egressMetadata(ip,traces=[],leading=[]) {
+// What the site knows about one egress address: the network verdict, then routing, location, registration and
+// host facts from the IP database. Egress cards show the identifying rows; the local egress page shows them all.
+function egressMetadata(ip,traces=[],leading=[],{full=false}={}) {
   const wrapper=element('div',undefined,'egress-profile');
   let verdict=networkVerdict(null);
-  const metadata=element('dl',undefined,'egress-metadata');
-  const technical=new Set(['egressAsnLabel','ipRoutingPrefix']);
-  const keys=['egressAsnLabel','egressOperatorLabel',traces.length?'egressLocationLabel':'egressGeoOnlyLabel','ipRoutingPrefix'];
-  const entries=[...leading,...keys.map(key=>[t(key),t('ipLookupRunning'),technical.has(key)])];
-  const values=entries.map(([label,value,mono])=>{
-    const row=element('div');
-    const field=element('dd',value || t('scoreUnknown'),mono?'mono':undefined);
-    row.append(factLabel(label),field);
-    metadata.append(row);
-    return field;
-  }).slice(leading.length);
-  wrapper.append(verdict,metadata);
-  void inlineProfile(ip).then(info=>{
-    const fallback=countryList([...new Set(traces.map(trace=>trace.country).filter(Boolean))]);
+  let facts=element('p',t('ipLookupRunning'),'egress-pending');
+  wrapper.append(verdict,facts);
+  void Promise.all([inlineProfile(ip),ipdbProfile(ip).catch(()=>null),reverseDns(ip).catch(()=>null),
+    full ? registrationData(ip).catch(()=>null) : null]).then(([info,record,ptr,registration])=>{
+    const traceCountries=countryList([...new Set(traces.map(trace=>trace.country).filter(Boolean))]);
     const recorded=[countryList(info.countries),info.city].filter(Boolean).join(' · ');
-    const location=recorded || (fallback ? fallback+t('traceLocationSource') : '');
-    const facts=[info.asns,info.operator,location,info.prefix];
-    values.forEach((field,index)=>{
-      field.textContent=facts[index] || t('scoreUnknown');
-      field.classList.toggle('fact-missing',!facts[index]);
-    });
-    const next=networkVerdict(info.profile);
-    verdict.replaceWith(next);
-    verdict=next;
+    const groups=ipFacts({record,country:countryLabel,ptr,brief:!full,
+      registration:registration?.fields,registrationSource:registration?.source,
+      fallback:{asns:String(info.asns || '').split('、').map(asn=>asn.replace(/^AS/,'')).filter(Boolean),
+        operators:info.operator?[info.operator]:[],prefix:info.prefix,
+        location:recorded || (traceCountries ? traceCountries+t('traceLocationSource') : ''),locationSource:'RIPEstat · MaxMind GeoLite'}});
+    if (leading.length) groups[0].rows.unshift(...leading.filter(([,value])=>value).map(([label,value])=>[{text:label},value,'','']));
+    const next=renderFacts(groups,{headings:full});
+    const more=element('a',t('ipFullDetails')+' →','egress-more');
+    more.href='#tools/ip?target='+encodeURIComponent(ip);
+    next.append(more);
+    facts.replaceWith(next);
+    facts=next;
+    const nextVerdict=networkVerdict(info.profile);
+    verdict.replaceWith(nextVerdict);
+    verdict=nextVerdict;
   });
   return wrapper;
+}
+
+// The hosts that reported an egress address: the first few inline, the rest one click away.
+function egressTargets(names) {
+  const box=element('div',undefined,'egress-targets');
+  const separator=document.documentElement.lang==='en'?', ':'、';
+  box.append(names.slice(0,6).join(separator));
+  if (names.length>6) {
+    const more=element('details');
+    more.append(element('summary',t('moreHosts',{n:names.length-6})),element('span',names.slice(6).join(separator)));
+    box.append(more);
+  }
+  return box;
 }
 
 function renderMineBaselineProfiles() {
@@ -651,7 +664,7 @@ function renderMineBaselineProfiles() {
     const panel=element('section',undefined,'mine-baseline-profile');
     const title=element('h3',version);
     title.style.setProperty('--exit-color',exitColor(ip));
-    panel.append(title,egressMetadata(ip));
+    panel.append(title,egressMetadata(ip,[],[],{full:true}));
     return panel;
   });
   container.hidden=!cards.length;
@@ -820,7 +833,7 @@ function renderOverview(busy) {
     const [host, result] = matches[0];
     entry.append(button(ip,'ip-result mono',()=>openDetails(ip,host,result)),
       element('div',tags.join(' · '),'egress-tags'),
-      element('div',matches.map(([name])=>name).join('、'),'egress-targets'));
+      egressTargets(matches.map(([name])=>name)));
     const scopes=[...new Set(matches.map(([target])=>hosts.find(host=>host.host===target)?.scope).filter(Boolean))];
     const labelsByScope={global:'publicEndpoints',us:'us',europe:'europe',apac:'apac'};
     const colos=[...new Set(matches.map(([,trace])=>trace.colo).filter(Boolean))];
@@ -1442,7 +1455,7 @@ async function serverRegistration(ip) {
   const values={netrange:live.range,netname:live.name,organization:live.registrant,source:rirLabels[body.registry?.rir] || '',
     country:live.country || body.registry?.cc,status:live.type};
   const fields=new Map(Object.entries(values).filter(([,value])=>typeof value==='string' && value));
-  return fields.size ? {fields,rdap:live,source:'RDAP · '+live.source+' · isup.today'} : null;
+  return fields.size ? {fields,rdap:live,record:body,source:'RDAP · '+live.source+' · isup.today'} : null;
 }
 async function registrationData(ip,signal) {
   const server=await serverRegistration(ip).catch(()=>null);
@@ -1472,6 +1485,13 @@ async function registrationData(ip,signal) {
     return {fields,whois,rdap,source:'RDAP · '+url.hostname};
   } catch { return {fields,whois}; }
 }
+// The single-address answer adds upstreams and live registration to the batch answer; either may be missing.
+function mergeRecords(batch,full) {
+  if (!batch && !full) return undefined;
+  const merged={...batch};
+  for (const [key,value] of Object.entries(full || {})) if (value!=null) merged[key]=value;
+  return merged;
+}
 async function lookupIpOwnership(ip,signal) {
   const [routing,whois,geo,network,reverse,lists,operatorGeo]=await Promise.allSettled([
     routingInfo(ip),registrationData(ip,signal),geoInfo(ip),networkEvidence(ip),reverseDns(ip),listFindings(ip,signal),
@@ -1484,7 +1504,7 @@ async function lookupIpOwnership(ip,signal) {
   const fromIpdb=routing.value?.source==='ipdb';
   const responses={
     whois:whois.value?.whois,rdap:whois.value?.rdap,routing:fromIpdb?undefined:routing.value,
-    ipdb:await ipdbProfile(ip).catch(()=>null) || undefined,geo:geo.value?.response,
+    ipdb:mergeRecords(await ipdbProfile(ip).catch(()=>null),whois.value?.record),geo:geo.value?.response,
   };
   const available=Boolean(data || whois.value?.whois || geo.value || reverse.value || network.value?.cloud);
   const findings=lists.value || relayFindings(ip,null);
@@ -1772,6 +1792,7 @@ mountSplit({readEcho,openManual,exitColor,egressMetadata});
 mountIpOwnership({
   normalize:input=>{const ip=address(input);return publicAddress(ip)?ip:null;},
   lookup:lookupIpOwnership,
+  country:countryLabel,
   formatLocation:location=>location.anycast ? t('ipGeoAnycast') :
     [countryList(location.countries),location.city,location.radiusKm?'±'+location.radiusKm+' km':''].filter(Boolean).join(' · '),
 });

@@ -1,8 +1,9 @@
 import {address} from './ip-address.js';
 import {route} from './routes.js';
-import {formatTime,t} from './shell.js';
+import {t} from './shell.js';
 import {setToolShare} from './sharing.js';
 import {networkVerdict} from './network-verdict.js';
+import {ipFacts,listChips,renderFacts} from './ip-facts.js';
 
 const $=id=>document.getElementById(id);
 function node(tag,text,className) {
@@ -28,23 +29,10 @@ export function rawIpResponses(responses) {
   return panel;
 }
 
-function factRows(entries) {
-  const table=node('dl',null,'ip-ownership-facts');
-  for (const [label,value,source,confidence] of entries) {
-    const row=node('div');
-    const text=node('dd',value || t('scoreUnknown'));
-    const evidence=node('small',source+' · '+t('aboutConfidence_'+(value?confidence:'missing')));
-    text.append(evidence);
-    row.append(node('dt',t(label)),text);
-    table.append(row);
-  }
-  return table;
-}
-
 // Operator-declared location (RFC 8805 geofeed) and why it may be missing.
 function geofeedValue(feed) {
   if (!feed) return null;
-  if (feed.status==='found') return [feed.place,feed.entry?.prefix].filter(Boolean).join(' · ');
+  if (feed.status==='found') return feed.place || feed.entry?.prefix || '';
   return t('geofeedStatus_'+(feed.status || 'unavailable'));
 }
 // Measured check and location report. State is kept per address so a repaint of the result keeps it.
@@ -108,48 +96,36 @@ function verifyControls(ip) {
   return box;
 }
 
-function renderResult(ip,data,formatLocation) {
-  const {network,prefix,asns,operators,registration,location,ptr,responses}=data;
-  const registry=data.registrationSource || factSource.whois;
+function renderResult(ip,data,formatLocation,country) {
+  const {network,registration,location,ptr,responses}=data;
+  const record=responses?.ipdb || null;
   const article=node('article',null,'ip-ownership-result');
   const heading=node('div',null,'ip-ownership-heading');
   heading.append(node('h2',ip,'mono'),node('span',ip.includes(':')?'IPv6':'IPv4','service-status'));
+  if (record?.geo?.level==='anycast') heading.append(node('span',t('ipGeoRule_anycast'),'service-status ip-range-badge'));
   if (network?.cloud) heading.append(node('span',t('ipPublishedRange',{name:network.cloud}),'service-status ip-range-badge'));
   article.append(heading);
   if (data.profile) article.append(networkVerdict(data.profile));
-  article.append(factRows([
-    ['ptrHostLabel',ptr?.length?ptr.join(' · '):ptr?t('ptrHostUnavailable'):null,factSource.reverse,'confirmed'],
-    ['ipOriginAsn',asns.map(asn=>'AS'+asn).join(' · '),data.routingSource || factSource.routing,'confirmed'],
-    ['ipAsnOperator',operators.join(' · '),data.routingSource ? 'isup.today IPDB · RIR whois / PeeringDB' : factSource.operator,'confirmed'],
-    ['ipRoutingPrefix',prefix,data.routingSource || factSource.routing,'confirmed'],
-    ...(data.rpki ? [['ipRoutingRpki',data.rpki,data.routingSource,'confirmed']] : []),
-    ['ipRegistryRange',registration.get('netrange') || registration.get('inetnum') || registration.get('inet6num'),registry,'confirmed'],
-    ['ipRegistryNetname',registration.get('netname'),registry,'confirmed'],
-    ['ipRegistryOrg',registration.get('organization') || registration.get('org-name'),registry,'confirmed'],
-    ['ipRegistryAuthority',registration.get('source'),registry,'confirmed'],
-    ['ipRegistryCountry',registration.get('country'),registry,'confirmed'],
-    ['ipRegistryAllocation',registration.get('nettype') || registration.get('status'),registry,'confirmed'],
-    ['ipOperatorGeofeed',geofeedValue(data.geofeed),data.geofeed?.feed?.url ? 'Geofeed · '+new URL(data.geofeed.feed.url).hostname : 'Geofeed',
-      data.geofeed?.status==='found'?'confirmed':'missing'],
-    ['ipGeoTitleSummary',location?formatLocation(location):null,data.geoSource || factSource.geo,'estimate'],
-  ]));
+  const geofeed=data.geofeed;
+  const feedSource=geofeed?.feed?.url ? 'Geofeed · '+new URL(geofeed.feed.url).hostname : 'Geofeed';
+  const ipdbLocation=data.geoSource?.startsWith('isup.today IPDB');
+  article.append(renderFacts(ipFacts({record,country,registration,registrationSource:data.registrationSource,ptr,
+    fallback:{asns:data.asns,operators:data.operators,prefix:data.prefix,routingSource:data.routingSource,
+      location:!ipdbLocation && location ? formatLocation(location) : '',locationSource:data.geoSource},
+    extra:[{group:'location',row:['ipOperatorGeofeed',geofeedValue(geofeed),geofeed?.status==='found'?geofeed.entry?.prefix || '':'',feedSource]}]})));
   if (data.lists?.length) {
-    article.append(node('h3',t('exitSecurity'),'ip-ownership-list-heading'),factRows(data.lists.map(({label,match,date,availability,range})=>{
-      const checked=Date.parse(date);
-      const dateLabel=availability==='snapshot' ? date : Number.isFinite(checked) ? formatTime(checked,{dateStyle:'medium'}) : '';
-      const source=[t('publicListSource'),availability==='stale' || availability==='snapshot'?t('ipList_'+availability):'',dateLabel]
-        .filter(Boolean).join(' · ');
-      const value=match===null ? null : [t(match?'publicListHit':'publicListNoHit'),range?.includes('/')?range:''].filter(Boolean).join(' · ');
-      return [label,value,source,'clue'];
-    })));
+    const lists=node('section',null,'ip-fact-group ip-lists');
+    lists.append(node('h3',t('ipListsTitle')),listChips(data.lists));
+    article.append(lists);
   }
+  article.append(node('p',t('ipSourcesNote'),'ip-sources-note'));
   const raw=rawIpResponses(responses);
-  if (data.location?.source?.startsWith('isup.today IPDB')) article.append(verifyControls(ip));
+  if (ipdbLocation) article.append(verifyControls(ip));
   if (raw) article.append(raw);
   return article;
 }
 
-export function mountIpOwnership({normalize,lookup,formatLocation}) {
+export function mountIpOwnership({normalize,lookup,formatLocation,country}) {
   const field=$('lookupAddress');
   const button=$('ipLookup').querySelector('button');
   const view=$('measureResult');
@@ -174,7 +150,7 @@ export function mountIpOwnership({normalize,lookup,formatLocation}) {
       return;
     }
     const open=view.querySelector('.ip-raw')?.open;
-    const article=renderResult(target,result,formatLocation);
+    const article=renderResult(target,result,formatLocation,country);
     if (open) article.querySelector('.ip-raw')?.setAttribute('open','');
     view.replaceChildren(article);
   }
