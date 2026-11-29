@@ -1,4 +1,4 @@
-const shellCache = 'isup-shell-d51542fa3678';
+const shellCache = 'isup-shell-34403db9db3e';
 const statusCache = 'isup-public-status-v1';
 const statusPath = '/api/status';
 const shell = [
@@ -12,7 +12,7 @@ const shell = [
   '/incident-trends.js',
   '/provider-candidates.js', '/provider-votes.js',
   '/speed.js', '/speed-measure.js', '/device-info.js', '/probes.js', '/dns-compare.js', '/port-groups.js', '/scan-results.js',
-  '/rule-export.js', '/incident-path.js', '/incident-tiers.js', '/egress-pools.js', '/network-profile.js', '/network-verdict.js', '/toolbox.js', '/probe-results.js', '/http-results.js', '/http-target.js', '/registry-results.js', '/ip-ownership.js', '/ip-address.js', '/ip-lists.js', '/egress-assessment.js', '/discovery.js',
+  '/rule-export.js', '/incident-path.js', '/incident-tiers.js', '/egress-pools.js', '/network-profile.js', '/network-verdict.js', '/toolbox.js', '/probe-results.js', '/http-results.js', '/http-target.js', '/registry-results.js', '/ip-ownership.js','/ip-facts.js', '/ip-address.js', '/ip-lists.js', '/egress-assessment.js', '/discovery.js',
   '/i18n/en.json', '/i18n/zh.json',
   '/data/apple-relay.json', '/data/region-heuristics.json',
   '/media/app-192.png', '/media/app-512.png', '/media/activity.svg', '/media/alibaba.svg',

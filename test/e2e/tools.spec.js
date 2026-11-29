@@ -82,7 +82,7 @@ test('the IP tool shows the operator-stated location from a geofeed', async ({pa
   const row = page.locator('.ip-ownership-facts > div', {hasText: '运营商声明位置'});
   await expect(row).toContainText('Chandigarh', {timeout: 20000});
   await expect(row).toContainText('104.22.0.0/24');
-  await expect(row).toContainText('api.cloudflare.com');
+  await expect(row.locator('.fact-source')).toHaveAttribute('title', /api\.cloudflare\.com/);
   await expect(page.locator('#toolsView .verdict-location')).toContainText('运营商声明位置');
 });
 
@@ -131,14 +131,15 @@ test('the IP tool shows origin AS, operator and RPKI from the IP database', asyn
     live: {registration: {handle: 'NET-8-8-8-0-2', name: 'GOGL', type: 'DIRECT ALLOCATION', country: null, registrant: 'Google LLC',
       range: '8.8.8.0 - 8.8.8.255', source: 'rdap.arin.net'}}}}));
   await page.goto('/#tools/ip?target=8.8.8.8');
-  const facts = page.locator('.ip-ownership-facts').first();
-  await expect(facts.locator('> div', {hasText: '起源 ASN'})).toContainText('AS15169', {timeout: 20000});
-  await expect(facts.locator('> div', {hasText: '登记网络名称'})).toContainText('GOGL');
-  await expect(facts.locator('> div', {hasText: '登记网络名称'})).toContainText('RDAP · rdap.arin.net · isup.today');
-  await expect(facts.locator('> div', {hasText: '起源 ASN'})).toContainText('isup.today IPDB');
-  await expect(facts.locator('> div', {hasText: '路由前缀'})).toContainText('8.8.8.0/24');
-  await expect(facts).toContainText('Google LLC');
-  await expect(facts.locator('> div', {hasText: 'RPKI 起源校验'})).toContainText('AS15169 · RPKI 有效');
+  // Facts are grouped (routing, location, registration, host); each row names its source in a short tag's title.
+  const fact = label => page.locator('.ip-ownership-facts > div', {hasText: label});
+  await expect(fact('起源 ASN')).toContainText('AS15169', {timeout: 20000});
+  await expect(fact('起源 ASN')).toContainText('Google LLC');
+  await expect(fact('起源 ASN').locator('.fact-source')).toHaveAttribute('title', /^isup\.today IPDB/);
+  await expect(fact('登记网络名称')).toContainText('GOGL');
+  await expect(fact('登记网络名称').locator('.fact-source')).toHaveAttribute('title', 'RDAP · rdap.arin.net · isup.today');
+  await expect(fact('路由前缀')).toContainText('8.8.8.0/24');
+  await expect(fact('RPKI 起源校验')).toContainText('RPKI 有效');
 });
 
 test('the IP tool measures the location and accepts a correction', async ({page}) => {
@@ -154,10 +155,10 @@ test('the IP tool measures the location and accepts a correction', async ({page}
   let report = null;
   await page.route('**/api/ip/193.0.6.139/feedback', route => { report = route.request().postDataJSON(); return route.fulfill({json: {accepted: true}}); });
   await page.goto('/#tools/ip?target=193.0.6.139');
-  const facts = page.locator('.ip-ownership-facts').first();
-  await expect(facts.locator('> div', {hasText: '估计地区'})).toContainText('Amsterdam', {timeout: 20000});
-  await expect(facts.locator('> div', {hasText: '估计地区'})).toContainText('±100 km');
-  await expect(facts.locator('> div', {hasText: '估计地区'})).toContainText('isup.today IPDB · DB-IP / RIR');
+  const place = page.locator('.ip-ownership-facts > div', {hasText: '估计地区'});
+  await expect(place).toContainText('Amsterdam', {timeout: 20000});
+  await expect(place).toContainText('±100 km');
+  await expect(place.locator('.fact-source')).toHaveAttribute('title', 'isup.today IPDB · DB-IP / RIR');
   await page.getByRole('button', {name: '实测校验位置'}).click();
   await expect(page.locator('.ip-verify [role=status]').first()).toContainText('实测定位：Amsterdam（NL），误差不超过 120 km');
   await page.locator('.ip-verify summary').click();

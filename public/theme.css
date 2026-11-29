@@ -11,11 +11,11 @@
  *    Light: cool off-white page, white panels, saturated hues (dark enough for 4.5:1 text on white).
  *    Dark: deep navy page and panels, the same hues lightened. */
 :root {
-  --page:#f3f6fc; --panel:#ffffff; --line:#e2e8f3; --soft:#eef2fa; --ink:#0f172a; --muted:#56607a; --nav:#ffffff; --mapdim:#b7c0d2;
+  --page:#e8edf6; --panel:#ffffff; --line:#d3dbea; --soft:#edf1f9; --ink:#0b1226; --muted:#4a5470; --nav:rgb(255 255 255 / .86); --mapdim:#aab4c8;
   --red:#dc2626; --green:#15803d; --amber:#b45309; --info:#0369a1;
   --blue:#2563eb; --indigo:#4f46e5; --violet:#7c3aed; --teal:#0f766e; --cyan:#0e7490; --rose:#e11d48; --orange:#c2410c;
   --accent:#4f46e5; --brand-2:#7c3aed;
-  --card-shadow:0 1px 2px rgb(15 23 42 / .05), 0 10px 28px -16px rgb(30 41 82 / .22);
+  --card-shadow:0 0 0 1px rgb(15 23 42 / .04), 0 1px 2px rgb(15 23 42 / .06), 0 16px 34px -20px rgb(30 41 82 / .34);
 }
 :root[data-theme="dark"] {
   --page:#0a0f1e; --panel:#111a2e; --line:#243150; --soft:#1a2440; --ink:#e6ebf5; --muted:#9aa6c0; --nav:#0d1426; --mapdim:#334061;
@@ -281,3 +281,58 @@ button:has(> svg use[href="#shell-watch"]) svg { color:var(--amber); }
 [data-category="blocklisted"] { --cat:var(--red); }
 .verdict-location { margin:6px 0 0; font-size:.82rem; font-weight:650; color:color-mix(in srgb,var(--cat) 75%,var(--ink)); }
 .verdict-location::before { content:"⌖ "; }
+
+/* 5. Depth and emphasis. Cards carry a saturated top accent and a crisp ring; page titles fade into the section
+ *    color. Values come from the tokens above, so the dark theme keeps its own contrast. */
+.reading { border-top:3px solid color-mix(in srgb,var(--card-color,var(--section)) 62%,var(--line)); box-shadow:var(--card-shadow); }
+#cloudView .reading { border-top-color:color-mix(in srgb,var(--cloud-section-color,var(--section)) 62%,var(--line)); }
+:is(.cloud-hero, .section-intro, .network-intro) h1 {
+  background:linear-gradient(110deg,var(--ink) 35%,color-mix(in srgb,var(--section) 85%,var(--ink)));
+  -webkit-background-clip:text; background-clip:text; color:transparent;
+}
+.site-header, .shell-sub { backdrop-filter:saturate(1.6) blur(14px); -webkit-backdrop-filter:saturate(1.6) blur(14px); }
+
+/* 6. IP facts: grouped rows of label, value, a short source tag and one line of detail. */
+.ip-fact-groups { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:14px 0 6px; }
+.ip-fact-group { min-width:0; padding:12px 14px 6px; border:1px solid var(--line); border-radius:12px;
+  background:color-mix(in srgb,var(--soft) 55%,var(--panel)); }
+.ip-fact-group h3 { margin:0 0 4px; font-size:.74rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--section); }
+.ip-fact-groups .ip-ownership-facts { margin:0; }
+.ip-fact-groups .ip-ownership-facts > div { grid-template-columns:minmax(84px,.9fr) minmax(0,2.6fr); padding:7px 0; border-top:1px solid color-mix(in srgb,var(--line) 70%,transparent); }
+.ip-fact-groups .ip-ownership-facts > div:first-child { border-top:0; }
+.ip-fact-groups .ip-ownership-facts dt { font-size:.78rem; }
+.ip-fact-groups .ip-ownership-facts dd { gap:2px 8px; }
+.fact-value { color:var(--ink); font-weight:620; font-size:.9rem; }
+.fact-missing .fact-value { color:var(--muted); font-weight:400; }
+.fact-source { padding:0 6px; border-radius:999px; background:color-mix(in srgb,var(--section) 12%,var(--panel)); color:var(--section);
+  font:650 .64rem/1.6 var(--mono,ui-monospace,monospace); cursor:help; }
+.fact-detail { flex-basis:100%; color:var(--muted); font-size:.76rem; line-height:1.45; }
+.ip-fact-groups[data-brief], .egress-profile .ip-fact-groups { grid-template-columns:minmax(0,1fr); margin-top:10px; }
+.egress-profile .ip-fact-group { padding:4px 12px; background:var(--panel); }
+.egress-profile .ip-fact-group h3 { margin-top:6px; }
+.mine-baseline-profile .egress-profile .ip-fact-groups { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.egress-more { display:inline-block; margin:2px 0 0; font-size:.8rem; font-weight:600; color:var(--section); }
+.egress-pending { margin:10px 0 0; color:var(--muted); font-size:.82rem; }
+.ip-lists { margin-top:12px; padding-bottom:12px; }
+.ip-list-chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+.ip-list-chip { display:inline-flex; align-items:center; gap:5px; padding:3px 10px 3px 4px; border-radius:999px; border:1px solid var(--line);
+  background:var(--panel); font-size:.78rem; color:var(--ink); cursor:help; }
+.ip-list-chip i { display:grid; place-items:center; width:17px; height:17px; border-radius:50%; font:700 .66rem/1 system-ui; font-style:normal;
+  background:color-mix(in srgb,var(--green) 16%,var(--panel)); color:var(--green); }
+.ip-list-chip[data-state="hit"] { border-color:color-mix(in srgb,var(--red) 50%,var(--line)); background:color-mix(in srgb,var(--red) 8%,var(--panel)); font-weight:650; }
+.ip-list-chip[data-state="hit"] i { background:var(--red); color:#fff; }
+.ip-list-chip[data-state="unknown"] i { background:var(--soft); color:var(--muted); }
+.ip-sources-note { margin:8px 0 0; color:var(--muted); font-size:.74rem; }
+.verdict-evidence .verdict-analysis { margin:6px 0 4px; }
+@media (max-width:780px) {
+  .ip-fact-groups, .mine-baseline-profile .egress-profile .ip-fact-groups { grid-template-columns:minmax(0,1fr); }
+}
+/* Each local egress address gets the full width, so its four fact groups sit side by side without wrapping. */
+#mineBaselineProfiles { grid-template-columns:minmax(0,1fr); }
+@media (min-width:1100px) { .mine-baseline-profile .egress-profile .ip-fact-groups { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+@media (min-width:1100px) {
+  .mine-baseline-profile .ip-fact-groups .ip-ownership-facts > div { grid-template-columns:minmax(0,1fr); gap:1px; }
+}
+.egress-targets details { display:inline; }
+.egress-targets summary { display:inline; margin-inline-start:6px; color:var(--section); font-weight:600; cursor:pointer; }
+.egress-targets details[open] span { display:block; margin-top:4px; }

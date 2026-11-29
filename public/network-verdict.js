@@ -32,11 +32,12 @@ export function networkVerdict(profile) {
   head.append(meter);
   box.append(head);
   if (profile.location) box.append(element('p',t('profileLocation_'+profile.location.kind,{place:profile.location.place}),'verdict-location'));
-  box.append(element('p',t('profileAnalysis_'+category,{name:profile.source || name || t('profileThisNetwork')}),'verdict-analysis'),
-    element('p',t('profileImpact_'+category),'verdict-impact'));
+  // The headline and its practical impact stay visible; the reasoning and evidence are one click away.
+  box.append(element('p',t('profileImpact_'+category),'verdict-impact'));
+  const analysis=element('p',t('profileAnalysis_'+category,{name:profile.source || name || t('profileThisNetwork')}),'verdict-analysis');
   if (evidence.length) {
     const details=element('details',undefined,'verdict-evidence');
-    details.append(element('summary',t('profileEvidence',{n:evidence.length})));
+    details.append(element('summary',t('profileEvidence',{n:evidence.length})),analysis);
     const list=element('ul');
     for (const [key,values] of evidence) {
       const shown=key==='profileEvidenceAsnClass'?{...values,kind:t('asnClass_'+values.kind)}:values;
