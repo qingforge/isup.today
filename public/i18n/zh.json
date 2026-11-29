@@ -1045,6 +1045,8 @@
   "checkNoRows": "没有匹配项，请调整搜索或筛选条件。",
   "checkRequesting": "正在请求…",
   "checkRequestTimeout": "请求超时，可尝试手动核验",
+  "checkManualOnly": "需手动核验",
+  "manualRecordOnlyIntro": "该服务的主机不回显访客 IP，也没有可在浏览器读取的同网回显。请在代理或出口设备的连接记录里查找该主机，填写记录中的公网出口 IP。",
   "checkResponseUnreadable": "浏览器无法读取 IP（跨域或网络限制）",
   "fieldUnavailable": "未提供",
   "lookupRequestFailed": "请求失败",
