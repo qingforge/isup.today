@@ -1514,5 +1514,17 @@
   "ipListsTitle": "公开名单",
   "ipFullDetails": "完整信息",
   "ipSourcesNote": "悬停来源标签可查看完整出处。",
-  "moreHosts": "另外 {n} 台主机"
+  "moreHosts": "另外 {n} 台主机",
+  "peeringTypeLabel": "{type}（{meaning}）",
+  "peeringType_nsp": "Network Service Provider，网络服务提供商：骨干网与 IP 转接，客户主要是其他网络",
+  "peeringType_cable_dsl_isp": "互联网接入服务商：面向家庭和企业的宽带、光纤或移动接入",
+  "peeringType_content": "内容网络：CDN、云服务和大型网站",
+  "peeringType_enterprise": "企业网络：公司自有网络",
+  "peeringType_educational_research": "教育与科研网络",
+  "peeringType_non_profit": "非营利组织网络",
+  "peeringType_route_server": "路由服务器：交换中心用于集中交换路由",
+  "peeringType_route_collector": "路由采集器：用于研究和监测的 BGP 采集点",
+  "peeringType_network_services": "网络服务：DNS、托管等基础设施服务",
+  "peeringType_government": "政府网络",
+  "peeringType_not_disclosed": "未公开类型"
 }

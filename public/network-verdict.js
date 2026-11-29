@@ -9,6 +9,13 @@ function element(tag, text, className) {
   return node;
 }
 const confidenceLevels={high:3,medium:2,low:1};
+// A PeeringDB network type (info_type) with what it means, e.g. "NSP (Network Service Provider: backbone and IP
+// transit)". Types without a description keep PeeringDB's own wording.
+export function peeringTypeLabel(type) {
+  const key='peeringType_'+String(type).toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'');
+  const meaning=t(key);
+  return meaning===key ? type : t('peeringTypeLabel',{type,meaning});
+}
 // Verdict for one egress address: category, operator, confidence, analysis, practical impact and evidence.
 export function networkVerdict(profile) {
   const box=element('section',undefined,'network-verdict');
@@ -40,7 +47,8 @@ export function networkVerdict(profile) {
     details.append(element('summary',t('profileEvidence',{n:evidence.length})),analysis);
     const list=element('ul');
     for (const [key,values] of evidence) {
-      const shown=key==='profileEvidenceAsnClass'?{...values,kind:t('asnClass_'+values.kind)}:values;
+      const shown=key==='profileEvidenceAsnClass'?{...values,kind:t('asnClass_'+values.kind)}:
+        key==='profileEvidencePeeringDb'?{...values,type:peeringTypeLabel(values.type)}:values;
       list.append(element('li',t(key,shown)));
     }
     details.append(list);

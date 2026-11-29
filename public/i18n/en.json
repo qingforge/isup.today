@@ -1526,5 +1526,17 @@
   "ipListsTitle": "Public lists",
   "ipFullDetails": "Full details",
   "ipSourcesNote": "Hover a source tag for its full provenance.",
-  "moreHosts": "{n} more hosts"
+  "moreHosts": "{n} more hosts",
+  "peeringTypeLabel": "{type} ({meaning})",
+  "peeringType_nsp": "Network Service Provider: backbone and IP transit, sold mainly to other networks",
+  "peeringType_cable_dsl_isp": "Internet service provider: broadband, fibre or mobile access for homes and businesses",
+  "peeringType_content": "content network: CDNs, clouds and large websites",
+  "peeringType_enterprise": "a company's own network",
+  "peeringType_educational_research": "education and research network",
+  "peeringType_non_profit": "non-profit organisation's network",
+  "peeringType_route_server": "an exchange's route server",
+  "peeringType_route_collector": "a BGP collector for research and monitoring",
+  "peeringType_network_services": "infrastructure services such as DNS and hosting",
+  "peeringType_government": "government network",
+  "peeringType_not_disclosed": "type not disclosed"
 }
