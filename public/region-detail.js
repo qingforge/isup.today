@@ -194,7 +194,7 @@ function render() {
   const ongoing=fresh.flatMap(row=>row.events).filter(event=>event.active && event.kind==='incident');
   const past=offset=>events.filter(event=>eventDate(event)>=now-offset*day && eventDate(event)<=now).length;
   const figures=[
-    [t('ongoing'),fresh.length?ongoing.length:'—'],[t('last7'),past(7)],[t('last30'),tracked.reduce((sum,row)=>sum+row.stats.count,0)],
+    [t('ongoing'),fresh.length?ongoing.length:'—'],[t('last7'),past(7)],[t('last30'),past(30)],
     [t('regionAffectedVendors'),fresh.length?new Set(ongoing.map(event=>event.provider)).size+'/'+fresh.length:'—'],
   ];
   $('regionMetrics').replaceChildren(...figures.map(([name,value])=>{
