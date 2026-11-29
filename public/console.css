@@ -346,9 +346,16 @@ kbd { background:var(--soft); border-radius:4px; color:var(--muted); padding:0 4
 #scoreGauge span { display:block; position:relative; height:6px; border-radius:999px; background:linear-gradient(90deg,#ef4444,#fbbf24,#22c55e); }
 #scoreGauge span::after { content:""; position:absolute; top:50%; left:var(--score,0%); width:3px; height:12px; border:1px solid var(--panel); border-radius:2px; background:var(--ink); transform:translate(-50%,-50%); }
 .cloud-ai { margin-top:16px; }
-#cloudAiList { display:grid; grid-template-columns:minmax(0,1fr); }
-#aiStatusGrid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
-.ai-card h2,.connection-card h3 { margin:0; font-size:1rem; }
+#cloudAiList,#cloudInfraList { display:grid; grid-template-columns:minmax(0,1fr); }
+#cloudInfraList a.ai-component { color:var(--ink); text-decoration:none; }
+#cloudInfraList a.ai-component:hover { color:var(--accent); }
+.services-rest { color:var(--muted); font-size:.86rem; }
+#aiStatusGrid,.service-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
+.service-group + .service-group { margin-top:28px; }
+.service-group-heading { margin:0 0 12px; font-size:1.05rem; }
+.services-summary { margin:12px 0 0; color:var(--muted); }
+.services-issue-links { display:inline-flex; flex-wrap:wrap; gap:4px 12px; }
+.ai-card h2,.ai-card h3,.connection-card h3 { margin:0; font-size:1rem; }
 .ai-card p,.ai-card small,.connection-card small { color:var(--muted); }
 .ai-card details { margin-top:10px; }
 .ai-card summary { cursor:pointer; }
@@ -377,10 +384,10 @@ kbd { background:var(--soft); border-radius:4px; color:var(--muted); padding:0 4
 .ai-follow[aria-pressed=true] { color:var(--amber); }
 .ai-card { scroll-margin-top:120px; }
 @media(max-width:1080px) {
-  #aiStatusGrid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #aiStatusGrid,.service-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 @media(max-width:640px) {
-  #aiStatusGrid { gap:10px; }
+  #aiStatusGrid,.service-grid { gap:10px; }
   .ai-card { padding:12px; }
   .ai-card-header { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:start; gap:6px; }
   .ai-card-header .service-status { grid-column:1/-1; justify-self:start; margin:0; }

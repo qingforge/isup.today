@@ -37,7 +37,7 @@ test('an unconfigured observation feature is hidden', async ({page}) => {
 });
 
 test('pages never scroll sideways', async ({page}) => {
-  for (const path of ['/', '/status/incidents', '/check', '/tools/dns', '/me', '/watch', '/about']) {
+  for (const path of ['/', '/status/incidents', '/status/services', '/check', '/tools/dns', '/me', '/watch', '/about']) {
     await page.goto(path);
     await page.waitForTimeout(300);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);

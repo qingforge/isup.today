@@ -1,10 +1,10 @@
 import {route} from './routes.js';
 import {t,formatTime,isFollowed,toggleFollow} from './shell.js';
 import {serviceProfiles} from './service-profiles.js';
+import {serviceCatalog,serviceCategories,serviceNames as names,servicesIn} from './service-catalog.js';
 
 const $ = id=>document.getElementById(id);
-const initials = {anthropic:'A',openai:'O',google:'G',github:'GH',deepseek:'DS',bedrock:'BR'};
-const names = {anthropic:'Anthropic',openai:'OpenAI',google:'Google AI / Vertex',github:'GitHub',deepseek:'DeepSeek',bedrock:'Amazon Bedrock'};
+const healthy = new Set(['none','noReports']);
 const stateKeys = {none:'aiOperational',minor:'aiMinor',major:'aiMajor',critical:'aiCritical',maintenance:'aiMaintenance',reported:'aiReported',noReports:'aiNoReports',
   operational:'aiOperational',degraded_performance:'aiMinor',partial_outage:'aiMajor',major_outage:'aiCritical',under_maintenance:'aiMaintenance'};
 let sources;
@@ -40,18 +40,20 @@ function official(source) {
   link.rel = 'noopener noreferrer';
   return link;
 }
-function buildGrid() {
-  return Object.entries(names).map(([id,name])=>{
+function buildCards(ids,heading='h2') {
+  return ids.map(id=>{
+    const name = names[id];
     const source = sources?.get(id);
     const card = node('article',null,'reading ai-card');
     card.id = 'ai-provider-'+id;
+    card.dataset.service = id;
     card.tabIndex = -1;
     const header = node('div',null,'ai-card-header');
-    const mark = node('span',initials[id],'ai-mark');
+    const mark = node('span',serviceCatalog[id].mark,'ai-mark');
     mark.setAttribute('aria-hidden','true');
     mark.dataset.vendor = id;
     const identity = node('div',null,'ai-identity');
-    identity.append(node('h2',name));
+    identity.append(node(heading,name));
     if (source?.url) identity.append(official(source));
     header.append(mark,identity,badge(source));
     card.append(header);
@@ -102,31 +104,77 @@ function buildGrid() {
     return card;
   });
 }
+const problem = source=>source && (source.availability==='fresh' || source.availability==='stale') && !healthy.has(source.state);
+function serviceSections() {
+  return serviceCategories.filter(category=>category!=='ai').map(category=>{
+    const ids = servicesIn(category);
+    const section = node('section',null,'service-group');
+    section.id = 'service-group-'+category;
+    section.setAttribute('aria-labelledby','service-group-heading-'+category);
+    const heading = node('h2',t('serviceGroup_'+category),'service-group-heading');
+    heading.id = 'service-group-heading-'+category;
+    const grid = node('div',null,'service-grid');
+    grid.append(...buildCards(ids,'h3'));
+    section.append(heading,grid);
+    return section;
+  });
+}
+function servicesSummary() {
+  const ids = Object.keys(names).filter(id=>serviceCatalog[id].category!=='ai');
+  const issues = ids.filter(id=>problem(sources?.get(id)));
+  const summary = node('p',sources ? t(issues.length ? 'servicesIssues' : 'servicesAllClear',{n:ids.length,issues:issues.length}) : t('loading'),'services-summary');
+  if (issues.length) {
+    const list = node('span',null,'services-issue-links');
+    for (const id of issues) {
+      const link = node('a',names[id]);
+      link.href = '#services?provider='+id;
+      list.append(link);
+    }
+    summary.append(' ',list);
+  }
+  return summary;
+}
+// Home page: every AI service, and only the infrastructure services that currently report something.
+function homeLists() {
+  $('cloudAiList').replaceChildren(...servicesIn('ai').map(id=>{
+    const item = node('div',null,'ai-component');
+    item.append(node('span',names[id]),badge(sources?.get(id)));
+    return item;
+  }));
+  const ids = Object.keys(names).filter(id=>serviceCatalog[id].category!=='ai');
+  const issues = ids.filter(id=>problem(sources?.get(id)));
+  const rows = issues.map(id=>{
+    const item = node('a',null,'ai-component');
+    item.href = '#services?provider='+id;
+    item.append(node('span',names[id]),badge(sources?.get(id)));
+    return item;
+  });
+  const rest = node('div',null,'ai-component services-rest');
+  rest.append(node('span',sources ? t(issues.length ? 'servicesOthersClear' : 'servicesAllClearShort',{n:ids.length-issues.length}) : t('loading')));
+  $('cloudInfraList').replaceChildren(...rows,rest);
+}
 function render() {
   if (sources) document.dispatchEvent(new CustomEvent('isup-ai-data',{detail:[...sources.values()]}));
   const active=document.activeElement;
-  const focused=active?.closest('#aiStatusGrid .ai-card');
+  const focused=active?.closest('#aiStatusGrid .ai-card, #servicesGrid .ai-card');
   const href=active?.getAttribute('href');
   const selector=active?.matches('summary')?'summary':active?.matches('.ai-follow')?'.ai-follow':null;
-  const opened = new Set([...$('aiStatusGrid').querySelectorAll('details[open]')].map(details=>details.closest('article').querySelector('h2').textContent));
-  const cards = buildGrid();
-  for (const card of cards) {
-    const details = card.querySelector('details');
-    if (details && opened.has(card.querySelector('h2').textContent)) details.open = true;
+  const opened = new Set([...document.querySelectorAll('#aiStatusGrid details[open], #servicesGrid details[open]')]
+    .map(details=>details.closest('article').dataset.service));
+  $('aiStatusGrid').replaceChildren(...buildCards(servicesIn('ai')));
+  $('servicesSummary').replaceChildren(servicesSummary());
+  $('servicesGrid').replaceChildren(...serviceSections());
+  for (const id of opened) {
+    const details = $('ai-provider-'+id)?.querySelector('details');
+    if (details) details.open = true;
   }
-  $('aiStatusGrid').replaceChildren(...cards);
   if (focused) {
     const card=$(focused.id);
     const target=selector?card?.querySelector(selector):href?
       [...(card?.querySelectorAll('a') || [])].find(link=>link.getAttribute('href')===href):card;
     target?.focus({preventScroll:true});
   }
-  $('cloudAiList').replaceChildren(...Object.entries(names).map(([id,name])=>{
-    const source = sources?.get(id);
-    const item = node('div',null,'ai-component');
-    item.append(node('span',name),badge(source));
-    return item;
-  }));
+  homeLists();
   const [page,service] = route().parts;
   const strip = $('serviceOfficial');
   const assessment=$('assessmentOfficial');
@@ -148,7 +196,7 @@ function render() {
 }
 function relevant() {
   const [page,service] = route().parts;
-  return ['cloud','ai','region','watch'].includes(page) || (page==='network' && Object.hasOwn(serviceProfiles,service) && serviceProfiles[service].provider);
+  return ['cloud','ai','services','region','watch'].includes(page) || (page==='network' && Object.hasOwn(serviceProfiles,service) && serviceProfiles[service].provider);
 }
 async function refresh() {
   if (!navigator.onLine || !relevant() || request || Date.now()-lastRequest<55000) return;
@@ -161,9 +209,9 @@ async function refresh() {
     const response = await fetch('/api/ai-status',{signal});
     if (!response.ok) throw Error('Unavailable');
     const body = await response.json();
-    if (!Array.isArray(body.services) || !Object.keys(names).every(id=>body.services.some(service=>service.id===id))) throw Error('Invalid response');
+    if (!Array.isArray(body.services) || !body.services.some(service=>Object.hasOwn(names,service?.id))) throw Error('Invalid response');
     if (request!==controller || !navigator.onLine) return;
-    sources = new Map(body.services.map(source=>[source.id,source]));
+    sources = new Map(body.services.filter(service=>Object.hasOwn(names,service?.id)).map(source=>[source.id,source]));
   } catch {
     if (request===controller) retainSources();
   } finally {
@@ -178,7 +226,12 @@ function renderRoute() {
   void refresh();
   const {parts:[page],params} = route();
   const provider = params.get('provider');
-  if (page === 'ai' && Object.hasOwn(names,provider)) {
+  // Older links pointed every service at the AI page.
+  if (page === 'ai' && Object.hasOwn(names,provider) && serviceCatalog[provider].category !== 'ai') {
+    location.replace('#services?provider='+encodeURIComponent(provider));
+    return;
+  }
+  if ((page === 'ai' || page === 'services') && Object.hasOwn(names,provider)) {
     requestAnimationFrame(()=>{
       const card = $('ai-provider-'+provider);
       card?.focus({preventScroll:true});

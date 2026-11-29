@@ -71,7 +71,7 @@ const regionAliases = {
 };
 const regions = ['na','sa','eu','mea','asia','oc'].map(id=>['navRegion_'+id,'#region/'+id,null,null,null,null,regionAliases[id]]);
 const statusLinks = [['cloudHeading','#cloud'],['incidents','#incidents'],['maintNav','#maint'],
-  ['aiOfficial','#ai'],['observeNav','#observe'],['region','#region/asia']];
+  ['aiOfficial','#ai'],['servicesNav','#services'],['observeNav','#observe'],['region','#region/asia']];
 const overview = ['checkOverview','#network'];
 const split = [['splitCountry','#split/country','navCountryHint'],['splitMajor','#split/major','navMajorHint'],['rules','#network/rules','navRulesHint']];
 const hosts = ['hostList','#network/hosts'];

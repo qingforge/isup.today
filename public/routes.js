@@ -3,6 +3,7 @@ import {incidentIdFromPath} from './incident-path.js';
 const paths = [
   [/^\/(?:status\/)?observe$/, 'observe'],
   [/^\/status\/ai$/, 'ai'],
+  [/^\/status\/services$/, 'services'],
   [/^\/status\/maintenance$/, 'maint'],
   [/^\/status\/incidents$/, 'incidents'],
   [/^\/status\/region\/([a-z]+)$/, 'region/'],
