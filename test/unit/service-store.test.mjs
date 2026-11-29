@@ -2,31 +2,42 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {availability,serviceStore,storedServices} from '../../worker/service-store.mjs';
 
-function fakeCache(counter = {n: 0}) {
-  const entries = new Map();
-  return {
-    counter,
-    async match(request) {
-      counter.n++;
-      const hit = entries.get(request.url);
-      return hit ? new Response(hit) : undefined;
-    },
-    async put(request, response) {
-      counter.n++;
-      entries.set(request.url, await response.text());
-    },
+// Enough of D1 for service_status, counting every statement and batch as one subrequest.
+function fakeD1(counter = {n: 0}, {table = true} = {}) {
+  const rows = new Map();
+  let exists = table;
+  const execute = ({sql, args}) => {
+    if (/^CREATE TABLE/.test(sql)) { exists = true; return {results: []}; }
+    if (!/service_status/.test(sql)) return /^SELECT/.test(sql) ? {results: []} : {meta: {changes: 1}, results: []};
+    if (!exists) throw Error('D1_ERROR: no such table: service_status');
+    if (/^SELECT/.test(sql)) return {results: [...rows.values()].map(row => ({...row}))};
+    const [id, ...rest] = args;
+    const row = rows.get(id) || {id};
+    if (/fetched_at,checked_at,status,incidents/.test(sql)) Object.assign(row, {fetched_at: rest[0], checked_at: rest[1], status: rest[2], incidents: rest[3]});
+    else row.checked_at = rest[0];
+    rows.set(id, row);
+    return {meta: {changes: 1}, results: []};
   };
+  const prepare = sql => {
+    const statement = {sql: sql.trim(), args: [],
+      bind(...args) { return {...statement, args}; },
+      async all() { counter.n++; return execute(this); },
+      async run() { counter.n++; return execute(this); },
+      async first() { counter.n++; return execute(this).results?.[0] ?? null; }};
+    return statement;
+  };
+  return {counter, rows, prepare, async batch(list) { counter.n++; return list.map(execute); }};
 }
 const source = (calls, {fail = false} = {}) => ({
   async read() { calls.push('read'); if (fail) throw Error('down'); return {state: 'none', description: '', headline: '', components: []}; },
   async readIncidents() { calls.push('incidents'); if (fail) throw Error('down'); return [{id: '1', title: 'x', active: false}]; },
 });
 
-test('the store refreshes at most its budget per invocation, oldest first, and saves once', async () => {
+test('the store refreshes at most its budget per invocation, oldest first, and writes once', async () => {
   const calls = [];
   const sources = Object.fromEntries(['a', 'b', 'c', 'd'].map(id => [id, source(calls)]));
-  const cache = fakeCache();
-  const first = serviceStore(cache, 'https://isup.today', {budget: 2, sources});
+  const db = fakeD1();
+  const first = serviceStore(db, {budget: 2, refreshAfter: 60000, sources});
   await first.ensure(['a', 'b', 'c', 'd']);
   assert.deepEqual([...first.refreshed], ['a', 'b']);
   assert.equal(calls.length, 4);
@@ -34,32 +45,43 @@ test('the store refreshes at most its budget per invocation, oldest first, and s
   assert.equal((await first.status('a')).availability, 'fresh');
   await first.save();
   await first.save();
-  assert.equal(cache.counter.n, 2, 'one read and one write');
+  assert.equal(db.counter.n, 2, 'one read and one batch');
 
-  const second = serviceStore(cache, 'https://isup.today', {budget: 2, sources});
+  const second = serviceStore(db, {budget: 2, refreshAfter: 60000, sources});
   await second.ensure(['a', 'b', 'c', 'd']);
   assert.deepEqual([...second.refreshed], ['c', 'd'], 'recently checked services wait their turn');
-  assert.equal((await second.incidents('a')).incidents.length, 1);
+  // Incidents come from the table when this invocation did not refresh the service.
+  assert.deepEqual((await second.incidents('a')).incidents, [{id: '1', title: 'x', active: false}]);
 });
 
-test('a failed refresh keeps the last good data and is retried later', async () => {
-  const good = [];
-  const cache = fakeCache();
-  let store = serviceStore(cache, 'https://isup.today', {sources: {a: source(good)}});
+test('a failed refresh keeps the last good data; a missing table is created', async () => {
+  const db = fakeD1(undefined, {table: false});
+  let store = serviceStore(db, {refreshAfter: 0, sources: {a: source([])}});
   await store.ensure(['a']);
   await store.save();
-  const snapshot = JSON.parse(await (await cache.match(new Request('https://isup.today/api/service-cache/v2/all'))).text());
-  snapshot.entries.a.checkedAt = new Date(Date.now() - 120000).toISOString();
-  await cache.put(new Request('https://isup.today/api/service-cache/v2/all'), Response.json(snapshot));
-  store = serviceStore(cache, 'https://isup.today', {sources: {a: source([], {fail: true})}});
+  assert.ok(db.rows.get('a').fetched_at, 'the read created the table before the write');
+  const before = db.rows.get('a').fetched_at;
+  store = serviceStore(db, {refreshAfter: 0, sources: {a: source([], {fail: true})}});
   const status = await store.status('a');
+  await store.save();
   assert.equal(status.availability, 'fresh');
+  assert.equal(db.rows.get('a').fetched_at, before);
   assert.equal(store.refreshed.size, 0);
+});
+
+test('visitors leave recent entries to the cron', async () => {
+  const calls = [];
+  const db = fakeD1();
+  db.rows.set('a', {id: 'a', fetched_at: Date.now() - 120000, checked_at: Date.now() - 120000, status: '{}', incidents: '[]'});
+  await serviceStore(db, {sources: {a: source(calls)}}).ensure(['a']);
+  assert.equal(calls.length, 0);
+  await serviceStore(db, {refreshAfter: 60000, sources: {a: source(calls)}}).ensure(['a']);
+  assert.equal(calls.length, 2);
 });
 
 test('availability ages from fresh to stale to unavailable', () => {
   const now = Date.parse('2026-11-29T12:00:00Z');
-  const at = minutes => ({fetchedAt: new Date(now - minutes * 60000).toISOString()});
+  const at = minutes => ({fetchedAt: now - minutes * 60000});
   assert.equal(availability(at(5), now), 'fresh');
   assert.equal(availability(at(15), now), 'stale');
   assert.equal(availability(at(25 * 60), now), 'unavailable');
@@ -70,12 +92,13 @@ test('a request for every service stays well inside the 50-subrequest limit', as
   const counter = {n: 0};
   const originalFetch = globalThis.fetch;
   const originalCaches = globalThis.caches;
-  globalThis.caches = {default: fakeCache(counter)};
+  globalThis.caches = {default: {async match() { counter.n++; }, async put() { counter.n++; }}};
   globalThis.fetch = async () => { counter.n++; return new Response('unavailable', {status: 503}); };
   try {
     const {default: worker} = await import('../../worker/index.mjs');
     const waits = [];
-    const response = await worker.fetch(new Request('https://isup.today/api/ai-status'), {}, {waitUntil: promise => waits.push(promise)});
+    const response = await worker.fetch(new Request('https://isup.today/api/ai-status'), {OBSERVATIONS: fakeD1(counter)},
+      {waitUntil: promise => waits.push(promise)});
     await Promise.all(waits);
     const body = await response.json();
     assert.equal(body.services.length, storedServices.length + 2);
@@ -86,25 +109,12 @@ test('a request for every service stays well inside the 50-subrequest limit', as
   }
 });
 
-function fakeD1(counter) {
-  const statement = {
-    bind() { return statement; },
-    async first() { counter.n++; return null; },
-    async run() { counter.n++; return {meta: {changes: 1}}; },
-    async all() { counter.n++; return {results: []}; },
-  };
-  return {
-    prepare() { return statement; },
-    async batch(list) { counter.n++; return list.map(() => ({meta: {changes: 1}, results: []})); },
-  };
-}
-
 for (const alerts of [false, true]) {
   test(`the service refresh cron stays inside the subrequest limit (alerts ${alerts ? 'on' : 'off'})`, async () => {
     const counter = {n: 0};
     const originalFetch = globalThis.fetch;
     const originalCaches = globalThis.caches;
-    globalThis.caches = {default: fakeCache(counter)};
+    globalThis.caches = {default: {async match() { counter.n++; }, async put() { counter.n++; }}};
     let fetches = 0;
     // A Statuspage-shaped answer, so refreshes succeed and the alert path writes to D1.
     const page = {page: {id: 'p'}, status: {indicator: 'none', description: ''}, components: [], incidents: []};
@@ -118,6 +128,7 @@ for (const alerts of [false, true]) {
       await Promise.all(waits);
       assert.equal(fetches, alerts ? 18 : 40, 'two fetches per refreshed service');
       if (alerts) assert.ok(counter.n > fetches + 2 + 9, 'alert statements were counted');
+      assert.ok(counter.n >= fetches + 2, 'one read and one write of the service table');
       assert.ok(counter.n < 50, `used ${counter.n} subrequests`);
     } finally {
       globalThis.fetch = originalFetch;
