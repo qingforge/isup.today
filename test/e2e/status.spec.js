@@ -84,7 +84,7 @@ test('developer and infrastructure services are grouped, and problems surface on
   await expect(page.locator('#service-group-dev h2')).toHaveText('代码托管与软件包');
   const npm = page.locator('#ai-provider-npm');
   await expect(npm.locator('.ai-card-header .service-status')).toHaveText('轻微故障');
-  await expect(npm.locator('.ai-notice')).toHaveText('Elevated publish latency');
+  await expect(npm.locator('.ai-notice:not(.probe-alert)')).toHaveText('Elevated publish latency');
   await expect(page.locator('#ai-provider-docker .ai-card-header .service-status')).toHaveText('正常');
   await expect(page.locator('.services-summary')).toContainText('npm');
   // AI services stay on the AI page.
@@ -103,4 +103,21 @@ test('old AI-page links to non-AI services open the services page', async ({page
   await expect(page).toHaveURL(/#services\?provider=github$/);
   await expect(page.locator('#servicesView')).toBeVisible();
   await expect(page.locator('#ai-provider-github')).toBeVisible();
+});
+
+test('independent probes show on cards, flag what officials confirm, and cover probe-only providers', async ({page}) => {
+  await mockApis(page);
+  await page.goto('/status/services');
+  const npm = page.locator('#ai-provider-npm');
+  await expect(npm.locator('.probe-alert')).toHaveText('官方已通报，独立探测也确认无法访问。');
+  await expect(npm.locator('.probe-line .service-status')).toHaveText('不可达');
+  await expect(npm.locator('.probe-detail')).toContainText('连续 3 次失败：HTTP 503');
+  await expect(page.locator('#ai-provider-docker .probe-detail')).toHaveText('响应 87 ms · 近 20 次 100% 可达');
+  const oracle = page.locator('#service-group-probe #ai-provider-oracle');
+  await expect(oracle.locator('h3')).toHaveText('Oracle Cloud (OCI)');
+  await expect(oracle.locator('.ai-card-header .service-status')).toHaveText('可达');
+  await expect(page.locator('#ai-provider-huawei h3')).toHaveText('华为云');
+  await expect(page.locator('#ai-provider-huawei .probe-detail')).toContainText('最近一次失败：超时');
+  // A single failed probe is not an outage yet.
+  await expect(page.locator('.services-summary')).not.toContainText('华为云');
 });
