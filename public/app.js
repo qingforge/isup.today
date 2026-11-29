@@ -272,6 +272,9 @@ function updateServiceCards(busy) {
         verify.setAttribute('aria-label',t('manualEcho')+' '+profiles[card.hosts[0].profile].name);
         cell.replaceChildren(verify);
       } else cell.textContent=addresses.length>1?t('exitCount',{n:addresses.length}):addresses[0] || state;
+      const echo=profiles[card.hosts[0].profile].echo;
+      if (echo?.host && addresses.length) cell.title=t(echo.ruleSet?'serviceEchoRuleSet':'serviceEchoVia',{host:echo.host,rule:echo.ruleSet});
+      else cell.removeAttribute('title');
       cell.classList.toggle('has-address',addresses.length>0);
       cell.classList.toggle('unmeasured-region',!targets.length);
       if (addresses.length===1) cell.style.setProperty('--exit-color',exitColor(addresses[0]));
@@ -983,7 +986,7 @@ async function check(host) {
   }
   states.set(host,{...previous,busy:true,message:'checkRequesting'}); render();
   try {
-    save(host,{...await readEcho(echo?.host || host,echo),...(echo?{echoHost:echo.host}:{})},'浏览器直测');
+    save(host,{...await readEcho(echo?.host || host,echo?.format?echo:undefined),...(echo?{echoHost:echo.host}:{})},'浏览器直测');
   } catch (error) {
     const message=error.name==='AbortError'?'checkRequestTimeout':error instanceof TypeError?'checkResponseUnreadable':error.message;
     states.set(host,{message});
@@ -1030,7 +1033,7 @@ function openServiceManual(host) {
   const fill=(fields,source)=>{ for (const target of targets) save(target,fields,source); render(); };
   const recorded=states.get(host);
   openManual(echo.host || host,trace=>fill({...trace,echoHost:echo.host},'手动录入'),{
-    primaryHost:host,endpoint:echo.host?echo:undefined,recordOnly:!echo.host,
+    primaryHost:host,endpoint:echo.format?echo:undefined,recordOnly:!echo.host,
     networkEvidence:{
       ip:recorded?.networkRecord?recorded.ip:'',
       removable:Boolean(recorded?.networkRecord),

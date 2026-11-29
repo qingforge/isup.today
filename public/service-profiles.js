@@ -5,12 +5,13 @@ function regionalEndpoints(codes,hostname) {
 }
 
 const bedrock=regionalEndpoints(['us-east-1','eu-central-1','ap-northeast-1'],region=>'bedrock-runtime.'+region+'.amazonaws.com');
-// These hosts are not behind Cloudflare and serve no /cdn-cgi/trace, so each service names an IP echo on the same
-// provider network. AWS offers a browser-readable one. Google's echo sends no CORS header, so the visitor opens it
-// and pastes the line; GitHub has none, so only an IP from the visitor's own proxy or gateway log can fill it.
+// These hosts are not behind Cloudflare and serve no /cdn-cgi/trace, so each service reads the visitor IP from an echo
+// that common proxy rule sets route with it. AWS has checkip on amazonaws.com. bazel.build is a Google domain on
+// Cloudflare listed in v2fly geosite:google, and www.npmjs.com is on Cloudflare in geosite:github, which also includes
+// github-copilot. Rules that split those services off into their own group will not be reflected by the shared echo.
 const awsEcho={host:'checkip.amazonaws.com',path:'/',format:'plainIp'};
-const googleEcho={host:'redirector.googlevideo.com',path:'/report_mapping?di=no',format:'googleVideo',manual:true};
-const recordOnly={manual:true};
+const googleEcho={host:'bazel.build',ruleSet:'geosite:google'};
+const githubEcho={host:'www.npmjs.com',ruleSet:'geosite:github'};
 const vertex=regionalEndpoints(['us-central1','europe-west4','asia-northeast1'],region=>region+'-aiplatform.googleapis.com');
 export const serviceProfiles={
   claude:{name:'Claude',category:'assistant',logo:'claude',provider:'anthropic',core:['claude.ai','api.anthropic.com','bridge.claudeusercontent.com']},
@@ -21,7 +22,7 @@ export const serviceProfiles={
     docs:'https://docs.aws.amazon.com/general/latest/gr/bedrock.html'},
   vertex:{name:'Vertex AI',category:'cloud',logo:'google',provider:'google',core:[vertex[0].host],endpoints:vertex,echo:googleEcho,
     docs:'https://docs.cloud.google.com/gemini-enterprise-agent-platform/machine-learning/general/locations'},
-  copilot:{name:'GitHub Copilot',category:'dev',logo:'activity',provider:'github',component:'Copilot',core:['api.githubcopilot.com'],echo:recordOnly,
+  copilot:{name:'GitHub Copilot',category:'dev',logo:'activity',provider:'github',component:'Copilot',core:['api.githubcopilot.com'],echo:githubEcho,
     docs:'https://docs.github.com/en/copilot/reference/copilot-allowlist-reference'},
 };
 
