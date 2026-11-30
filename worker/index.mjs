@@ -6,6 +6,7 @@ import {readProbes,runProbes} from './service-probes.mjs';
 import {readReach,runRegionProbes} from './region-probes.mjs';
 import {upstreamLinks} from './upstream.mjs';
 import {edgeCached} from './edge-cache.mjs';
+import {summarize} from './status-summary.mjs';
 import {probeOnlyCatalog} from '../public/service-catalog.js';
 import {maintenanceAdapters} from './maintenance.mjs';
 import {calendarRegion,maintenanceCalendar} from './maintenance-calendar.mjs';
@@ -151,15 +152,6 @@ async function refreshServices(env,scheduledTime) {
   await recordAlertEvents(env,scheduledTime,null,aiIncidents,{clouds:false,aiIds:[...store.refreshed]}).finally(()=>enqueueAlerts(env));
 }
 
-// The status payload without what only a service's details need: component lists and each probe behind a
-// reachability cell. A third of the size, for the directory list and the home page.
-export function summarize(payload) {
-  return {...payload,
-    services:payload.services.map(({components,...service})=>({...service,componentCount:Array.isArray(components)?components.length:0})),
-    reach:payload.reach.map(entry=>({...entry,regions:Object.fromEntries(Object.entries(entry.regions)
-      .map(([region,{results,...cell}])=>[region,cell]))})),
-  };
-}
 async function summaryResponse(full) {
   if (full.status!==200) return full;
   const headers=new Headers(full.headers);
