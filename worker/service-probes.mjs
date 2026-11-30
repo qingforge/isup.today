@@ -61,6 +61,7 @@ export async function runProbes(db,{budget=44,fetcher=fetch,targets=probeTargets
   const results = await pool(ids,id=>probe(targets[id],fetcher));
   const failed = results.filter(result=>!result.ok).length;
   const inconclusive = ids.length >= 6 && failed * 2 > ids.length;
+  const updated = new Map(previous);
   const statements = ids.map((id,index)=>{
     const result = results[index];
     const before = previous.get(id);
@@ -68,13 +69,16 @@ export async function runProbes(db,{budget=44,fetcher=fetch,targets=probeTargets
     const since = result.ok ? null : fails && before?.fails ? before.since : fails ? now : null;
     const history = parse(before?.history);
     if (!inconclusive) history.push([Math.round(now / 1000),result.ms,result.status ?? 0]);
+    updated.set(id,{id,checked_at:now,ok:result.ok ? 1 : 0,status:result.status,ms:result.ms,error:result.error ?? null,fails,since,
+      history:JSON.stringify(history.slice(-historyLength))});
     return db.prepare(`INSERT INTO service_probes(id,checked_at,ok,status,ms,error,fails,since,history) VALUES (?,?,?,?,?,?,?,?,?)
       ON CONFLICT(id) DO UPDATE SET checked_at=excluded.checked_at,ok=excluded.ok,status=excluded.status,ms=excluded.ms,
       error=excluded.error,fails=excluded.fails,since=excluded.since,history=excluded.history`)
       .bind(id,now,result.ok ? 1 : 0,result.status,result.ms,result.error ?? null,fails,since,JSON.stringify(history.slice(-historyLength)));
   });
   if (statements.length) await db.batch(statements);
-  return {probed:ids.length,failed,inconclusive};
+  // Every target's row after this run, so alerting needs no second read.
+  return {probed:ids.length,failed,inconclusive,rows:[...updated.values()]};
 }
 
 export function probeSummary(row,now=Date.now()) {

@@ -19,7 +19,8 @@ import {matchesRegion,refreshRegionHistory,regionHistoryResponse} from './region
 import {siteHealth} from './site-health.mjs';
 import {serviceSuggestion} from './service-suggestions.mjs';
 import {providerVotes} from './provider-votes.mjs';
-import {recordAlertEvents} from './alert-events.mjs';
+import {recordAlertEvents,recordAlertSource} from './alert-events.mjs';
+import {chinaAlertSource,probeAlertSource} from './probe-alerts.mjs';
 import {alertSubscription,telegramUpdate} from './alert-subscriptions.mjs';
 import {consumeAlerts,enqueueAlerts} from './alert-delivery.mjs';
 import {regionIds} from '../public/region-history.js';
@@ -111,9 +112,28 @@ function incidentReaders(cache,origin,{db,budget,refreshAfter}={}) {
 const serviceCron='* * * * *';
 async function serviceMinute(env,scheduledTime) {
   const minute=Math.floor(scheduledTime/60000);
-  if (minute%30===1) return runChinaProbes(env.OBSERVATIONS,{token:env.OBSERVE_TOKEN,now:scheduledTime});
-  if (minute%2) return runProbes(env.OBSERVATIONS,{now:scheduledTime});
+  const alerts=env.ALERT_EVENT_COLLECTION==='true';
+  if (minute%30===1) {
+    const result=await runChinaProbes(env.OBSERVATIONS,{token:env.OBSERVE_TOKEN,now:scheduledTime});
+    if (alerts && result.measured) await recordMeasurementAlerts(env,'china',chinaAlertSource(result.rows),scheduledTime);
+    return result;
+  }
+  if (minute%2) {
+    // With alerts on, six fewer probes leave room for recording them and handing deliveries to the queue.
+    const result=await runProbes(env.OBSERVATIONS,{now:scheduledTime,budget:alerts?38:44});
+    if (alerts && !result.inconclusive) await recordMeasurementAlerts(env,'probes',probeAlertSource(result.rows),scheduledTime);
+    return result;
+  }
   return refreshServices(env,scheduledTime);
+}
+// Independent measurements feed the same alert pipeline as official incidents, under their own source keys.
+async function recordMeasurementAlerts(env,key,source,scheduledTime) {
+  try {
+    await recordAlertSource(env.OBSERVATIONS,key,source,scheduledTime);
+  } catch (error) {
+    console.warn('Measurement alert check failed',key,error.message);
+  }
+  await enqueueAlerts(env);
 }
 async function refreshServices(env,scheduledTime) {
   const alerts=env.ALERT_EVENT_COLLECTION==='true';

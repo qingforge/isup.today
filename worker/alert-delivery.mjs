@@ -39,7 +39,7 @@ function matches(settings,event,reason) {
 function message(reason,event,lang) {
   const locale=lang==='zh'?1:0;
   const heading='isup.today · '+reasons[reason][locale];
-  const title=event.title.replace(/[\r\n]+/g,' ').slice(0,400);
+  const title=(locale && event.titleZh || event.title).replace(/[\r\n]+/g,' ').slice(0,400);
   if (reason==='observe') {
     return [heading,title,evidence[event.official]?.[locale],'https://isup.today/status/observe'].filter(Boolean).join('\n');
   }
