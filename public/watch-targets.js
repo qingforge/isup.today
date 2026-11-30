@@ -1,5 +1,5 @@
 import {serviceProfiles} from './service-profiles.js';
-import {serviceCatalog,serviceNames} from './service-catalog.js';
+import {serviceHref,serviceNames} from './service-catalog.js';
 
 export const feedTokenLimit=32;
 export const feedFilterLimit=3000;
@@ -14,7 +14,7 @@ export const watchRegions = {
   asia:['asia','Asia','亚洲'],oc:['oceania','Oceania','大洋洲'],
 };
 export const watchAi = serviceNames;
-export const serviceHref = id=>(serviceCatalog[id]?.category==='ai' ? '#ai' : '#services')+'?provider='+id;
+export {serviceHref};
 export const watchServices=Object.fromEntries(Object.entries(serviceProfiles).flatMap(([id,{name,provider}])=>provider?[[id,[name,provider]]]:[]));
 export const watchTargets = [
   ...Object.entries(vendors).map(([id,name])=>({key:id,id,name,type:'v',href:'#incidents?vendor='+id})),
@@ -53,9 +53,12 @@ export function watchState(target,cloud=[],ai=[]) {
     if (source?.availability!=='fresh') return {code:source?.availability==='stale'?'stale':'unavailable'};
     const component=target.type==='s' && serviceProfiles[target.id]?.component;
     const state=component ? source.components?.find(item=>item.name===component)?.status : source.state;
-    return {code:({none:'normal',operational:'normal',noReports:'noReports',minor:'minor',degraded_performance:'minor',
+    const code=({none:'normal',operational:'normal',noReports:'noReports',minor:'minor',degraded_performance:'minor',
       major:'major',partial_outage:'major',critical:'critical',major_outage:'critical',reported:'reported',
-      maintenance:'maintenance',under_maintenance:'maintenance'})[state] || 'unavailable'};
+      maintenance:'maintenance',under_maintenance:'maintenance'})[state] || 'unavailable';
+    // Independent probes failing twice in a row outrank an official page that reports nothing.
+    if (target.type==='a' && source.probe?.state==='down' && ['normal','noReports'].includes(code)) return {code:'unreachable'};
+    return {code};
   }
   const sources=target.type==='r'?cloud:cloud.filter(item=>item.id===(target.provider || target.id));
   const fresh=sources.filter(source=>source.availability==='fresh');

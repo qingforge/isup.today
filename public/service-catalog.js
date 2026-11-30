@@ -74,5 +74,24 @@ export const probeOnlyCatalog = {
 export const probeTargets = Object.fromEntries([...Object.entries(serviceCatalog),...Object.entries(probeOnlyCatalog)]
   .filter(([,entry])=>entry.probe).map(([id,{probe}])=>[id,probe]));
 
+// Hosts developers in mainland China most often need, probed from Globalping's probes in China every 30 minutes
+// (worker/china-probes.mjs). `service` ties each host to the card that shows it.
+export const chinaTargets = {
+  github:{service:'github',host:'github.com',path:'/'},
+  'github-raw':{service:'github',host:'raw.githubusercontent.com',path:'/'},
+  npm:{service:'npm',host:'registry.npmjs.org',path:'/-/ping'},
+  pypi:{service:'pypi',host:'pypi.org',path:'/simple/pip/'},
+  docker:{service:'docker',host:'registry-1.docker.io',path:'/v2/'},
+  huggingface:{service:'huggingface',host:'huggingface.co',path:'/'},
+  openai:{service:'openai',host:'api.openai.com',path:'/v1/models'},
+  anthropic:{service:'anthropic',host:'api.anthropic.com',path:'/v1/models'},
+  google:{service:'google',host:'generativelanguage.googleapis.com',path:'/v1beta/models'},
+  gitlab:{service:'gitlab',host:'gitlab.com',path:'/api/v4/version'},
+  vercel:{service:'vercel',host:'vercel.com',path:'/'},
+};
+
+// Where a service's card lives: AI services on the AI page, everything else on the services page.
+export const serviceHref = id=>(serviceCatalog[id]?.category==='ai' ? '#ai' : '#services')+'?provider='+id;
+
 export const serviceNames = Object.fromEntries(Object.entries(serviceCatalog).map(([id,{name}])=>[id,name]));
 export const servicesIn = category=>Object.keys(serviceCatalog).filter(id=>serviceCatalog[id].category===category);

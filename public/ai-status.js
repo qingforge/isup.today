@@ -1,7 +1,7 @@
 import {route} from './routes.js';
 import {t,formatTime,isFollowed,toggleFollow} from './shell.js';
 import {serviceProfiles} from './service-profiles.js';
-import {probeOnlyCatalog,serviceCatalog,serviceCategories,serviceNames as names,servicesIn} from './service-catalog.js';
+import {chinaTargets,probeOnlyCatalog,serviceCatalog,serviceCategories,serviceHref,serviceNames as names,servicesIn} from './service-catalog.js';
 
 const $ = id=>document.getElementById(id);
 const healthy = new Set(['none','noReports']);
@@ -9,6 +9,7 @@ const stateKeys = {none:'aiOperational',minor:'aiMinor',major:'aiMajor',critical
   operational:'aiOperational',degraded_performance:'aiMinor',partial_outage:'aiMajor',major_outage:'aiCritical',under_maintenance:'aiMaintenance'};
 let sources;
 let probeOnly;
+let china;
 let request;
 let lastRequest = 0;
 
@@ -66,6 +67,35 @@ function probeLine(probe) {
   return line;
 }
 const probeDown = probe=>probe?.state === 'down';
+const chinaTone = {reachable:'operational',partial:'degraded',blocked:'degraded',stale:'unknown',unknown:'unknown'};
+function chinaBadge(entry) {
+  const state = entry?.state || 'waiting';
+  return node('span',t('chinaState_'+state),'service-status '+(chinaTone[state] || 'unknown'));
+}
+// "2 of 3 probes reached it · 640 ms on average" plus where the probes ran, for one host.
+function chinaDetail(entry) {
+  const parts = [t('chinaReached',{n:entry.reachable,total:entry.total})];
+  // Reachable on the network, but the service refuses the region: worth saying, since it is not usable either.
+  const answered = entry.results.filter(result=>result.ok);
+  if (answered.length && answered.every(result=>result.status === 403)) parts.push(t('chinaForbidden'));
+  if (entry.ms) parts.push(t('chinaAverage',{ms:entry.ms}));
+  if (entry.runs > 1) parts.push(t('chinaRate',{runs:entry.runs,pct:Math.round(entry.rate*1000)/10}));
+  const detail = node('small',parts.join(' · '),'probe-detail');
+  detail.title = [t('chinaVantage'),formatTime(entry.checkedAt,{dateStyle:'medium',timeStyle:'short'}),
+    ...entry.results.map(result=>[result.city,result.network,result.ok?'HTTP '+result.status:result.error].filter(Boolean).join(' · '))].join('\n');
+  return detail;
+}
+function chinaLines(id) {
+  return Object.entries(chinaTargets).filter(([,target])=>target.service===id).map(([key,target])=>{
+    const entry = china?.get(key);
+    const line = node('div',null,'probe-line china-line');
+    line.append(node('span',t('chinaLabel',{host:target.host}),'probe-label'),chinaBadge(entry));
+    if (entry?.total) line.append(chinaDetail(entry));
+    return line;
+  });
+}
+// Followed-only view: the services this visitor follows ("ai:<id>" watch keys).
+let followedOnly = false;
 function buildCards(ids,heading='h2') {
   return ids.map(id=>{
     const name = names[id];
@@ -111,7 +141,7 @@ function buildCards(ids,heading='h2') {
     } else if (source?.fetchedAt) {
       card.append(node('small',t('aiChecked',{time:formatTime(source.fetchedAt,{dateStyle:'medium',timeStyle:'short'})})));
     }
-    card.append(probeLine(source?.probe));
+    card.append(probeLine(source?.probe),...chinaLines(id));
     const links = node('div',null,'ai-links');
     for (const [slug,profile] of Object.entries(serviceProfiles).filter(([,profile])=>profile.provider===id)) {
       const link = node('a',profile.name+' →');
@@ -173,7 +203,15 @@ function serviceSections() {
   const probeGrid = node('div',null,'service-grid');
   probeGrid.append(...probeOnlyCards());
   probeSection.append(probeHeading,node('p',t('probeOnlyNote'),'service-group-note'),probeGrid);
-  return [...serviceCategories.filter(category=>category!=='ai').map(category=>{
+  if (followedOnly) {
+    const ids = Object.keys(names).filter(id=>isFollowed('ai:'+id));
+    const section = node('section',null,'service-group');
+    const grid = node('div',null,'service-grid');
+    grid.append(...buildCards(ids,'h3'));
+    section.append(ids.length ? grid : node('p',t('servicesFollowedEmpty'),'service-group-note'));
+    return [section];
+  }
+  return [chinaSection(),...serviceCategories.filter(category=>category!=='ai').map(category=>{
     const ids = servicesIn(category);
     const section = node('section',null,'service-group');
     section.id = 'service-group-'+category;
@@ -185,6 +223,48 @@ function serviceSections() {
     section.append(heading,grid);
     return section;
   }),probeSection];
+}
+// Mainland China reachability of the hosts developers there depend on most.
+function chinaSection() {
+  const section = node('section',null,'service-group');
+  section.id = 'service-group-china';
+  section.setAttribute('aria-labelledby','service-group-heading-china');
+  const heading = node('h2',t('chinaTitle'),'service-group-heading');
+  heading.id = 'service-group-heading-china';
+  const list = node('div',null,'reading china-list');
+  for (const [key,target] of Object.entries(chinaTargets)) {
+    const entry = china?.get(key);
+    const row = node('div',null,'china-row');
+    const name = node('a',null,'china-host');
+    name.href = serviceHref(target.service);
+    name.append(node('strong',target.host,'mono'),node('small',names[target.service]));
+    row.append(name,chinaBadge(entry));
+    if (entry?.total) row.append(chinaDetail(entry));
+    list.append(row);
+  }
+  const checked = [...(china?.values() || [])].map(entry=>entry.checkedAt).sort().at(-1);
+  section.append(heading,node('p',t('chinaNote')+(checked?' '+t('aiChecked',{time:formatTime(checked,{dateStyle:'medium',timeStyle:'short'})}):''),
+    'service-group-note'),list);
+  return section;
+}
+function filterBar() {
+  const bar = node('div',null,'services-filter');
+  const count = Object.keys(names).filter(id=>isFollowed('ai:'+id)).length;
+  for (const [mine,label] of [[false,t('servicesAll')],[true,t('servicesFollowed',{n:count})]]) {
+    const button = node('button',label,'quiet-action');
+    button.type = 'button';
+    button.setAttribute('aria-pressed',String(followedOnly===mine));
+    button.onclick = ()=>{
+      followedOnly = mine;
+      const params = new URLSearchParams(route().params);
+      if (mine) params.set('mine','1');
+      else params.delete('mine');
+      history.replaceState(null,'','#services'+(params.size?'?'+params:''));
+      render();
+    };
+    bar.append(button);
+  }
+  return bar;
 }
 function servicesSummary() {
   const ids = infraIds();
@@ -229,7 +309,7 @@ function render() {
   const opened = new Set([...document.querySelectorAll('#aiStatusGrid details[open], #servicesGrid details[open]')]
     .map(details=>details.closest('article').dataset.service));
   $('aiStatusGrid').replaceChildren(...buildCards(servicesIn('ai')));
-  $('servicesSummary').replaceChildren(servicesSummary());
+  $('servicesSummary').replaceChildren(servicesSummary(),filterBar());
   $('servicesGrid').replaceChildren(...serviceSections());
   for (const id of opened) {
     const details = $('ai-provider-'+id)?.querySelector('details');
@@ -281,6 +361,8 @@ async function refresh() {
     sources = new Map(body.services.filter(service=>Object.hasOwn(names,service?.id)).map(source=>[source.id,source]));
     probeOnly = new Map((Array.isArray(body.probeOnly) ? body.probeOnly : [])
       .filter(entry=>Object.hasOwn(probeOnlyCatalog,entry?.id)).map(entry=>[entry.id,entry]));
+    china = new Map((Array.isArray(body.china) ? body.china : [])
+      .filter(entry=>Object.hasOwn(chinaTargets,entry?.id) && Array.isArray(entry.results)).map(entry=>[entry.id,entry]));
   } catch {
     if (request===controller) retainSources();
   } finally {
@@ -291,10 +373,15 @@ function retainSources() {
   if (sources) sources=new Map([...sources].map(([id,source])=>[id,{...source,availability:source.fetchedAt?'stale':'unavailable'}]));
 }
 function renderRoute() {
+  const {parts:[page],params} = route();
+  followedOnly = page === 'services' && params.get('mine') === '1';
   render();
   void refresh();
-  const {parts:[page],params} = route();
   const provider = params.get('provider');
+  const group = params.get('group');
+  if (page === 'services' && /^[a-z]+$/.test(group || '')) {
+    requestAnimationFrame(()=>$('service-group-'+group)?.scrollIntoView({block:'start'}));
+  }
   // Older links pointed every service at the AI page.
   if (page === 'ai' && Object.hasOwn(names,provider) && serviceCatalog[provider].category !== 'ai') {
     location.replace('#services?provider='+encodeURIComponent(provider));
@@ -309,6 +396,7 @@ function renderRoute() {
   }
 }
 window.addEventListener('hashchange',renderRoute);
+document.addEventListener('isup-watch',()=>{if (followedOnly || route().parts[0]==='services') render();});
 window.addEventListener('offline',()=>{
   request?.abort();
   request=null;

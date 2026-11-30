@@ -110,9 +110,9 @@ test('independent probes show on cards, flag what officials confirm, and cover p
   await page.goto('/status/services');
   const npm = page.locator('#ai-provider-npm');
   await expect(npm.locator('.probe-alert')).toHaveText('官方已通报，独立探测也确认无法访问。');
-  await expect(npm.locator('.probe-line .service-status')).toHaveText('不可达');
+  await expect(npm.locator('.probe-line:not(.china-line) .service-status')).toHaveText('不可达');
   await expect(npm.locator('.probe-detail')).toContainText('连续 3 次失败：HTTP 503');
-  await expect(page.locator('#ai-provider-docker .probe-detail')).toHaveText('响应 87 ms · 近 20 次 100% 可达');
+  await expect(page.locator('#ai-provider-docker .probe-line:not(.china-line) .probe-detail')).toHaveText('响应 87 ms · 近 20 次 100% 可达');
   const oracle = page.locator('#service-group-probe #ai-provider-oracle');
   await expect(oracle.locator('h3')).toHaveText('Oracle Cloud (OCI)');
   await expect(oracle.locator('.ai-card-header .service-status')).toHaveText('可达');
@@ -120,4 +120,47 @@ test('independent probes show on cards, flag what officials confirm, and cover p
   await expect(page.locator('#ai-provider-huawei .probe-detail')).toContainText('最近一次失败：超时');
   // A single failed probe is not an outage yet.
   await expect(page.locator('.services-summary')).not.toContainText('华为云');
+});
+
+test('mainland China reachability shows per host, on cards, and flags regional refusals', async ({page}) => {
+  await mockApis(page);
+  await page.goto('/status/services?group=china');
+  const rows = page.locator('#service-group-china .china-row');
+  await expect(rows).toHaveCount(11);
+  const docker = rows.filter({hasText: 'registry-1.docker.io'});
+  await expect(docker.locator('.service-status')).toHaveText('不可达');
+  await expect(docker.locator('.probe-detail')).toContainText('3 个大陆探针中 0 个可达');
+  await expect(rows.filter({hasText: 'pypi.org'}).locator('.service-status')).toHaveText('等待测量');
+  await expect(page.locator('#ai-provider-docker .china-line .service-status')).toHaveText('不可达');
+  await page.goto('/status/ai');
+  await expect(page.locator('#ai-provider-anthropic .china-line .probe-detail')).toContainText('均返回 HTTP 403，可能受地区限制');
+});
+
+test('the status menu and search cover every service group and service', async ({page}) => {
+  await mockApis(page);
+  await page.goto('/');
+  // Phones have no mega menu; search covers the same entries there.
+  const opener = page.locator('button[data-menu="status"]');
+  if (await opener.isVisible()) {
+    await opener.click();
+    const menu = page.locator('#megaMenu');
+    await expect(menu.getByRole('link', {name: '代码托管与软件包'})).toHaveAttribute('href', '#services?group=dev');
+    await expect(menu.getByRole('link', {name: '仅独立探测'})).toBeVisible();
+    await page.keyboard.press('Escape');
+  }
+  await page.keyboard.press('Control+k');
+  await page.fill('#paletteQuery', '华为');
+  await expect(page.locator('#paletteResults .palette-option').first()).toHaveAttribute('href', '#services?provider=huawei');
+});
+
+test('the services page can show just the followed services', async ({page}) => {
+  await mockApis(page);
+  await page.goto('/status/services');
+  await page.locator('#ai-provider-npm .ai-follow').click();
+  await page.locator('.services-filter button').nth(1).click();
+  await expect(page).toHaveURL(/mine=1/);
+  await expect(page.locator('#servicesGrid .ai-card')).toHaveCount(1);
+  await expect(page.locator('#servicesGrid #ai-provider-npm')).toBeVisible();
+  await page.locator('.services-filter button').first().click();
+  await expect(page.locator('#service-group-china')).toBeVisible();
 });

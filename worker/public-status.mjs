@@ -68,6 +68,7 @@ const details = {
   reported:['Incident reported','有故障通报','#7b5200'],
   maintenance:['Maintenance','维护中','#705300'], stale:['Stale source','来源过期','#705300'],
   incomplete:['Partial coverage','覆盖不完整','#41495c'], unavailable:['Unavailable','来源不可用','#41495c'],
+  unreachable:['Unreachable (probe)','探测不可达','#ac303a'],
 };
 
 export async function statusBadge(url,cloud,ai) {
