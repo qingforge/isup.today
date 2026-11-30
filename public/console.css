@@ -363,6 +363,17 @@ kbd { background:var(--soft); border-radius:4px; color:var(--muted); padding:0 4
 .china-host small { color:var(--muted); }
 .china-row .probe-detail { flex-basis:100%; }
 @media(max-width:760px) { .china-list { grid-template-columns:minmax(0,1fr); } }
+.upstream-panel { margin-top:14px; padding:12px 16px; border-inline-start:3px solid var(--amber); }
+.upstream-panel h2 { margin:0 0 6px; font-size:.95rem; }
+.upstream-row { display:grid; gap:2px; padding:8px 0; border-top:1px solid var(--line); }
+.upstream-row:first-of-type { border-top:0; }
+.upstream-row > small { color:var(--muted); }
+.upstream-incident { color:var(--ink); text-decoration:none; overflow-wrap:anywhere; }
+.upstream-incident:hover { color:var(--accent); }
+.upstream-services { display:flex; flex-wrap:wrap; gap:4px 16px; margin:4px 0 0; padding:0; list-style:none; font-size:.86rem; }
+.upstream-services small,.upstream-line small { color:var(--muted); margin-inline-start:6px; }
+.upstream-line { margin:0 0 8px; font-size:.84rem; overflow-wrap:anywhere; }
+.upstream-home { color:var(--ink); text-decoration:none; font-size:.86rem; }
 .service-group-note { margin:-4px 0 12px; color:var(--muted); font-size:.86rem; max-width:72ch; }
 .probe-line { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; padding:8px 0; border-top:1px solid var(--line); font-size:.84rem; }
 .probe-label { color:var(--muted); }

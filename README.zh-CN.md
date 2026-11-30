@@ -24,6 +24,7 @@
 | 🧱 **开发者与基础设施** | 另外 33 项服务，分六组：云主机与 GPU 算力（DigitalOcean、Linode、OVHcloud、Scaleway、Hetzner、IBM Cloud、CoreWeave、Nebius、Lambda）、代码托管与软件包（GitHub、GitLab、Bitbucket、npm、PyPI、Docker Hub）、部署平台与数据库（Vercel、Netlify、Render、Fly.io、Heroku、Supabase、MongoDB Atlas）、CDN、存储与证书（Akamai、Let's Encrypt、Wasabi、Cloudinary）、监控与可观测（Sentry、Grafana Cloud、New Relic）、通信与协作（Slack、Zoom、Discord、Twilio）。服务目录在 `public/service-catalog.js`。 |
 | 📡 **独立探测** | Worker 每两分钟从 Cloudflare 边缘请求一次每个服务的公开 API 端点：收到 500 以下的 HTTP 响应即视为可达，连续两次失败判定为不可达；如果一轮里大多数探测同时失败，则视为我方问题，不计入。卡片上显示延迟和最近 60 次探测的可达率，并标出官方尚未通报的故障。另有 9 家没有可读取官方状态的厂商（Oracle Cloud、华为云、火山引擎、百度智能云、金山云、Fastly、Vultr、Datadog、Stripe）只靠独立探测。 |
 | 🇨🇳 **中国大陆可达性** | 每 30 分钟由 Globalping 在中国大陆的探针（电信、联通、移动及云厂商网络）请求 11 个开发者常用地址：GitHub、raw.githubusercontent.com、npm、PyPI、Docker Hub、Hugging Face、OpenAI / Anthropic / Gemini API、GitLab 和 Vercel。结果显示在服务页和各服务卡片上；如果可达的探针全部返回 HTTP 403，会标注“可能受地区限制”。 |
+| 🔗 **可能的上游关联** | 当某个服务自己的通报点名了云厂商或其区域代码（如“AWS me-central-1”“us-central1”），且该厂商在那里有进行中的事件；或者服务的问题出现在云厂商事件开始前 30 分钟到开始后 2 小时之间，服务页、卡片和首页都会显示这条关联及其依据。不对“谁托管在哪里”做任何假设，时间上的重合也会明确标注。 |
 | ⭐ **我的技术栈** | 在卡片上关注服务，然后把服务页切换到“我关注的”，就只看自己的技术栈。关注的服务如果独立探测连续失败而官方未通报，在关注列表和徽章里会显示“探测不可达”。 |
 | 🛰️ **出口检测** | 由你的浏览器直接询问各服务看到的 IP，中间不经过服务器。可比较 Claude、ChatGPT、OpenAI API、Bedrock、Vertex AI、Copilot 等服务的出口。 |
 | 🧰 **网络工具** | IP 归属、DNS、全球 DNS、WHOIS（RDAP）、BGP、全球 Ping、路由追踪、MTR、TCP 端口、端口扫描、HTTP 检测，结果可分享。 |

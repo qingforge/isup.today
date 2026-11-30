@@ -4,6 +4,7 @@ import {aiSources} from './ai-status.mjs';
 import {serviceStore,storedServices} from './service-store.mjs';
 import {readProbes,runProbes} from './service-probes.mjs';
 import {readChina,runChinaProbes} from './china-probes.mjs';
+import {upstreamLinks} from './upstream.mjs';
 import {probeOnlyCatalog} from '../public/service-catalog.js';
 import {maintenanceAdapters} from './maintenance.mjs';
 import {calendarRegion,maintenanceCalendar} from './maintenance-calendar.mjs';
@@ -217,7 +218,8 @@ export default {
       const sources=await maintenanceSources(cache,url.origin);
       return Response.json({sources},{headers:{'Cache-Control':'public, max-age=30','X-Content-Type-Options':'nosniff'}});
     }
-    const {cloud,aiIncidents,ai,store,probeMap}=incidentReaders(cache,url.origin,{db:env.OBSERVATIONS,budget:10});
+    // Eight refreshes keep a full /api/ai-status (cloud feeds, probes, China, incidents) under 50 subrequests.
+    const {cloud,aiIncidents,ai,store,probeMap}=incidentReaders(cache,url.origin,{db:env.OBSERVATIONS,budget:8});
     if (url.pathname === '/api/incidents') return publicIncidents(url.searchParams,cloud);
     if (url.pathname === '/api/observe') return observeResponse(env,cloud);
     const saved=response=>{
@@ -231,7 +233,13 @@ export default {
       const services = await Promise.all(Object.keys(aiSources).map(ai));
       const probeOnly = Object.entries(probeOnlyCatalog).map(([id,{name,url}])=>({id,name,url,
         ...(probes.has(id) ? {probe:probes.get(id)} : {})}));
-      return saved(Response.json({services,probeOnly,china},{headers:{'Cache-Control':'public, max-age=30','X-Content-Type-Options':'nosniff'}}));
+      const [clouds,incidents]=await Promise.all([Promise.all(Object.keys(adapters).map(cloud)),
+        Promise.all(storedServices.map(id=>store.incidents(id)))]);
+      const upstream=upstreamLinks({clouds,services:[
+        ...storedServices.map((id,index)=>({id,incidents:incidents[index].incidents,probe:probes.get(id)})),
+        ...probeOnly.map(({id,probe})=>({id,incidents:[],probe})),
+      ]});
+      return saved(Response.json({services,probeOnly,china,upstream},{headers:{'Cache-Control':'public, max-age=30','X-Content-Type-Options':'nosniff'}}));
     }
     const providers = await Promise.all(Object.keys(adapters).map(cloud));
     return Response.json({providers}, {
