@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {baseLanguage, cloudIds, cloudIncidentPattern, cloudName, cloudProviders, defaultLanguage, languageIds, pickLanguage,
+import {baseLanguage, cloudIds, countryName, listSeparator, cloudIncidentPattern, cloudName, cloudProviders, defaultLanguage, languageIds, pickLanguage,
   regionName, siteRegionIds} from '../../public/registry.js';
 import {vendors, watchRegions} from '../../public/watch-targets.js';
 import {regionIds} from '../../public/region-history.js';
 import {adapters} from '../../worker/sources.mjs';
-import {pageLanguage} from '../../worker/pages.mjs';
+import {pageLanguage, pageRoute, sitemapPaths} from '../../worker/pages.mjs';
 import {readFileSync} from 'node:fs';
 
 test('every cloud provider in the registry has an adapter, and every consumer lists the same providers', () => {
@@ -27,13 +27,13 @@ test('provider and region names come in each language with a fallback', () => {
   assert.deepEqual(regionIds.slice(0, siteRegionIds.length), siteRegionIds);
 });
 
-test('one Chinese name per region everywhere', () => {
-  const zh = JSON.parse(readFileSync(new URL('../../public/i18n/zh.json', import.meta.url), 'utf8'));
-  for (const id of siteRegionIds) {
-    assert.equal(zh['navRegion_' + id], regionName(id, 'zh'), id);
-    assert.equal(watchRegions[id][2], regionName(id, 'zh'), id);
+test('one name per region and language everywhere', () => {
+  for (const lang of languageIds) {
+    const dictionary = JSON.parse(readFileSync(new URL('../../public/i18n/' + lang + '.json', import.meta.url), 'utf8'));
+    for (const id of siteRegionIds) assert.equal(dictionary['navRegion_' + id], regionName(id, lang), lang + ' ' + id);
+    assert.equal(dictionary.mea, regionName('mea', lang), lang);
   }
-  assert.equal(zh.mea, regionName('mea', 'zh'));
+  for (const id of siteRegionIds) assert.equal(watchRegions[id][2], regionName(id, 'zh'), id);
 });
 
 test('languages are picked from browser preferences, defaulting to English', () => {
@@ -43,9 +43,32 @@ test('languages are picked from browser preferences, defaulting to English', () 
   assert.equal(baseLanguage('de-DE'), null);
   assert.equal(pickLanguage(['de-DE', 'zh-CN', 'en']), 'zh');
   assert.equal(pickLanguage(['ja']), 'en');
+  assert.equal(pickLanguage(['es-MX', 'en']), 'es');
+  assert.equal(regionName('sa', 'es-AR'), 'Sudamérica');
   const url = path => new URL('https://isup.today' + path);
   assert.equal(pageLanguage(url('/'), 'fr-FR,zh-TW;q=0.8,en;q=0.5'), 'zh');
   assert.equal(pageLanguage(url('/'), 'ja,ko;q=0.9'), 'en');
   assert.equal(pageLanguage(url('/?lang=zh'), 'en'), 'zh');
+  assert.equal(pageLanguage(url('/'), 'es-ES,es;q=0.9'), 'es');
+  assert.equal(pageLanguage(url('/?lang=es'), 'zh-CN'), 'es');
   assert.equal(pageLanguage(url('/?lang=xx'), 'en'), 'en');
+});
+
+test('every indexed page has a title and description in every language', () => {
+  for (const path of sitemapPaths) {
+    const {meta} = pageRoute(path);
+    for (const lang of languageIds) {
+      assert.ok(meta[lang]?.title && meta[lang]?.description, path + ' ' + lang);
+    }
+  }
+});
+
+test('lists and country names follow the interface language, not just English or Chinese', () => {
+  assert.equal(listSeparator('zh-CN'), '、');
+  assert.equal(listSeparator('es'), ', ');
+  assert.equal(listSeparator('en'), ', ');
+  assert.equal(countryName('DE', 'es'), 'Alemania');
+  assert.equal(countryName('DE', 'zh-CN'), '德国');
+  assert.equal(countryName('DE', 'en'), 'Germany');
+  assert.equal(countryName('global', 'en'), '');
 });

@@ -12,51 +12,69 @@ const site = 'isup.today';
 
 const meta = {
   cloud: {zh: {title: '全球云服务状态', description: 'AWS、Azure、Google Cloud、Cloudflare、阿里云、腾讯云官方状态、事件与区域影响一页看全。'},
-    en: {title: 'Global cloud status', description: 'Official status, incidents and regional impact for AWS, Azure, Google Cloud, Cloudflare, Alibaba Cloud and Tencent Cloud.'}},
+    en: {title: 'Global cloud status', description: 'Official status, incidents and regional impact for AWS, Azure, Google Cloud, Cloudflare, Alibaba Cloud and Tencent Cloud.'},
+    es: {title: 'Estado global de la nube', description: 'Estado oficial, incidentes e impacto regional de AWS, Azure, Google Cloud, Cloudflare, Alibaba Cloud y Tencent Cloud.'}},
   incidents: {zh: {title: '云服务事件', description: '按厂商、区域和时间筛选六家云厂商公开通报的事件。'},
-    en: {title: 'Cloud incidents', description: 'Filter public incident reports from six cloud providers by vendor, region and time.'}},
+    en: {title: 'Cloud incidents', description: 'Filter public incident reports from six cloud providers by vendor, region and time.'},
+    es: {title: 'Incidentes en la nube', description: 'Filtra por proveedor, región y fecha los incidentes publicados por seis proveedores de nube.'}},
   incident: {zh: {title: '事件详情', description: '云厂商公开通报的事件详情与时间线。'},
-    en: {title: 'Incident', description: 'Details and timeline of a public cloud incident report.'}},
+    en: {title: 'Incident', description: 'Details and timeline of a public cloud incident report.'},
+    es: {title: 'Incidente', description: 'Detalles y cronología de un incidente publicado por un proveedor de nube.'}},
   maint: {zh: {title: '计划维护', description: '未来 7 天云厂商公布的维护窗口，可订阅日历。'},
-    en: {title: 'Scheduled maintenance', description: 'Maintenance windows published by cloud providers for the next 7 days, with calendar feeds.'}},
+    en: {title: 'Scheduled maintenance', description: 'Maintenance windows published by cloud providers for the next 7 days, with calendar feeds.'},
+    es: {title: 'Mantenimiento programado', description: 'Ventanas de mantenimiento publicadas por los proveedores de nube para los próximos 7 días, con calendarios suscribibles.'}},
   ai: {zh: {title: 'AI 服务官方状态', description: 'Anthropic、OpenAI、Google AI、DeepSeek、Amazon Bedrock、Mistral、Hugging Face 等 AI 服务官方状态与组件。'},
-    en: {title: 'AI service status', description: 'Official status and components for Anthropic, OpenAI, Google AI, DeepSeek, Amazon Bedrock, Mistral, Hugging Face and more.'}},
+    en: {title: 'AI service status', description: 'Official status and components for Anthropic, OpenAI, Google AI, DeepSeek, Amazon Bedrock, Mistral, Hugging Face and more.'},
+    es: {title: 'Estado de servicios de IA', description: 'Estado oficial y componentes de Anthropic, OpenAI, Google AI, DeepSeek, Amazon Bedrock, Mistral, Hugging Face y más.'}},
   services: {zh: {title: '服务状态', description: 'AI、代码托管、软件包、部署、算力、CDN、监控与通信等 50 多项服务的官方状态、独立探测和各地区可达性。'},
-    en: {title: 'Service status', description: 'Official status, independent probes and reachability by region for 50+ AI, developer and infrastructure services.'}},
+    en: {title: 'Service status', description: 'Official status, independent probes and reachability by region for 50+ AI, developer and infrastructure services.'},
+    es: {title: 'Estado de servicios', description: 'Estado oficial, sondeos independientes y accesibilidad por región de más de 50 servicios de IA, desarrollo e infraestructura.'}},
   observe: {zh: {title: '独立观测', description: '多地公网探针定时检查云厂商端点的异常线索。'},
-    en: {title: 'Independent observations', description: 'Scheduled multi-region probes of cloud provider endpoints.'}},
+    en: {title: 'Independent observations', description: 'Scheduled multi-region probes of cloud provider endpoints.'},
+    es: {title: 'Observaciones independientes', description: 'Sondeos programados desde varias regiones a los endpoints de los proveedores de nube.'}},
   region: {zh: {title: '区域状态', description: '按地区查看各云厂商近 30 天事件。'},
-    en: {title: 'Regional status', description: 'Cloud provider incidents by region over the last 30 days.'}},
+    en: {title: 'Regional status', description: 'Cloud provider incidents by region over the last 30 days.'},
+    es: {title: 'Estado regional', description: 'Incidentes de los proveedores de nube por región en los últimos 30 días.'}},
   network: {zh: {title: '服务出口 IP 检测', description: '在浏览器内检测 Claude、ChatGPT 等服务看到的出口 IP，比较各地区出口是否一致。'},
-    en: {title: 'Service egress IP check', description: 'Check which egress IP services such as Claude and ChatGPT see from your browser.'}},
+    en: {title: 'Service egress IP check', description: 'Check which egress IP services such as Claude and ChatGPT see from your browser.'},
+    es: {title: 'Comprobación de IP de salida', description: 'Comprueba qué IP de salida ven servicios como Claude y ChatGPT desde tu navegador.'}},
   split: {zh: {title: '分流检测', description: '检测不同国家和主要服务的站点分别走哪个出口。'},
-    en: {title: 'Split routing check', description: 'See which egress each country and major service takes.'}},
+    en: {title: 'Split routing check', description: 'See which egress each country and major service takes.'},
+    es: {title: 'Comprobación de enrutamiento dividido', description: 'Mira qué salida usa cada país y cada servicio principal.'}},
   mine: {zh: {title: '我的网络', description: '本机出口、IPv4/IPv6、DNS 与 WebRTC 泄露检测、测速和设备信息。'},
-    en: {title: 'My network', description: 'Your egress IP, IPv4/IPv6, DNS and WebRTC leak tests, speed test and device details.'}},
+    en: {title: 'My network', description: 'Your egress IP, IPv4/IPv6, DNS and WebRTC leak tests, speed test and device details.'},
+    es: {title: 'Mi red', description: 'Tu IP de salida, IPv4/IPv6, pruebas de fugas DNS y WebRTC, test de velocidad y datos del dispositivo.'}},
   tools: {zh: {title: '网络工具', description: 'IP 归属、DNS、WHOIS、BGP、全球 Ping、路由追踪、MTR、端口与 HTTP 检测。'},
-    en: {title: 'Network tools', description: 'IP ownership, DNS, WHOIS, BGP, global ping, traceroute, MTR, port and HTTP checks.'}},
+    en: {title: 'Network tools', description: 'IP ownership, DNS, WHOIS, BGP, global ping, traceroute, MTR, port and HTTP checks.'},
+    es: {title: 'Herramientas de red', description: 'Titularidad de IP, DNS, WHOIS, BGP, ping global, traceroute, MTR y comprobaciones de puertos y HTTP.'}},
   watch: {zh: {title: '关注与提醒', description: '关注云厂商、区域和服务，通过邮件、Webhook、Telegram、浏览器推送或 RSS 接收提醒。'},
-    en: {title: 'Watch & alerts', description: 'Follow providers, regions and services and get alerts by email, webhook, Telegram, push or RSS.'}},
+    en: {title: 'Watch & alerts', description: 'Follow providers, regions and services and get alerts by email, webhook, Telegram, push or RSS.'},
+    es: {title: 'Seguimiento y alertas', description: 'Sigue proveedores, regiones y servicios y recibe alertas por correo, webhook, Telegram, push o RSS.'}},
   about: {zh: {title: '数据与方法', description: '状态源、结论等级、开放 API、隐私说明与本站运行状态。'},
-    en: {title: 'Data & methods', description: 'Status sources, evidence levels, public API, privacy and site health.'}},
+    en: {title: 'Data & methods', description: 'Status sources, evidence levels, public API, privacy and site health.'},
+    es: {title: 'Datos y métodos', description: 'Fuentes de estado, niveles de evidencia, API pública, privacidad y salud del sitio.'}},
   shared: {zh: {title: '分享结果', description: 'isup.today 检测结果快照。'},
-    en: {title: 'Shared result', description: 'A snapshot of an isup.today measurement.'}},
+    en: {title: 'Shared result', description: 'A snapshot of an isup.today measurement.'},
+    es: {title: 'Resultado compartido', description: 'Una instantánea de una medición de isup.today.'}},
   notfound: {zh: {title: '页面不存在', description: '找不到这个页面。'},
-    en: {title: 'Page not found', description: 'This page does not exist.'}},
+    en: {title: 'Page not found', description: 'This page does not exist.'},
+    es: {title: 'Página no encontrada', description: 'Esta página no existe.'}},
 };
 const toolNames = {ip: 'IP 地址归属', dns: 'DNS 查询', gdns: '全球 DNS', whois: 'WHOIS', bgp: 'BGP 路由', gping: '全球 Ping',
   ping: '全球 Ping', trace: '路由追踪', mtr: 'MTR', gtrace: '全球路由追踪', port: 'TCP 端口', scan: '端口扫描', http: 'HTTP 检测'};
+const toolNamesEs = {ip: 'Titularidad de IP', dns: 'Consulta DNS', gdns: 'DNS global', whois: 'WHOIS', bgp: 'Rutas BGP', gping: 'Ping global',
+  ping: 'Ping global', trace: 'Traceroute', mtr: 'MTR', gtrace: 'Traceroute global', port: 'Puerto TCP', scan: 'Escaneo de puertos', http: 'Comprobación HTTP'};
 const toolNamesEn = {ip: 'IP ownership', dns: 'DNS lookup', gdns: 'Global DNS', whois: 'WHOIS', bgp: 'BGP routes', gping: 'Global ping',
   ping: 'Global ping', trace: 'Traceroute', mtr: 'MTR', gtrace: 'Global traceroute', port: 'TCP port', scan: 'Port scan', http: 'HTTP check'};
-const mineNames = {exit: ['本机出口', 'My egress'], speed: ['测速', 'Speed test'], leak: ['泄露检测', 'Leak test'],
-  device: ['设备信息', 'Device details'], dir: ['主机与目录', 'Hosts & directory']};
-const regionNames = {...Object.fromEntries(siteRegions.map(region=>[region.id,[region.names.zh,region.names.en]])),
-  global: ['全球', 'Global'], unspecified: ['未注明区域', 'Unspecified region']};
+const mineNames = {exit: {zh: '本机出口', en: 'My egress', es: 'Mi salida'}, speed: {zh: '测速', en: 'Speed test', es: 'Test de velocidad'},
+  leak: {zh: '泄露检测', en: 'Leak test', es: 'Prueba de fugas'}, device: {zh: '设备信息', en: 'Device details', es: 'Datos del dispositivo'},
+  dir: {zh: '主机与目录', en: 'Hosts & directory', es: 'Hosts y directorio'}};
+const regionNames = {...Object.fromEntries(siteRegions.map(region=>[region.id,region.names])),
+  global: {zh: '全球', en: 'Global', es: 'Global'}, unspecified: {zh: '未注明区域', en: 'Unspecified region', es: 'Región no especificada'}};
 
-const named = (base, zhName, enName) => ({
-  zh: {...base.zh, title: zhName},
-  en: {...base.en, title: enName},
-});
+// The base page's metadata with a title per language ({zh, en, es}); a language without one keeps the English title.
+const named = (base, names) => Object.fromEntries(Object.entries(base).map(([lang, entry]) => [lang, {...entry, title: names[lang] || names.en}]));
+const suffixed = (names, suffixes) => Object.fromEntries(Object.keys(suffixes).map(lang => [lang, (names[lang] || names.en) + suffixes[lang]]));
 
 // Returns {key, meta, indexable} for a known page route, or null.
 export function pageRoute(pathname) {
@@ -69,8 +87,8 @@ export function pageRoute(pathname) {
   if (path === '/status/incidents') return {key: 'incidents', meta: meta.incidents, indexable: true};
   let match = /^\/status\/region\/([a-z]+)$/.exec(path);
   if (match && regionIds.includes(match[1])) {
-    const [zhName, enName] = regionNames[match[1]];
-    return {key: 'region', meta: named(meta.region, zhName + ' · 区域状态', enName + ' · Regional status'), indexable: true};
+    const names = suffixed(regionNames[match[1]], {zh: ' · 区域状态', en: ' · Regional status', es: ' · Estado regional'});
+    return {key: 'region', meta: named(meta.region, names), indexable: true};
   }
   if (path === '/check') return {key: 'network', meta: meta.network, indexable: true};
   if (path === '/check/split' || path === '/check/split/country' || path === '/check/split/major') {
@@ -79,16 +97,17 @@ export function pageRoute(pathname) {
   match = /^\/check\/([a-z]+)$/.exec(path);
   if (match && (Object.hasOwn(serviceProfiles, match[1]) || ['hosts', 'checks', 'rules'].includes(match[1]))) {
     const service = serviceProfiles[match[1]];
-    return {key: 'network', meta: service ? named(meta.network, service.name + ' 出口 IP 检测', service.name + ' egress IP check') : meta.network,
+    return {key: 'network', meta: service ? named(meta.network, {zh: service.name + ' 出口 IP 检测', en: service.name + ' egress IP check',
+      es: 'IP de salida de ' + service.name}) : meta.network,
       indexable: true};
   }
-  if (path === '/me') return {key: 'mine', meta: named(meta.mine, ...mineNames.exit), indexable: true};
+  if (path === '/me') return {key: 'mine', meta: named(meta.mine, mineNames.exit), indexable: true};
   match = /^\/me\/([a-z]+)$/.exec(path);
-  if (match && Object.hasOwn(mineNames, match[1])) return {key: 'mine', meta: named(meta.mine, ...mineNames[match[1]]), indexable: true};
+  if (match && Object.hasOwn(mineNames, match[1])) return {key: 'mine', meta: named(meta.mine, mineNames[match[1]]), indexable: true};
   if (path === '/tools') return {key: 'tools', meta: meta.tools, indexable: true};
   match = /^\/tools\/([a-z]+)$/.exec(path);
   if (match && Object.hasOwn(toolNames, match[1])) {
-    return {key: 'tools', meta: named(meta.tools, toolNames[match[1]], toolNamesEn[match[1]]), indexable: true};
+    return {key: 'tools', meta: named(meta.tools, {zh: toolNames[match[1]], en: toolNamesEn[match[1]], es: toolNamesEs[match[1]]}), indexable: true};
   }
   if (path === '/about' || /^\/about\/(api|privacy|health)$/.test(path)) return {key: 'about', meta: meta.about, indexable: true};
   if (path === '/watch') return {key: 'watch', meta: meta.watch, indexable: true};
@@ -120,7 +139,7 @@ export function sitemap() {
 
 const escapeAttr = value => String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-// English is the default; Chinese is served for ?lang=zh or when the browser prefers Chinese.
+// English is the default; another language is served for ?lang=<id> or when the browser prefers it.
 // Pages in the default language have no ?lang; every other language is ?lang=<id>.
 const languageUrl = (base, lang) => lang === defaultLanguage ? base : base + '?lang=' + lang;
 

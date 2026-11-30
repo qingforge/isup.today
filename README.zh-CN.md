@@ -30,7 +30,7 @@
 | 🧰 **网络工具** | IP 归属、DNS、全球 DNS、WHOIS（RDAP）、BGP、全球 Ping、路由追踪、MTR、TCP 端口、端口扫描、HTTP 检测，结果可分享。 |
 | 🔔 **关注与提醒** | 关注厂商、区域或服务，通过邮件、Webhook（Slack、Discord、飞书、企业微信、钉钉）、Telegram、浏览器推送或 RSS 接收提醒。 |
 | 🛡️ **隐私自查** | DNS 泄露、WebRTC 泄露、VPN／代理名单匹配、DNS 污染线索、测速和设备信息。 |
-| 🌏 **中英双语** | 默认英文，完整支持中文。跟随浏览器语言，也可用 `?lang=zh` 或 `?lang=en` 指定。 |
+| 🌏 **多语言** | 默认英文，完整支持中文和西班牙语。跟随浏览器语言，也可用 `?lang=en` / `?lang=zh` / `?lang=es` 指定。 |
 | 📴 **离线可用** | Service Worker 缓存应用和最近一次状态，并明确标注为缓存数据。 |
 
 ## 🗺️ 页面
@@ -111,7 +111,7 @@ npm run dev                # http://localhost:8787
 | 命令 | 作用 |
 |---|---|
 | `npm run lint` | 🔍 ESLint（只检查正确性，不强制格式） |
-| `npm run check:assets` | 🧩 校验模块导入、Service Worker 预缓存清单和按内容哈希生成的缓存名、`modulepreload` 标签，以及中英文案的键是否一致 |
+| `npm run check:assets` | 🧩 校验模块导入、Service Worker 预缓存清单和按内容哈希生成的缓存名、`modulepreload` 标签，以及每种语言的文案键是否与英文一致 |
 | `npm run check:assets -- --fix` | ♻️ 改动 `public/` 后重新生成缓存名和 `modulepreload` 标签 |
 | `npm test` | 🧪 `node:test` 单元测试（`test/unit/`） |
 | `npm run test:e2e` | 🎭 Playwright 端到端测试，覆盖桌面和手机。会自动启动 `wrangler dev`；状态接口使用 `test/fixtures/` 中的生产快照，浏览器时钟固定在快照时间 |
@@ -130,7 +130,7 @@ npm run dev                # http://localhost:8787
 
 - 新增页面时，同时更新 `public/routes.js`（客户端）和 `worker/pages.mjs`（服务端与站点地图）。`test/unit/routing.test.mjs` 会检查站点地图中的每条路径都能解析。
 - 事件永久链接为 `/incidents/<厂商>/<编号>`。编号含 `:`、`/` 等保留字符时（例如 AWS ARN）使用 `/incidents/<厂商>/~<base64url>`。链接中不会出现 `%3A`、`%2F`，因为边缘 URL 规范化曾把它们改写成重定向循环。旧的 `/incidents/<厂商>%3A<编号>` 链接会一次 301 到新格式。
-- 页面默认英文。带 `?lang=zh` 或 `Accept-Language` 偏好中文时返回中文（响应带 `Vary: Accept-Language`）。
+- 页面默认英文。带 `?lang=<id>` 或 `Accept-Language` 偏好中文、西班牙语时返回对应语言（响应带 `Vary: Accept-Language`），每种语言都有标题、描述和 `hreflang`。提醒消息以英文或中文发送。
 
 ### 📐 数据口径
 
