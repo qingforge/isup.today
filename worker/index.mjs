@@ -5,6 +5,7 @@ import {serviceStore,storedServices} from './service-store.mjs';
 import {readProbes,runProbes} from './service-probes.mjs';
 import {readReach,runRegionProbes} from './region-probes.mjs';
 import {upstreamLinks} from './upstream.mjs';
+import {edgeCached} from './edge-cache.mjs';
 import {probeOnlyCatalog} from '../public/service-catalog.js';
 import {maintenanceAdapters} from './maintenance.mjs';
 import {calendarRegion,maintenanceCalendar} from './maintenance-calendar.mjs';
@@ -233,7 +234,9 @@ export default {
     }
     if (request.method !== 'GET') return new Response(null, {status: 405, headers: {Allow: 'GET'}});
     const cache = globalThis.caches?.default;
-    if (url.pathname === '/api/region-history') return regionHistoryResponse(request,env.OBSERVATIONS);
+    if (url.pathname === '/api/region-history') {
+      return edgeCached(request,context,{ttl:45000,compute:()=>regionHistoryResponse(request,env.OBSERVATIONS)});
+    }
     if (url.pathname === '/api/maintenance') {
       const sources=await maintenanceSources(cache,url.origin);
       return Response.json({sources},{headers:{'Cache-Control':'public, max-age=30','X-Content-Type-Options':'nosniff'}});
@@ -241,14 +244,15 @@ export default {
     // Eight refreshes keep a full /api/ai-status (cloud feeds, probes, China, incidents) under 50 subrequests.
     const {cloud,aiIncidents,ai,store,probeMap}=incidentReaders(cache,url.origin,{db:env.OBSERVATIONS,budget:8});
     if (url.pathname === '/api/incidents') return publicIncidents(url.searchParams,cloud);
-    if (url.pathname === '/api/observe') return observeResponse(env,cloud);
+    if (url.pathname === '/api/observe') return edgeCached(request,context,{ttl:25000,compute:()=>observeResponse(env,cloud)});
     const saved=response=>{
       context.waitUntil(store.save());
       return response;
     };
-    if (badge) return saved(await statusBadge(url,cloud,ai));
-    if (feed) return saved(await statusFeed(url,cloud,aiIncidents));
-    if (url.pathname === '/api/ai-status') {
+    // Badges sit in other sites' pages and feeds are polled; both are cached per data centre for a minute.
+    if (badge) return edgeCached(request,context,{ttl:60000,compute:async ()=>saved(await statusBadge(url,cloud,ai))});
+    if (feed) return edgeCached(request,context,{ttl:60000,compute:async ()=>saved(await statusFeed(url,cloud,aiIncidents))});
+    if (url.pathname === '/api/ai-status') return edgeCached(request,context,{ttl:30000,key:url.origin+'/api/ai-status',compute:async ()=>{
       const [probes,reach]=await Promise.all([probeMap(),readReach(env.OBSERVATIONS),store.ensure(storedServices)]);
       const services = await Promise.all(Object.keys(aiSources).map(ai));
       const probeOnly = Object.entries(probeOnlyCatalog).map(([id,{name,url}])=>({id,name,url,
@@ -260,7 +264,7 @@ export default {
         ...probeOnly.map(({id,probe})=>({id,incidents:[],probe})),
       ]});
       return saved(Response.json({services,probeOnly,reach,upstream},{headers:{'Cache-Control':'public, max-age=30','X-Content-Type-Options':'nosniff'}}));
-    }
+    }});
     const providers = await Promise.all(Object.keys(adapters).map(cloud));
     return Response.json({providers}, {
       headers: {'Cache-Control': 'public, max-age=45', 'X-Content-Type-Options': 'nosniff'},
