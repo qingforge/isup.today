@@ -3,7 +3,7 @@ import {incidentPath} from './incident-path.js';
 import {vendors} from './watch-targets.js';
 import {t,formatTime,isFollowed,toggleFollow} from './shell.js';
 import {serviceProfiles} from './service-profiles.js';
-import {chinaTargets,probeOnlyCatalog,serviceCatalog,serviceCategories,serviceHref,serviceNames as names,servicesIn} from './service-catalog.js';
+import {probeOnlyCatalog,reachRegions,reachTargets,serviceCatalog,serviceCategories,serviceHref,serviceNames as names,servicesIn} from './service-catalog.js';
 
 const $ = id=>document.getElementById(id);
 const healthy = new Set(['none','noReports']);
@@ -11,7 +11,7 @@ const stateKeys = {none:'aiOperational',minor:'aiMinor',major:'aiMajor',critical
   operational:'aiOperational',degraded_performance:'aiMinor',partial_outage:'aiMajor',major_outage:'aiCritical',under_maintenance:'aiMaintenance'};
 let sources;
 let probeOnly;
-let china;
+let reach;
 let upstream;
 let request;
 let lastRequest = 0;
@@ -70,30 +70,48 @@ function probeLine(probe) {
   return line;
 }
 const probeDown = probe=>probe?.state === 'down';
-const chinaTone = {reachable:'operational',partial:'degraded',blocked:'degraded',stale:'unknown',unknown:'unknown'};
-function chinaBadge(entry) {
-  const state = entry?.state || 'waiting';
-  return node('span',t('chinaState_'+state),'service-status '+(chinaTone[state] || 'unknown'));
+const reachTone = {reachable:'operational',mixed:'degraded',partial:'degraded',blocked:'degraded',stale:'unknown',unknown:'unknown',waiting:'unknown'};
+const regionLabel = region=>t(region==='cn' ? 'reachRegion_cn' : 'navRegion_'+region);
+const listRegions = regions=>regions.map(regionLabel).join(document.documentElement.lang==='en' ? ', ' : '、');
+// A host across all regions: which regions it is unreachable from, partly reachable from, or refused in.
+function reachOverview(entry) {
+  const measured = reachRegions.filter(region=>entry?.regions?.[region]?.total);
+  const of = state=>measured.filter(region=>entry.regions[region].state===state);
+  const blocked = measured.length ? of('blocked') : [];
+  const partial = measured.length ? of('partial') : [];
+  const forbidden = measured.filter(region=>entry.regions[region].forbidden);
+  const state = !entry ? 'waiting' : measured.some(region=>entry.regions[region].state==='stale') ? 'stale' : !measured.length ? 'unknown' :
+    blocked.length===measured.length ? 'blocked' : blocked.length || partial.length ? 'mixed' : 'reachable';
+  return {state,measured,blocked,partial,forbidden};
 }
-// "2 of 3 probes reached it · 640 ms on average" plus where the probes ran, for one host.
-function chinaDetail(entry) {
-  const parts = [t('chinaReached',{n:entry.reachable,total:entry.total})];
-  // Reachable on the network, but the service refuses the region: worth saying, since it is not usable either.
-  const answered = entry.results.filter(result=>result.ok);
-  if (answered.length && answered.every(result=>result.status === 403)) parts.push(t('chinaForbidden'));
-  if (entry.ms) parts.push(t('chinaAverage',{ms:entry.ms}));
-  if (entry.runs > 1) parts.push(t('chinaRate',{runs:entry.runs,pct:Math.round(entry.rate*1000)/10}));
-  const detail = node('small',parts.join(' · '),'probe-detail');
-  detail.title = [t('chinaVantage'),formatTime(entry.checkedAt,{dateStyle:'medium',timeStyle:'short'}),
-    ...entry.results.map(result=>[result.city,result.network,result.ok?'HTTP '+result.status:result.error].filter(Boolean).join(' · '))].join('\n');
-  return detail;
+function reachBadge(state) {
+  return node('span',t('reachState_'+state),'service-status '+(reachTone[state] || 'unknown'));
 }
-function chinaLines(id) {
-  return Object.entries(chinaTargets).filter(([,target])=>target.service===id).map(([key,target])=>{
-    const entry = china?.get(key);
-    const line = node('div',null,'probe-line china-line');
-    line.append(node('span',t('chinaLabel',{host:target.host}),'probe-label'),chinaBadge(entry));
-    if (entry?.total) line.append(chinaDetail(entry));
+function reachSummaryText(overview) {
+  const parts = [];
+  if (overview.blocked.length) parts.push(t('reachBlockedIn',{regions:listRegions(overview.blocked)}));
+  if (overview.partial.length) parts.push(t('reachPartialIn',{regions:listRegions(overview.partial)}));
+  if (overview.forbidden.length) parts.push(t('reachForbiddenIn',{regions:listRegions(overview.forbidden)}));
+  if (!parts.length && overview.measured.length) parts.push(t('reachAll',{n:overview.measured.length}));
+  return parts.join(' · ');
+}
+// Every probe behind one cell, for its tooltip.
+function cellTitle(entry,region) {
+  const cell = entry.regions[region];
+  return [regionLabel(region)+' · '+t('reachProbes',{n:cell.reachable,total:cell.total})+(cell.ms?' · '+t('reachAverage',{ms:cell.ms}):''),
+    ...(cell.runs > 1 ? [t('reachRate',{runs:cell.runs,pct:Math.round(cell.rate*1000)/10})] : []),
+    ...cell.results.map(result=>[result.city,result.country,result.network,result.ok?'HTTP '+result.status+(result.ms?' · '+result.ms+' ms':''):result.error]
+      .filter(Boolean).join(' · ')),
+    formatTime(entry.checkedAt,{dateStyle:'medium',timeStyle:'short'})].join('\n');
+}
+function reachLines(id) {
+  return Object.entries(reachTargets).filter(([,target])=>target.service===id).map(([key,target])=>{
+    const entry = reach?.get(key);
+    const overview = reachOverview(entry);
+    const line = node('div',null,'probe-line reach-line');
+    line.append(node('span',t('reachLabel',{host:target.host}),'probe-label'),reachBadge(overview.state));
+    const text = entry && reachSummaryText(overview);
+    if (text) line.append(node('small',text,'probe-detail'));
     return line;
   });
 }
@@ -196,7 +214,7 @@ function buildCards(ids,heading='h2') {
     } else if (source?.fetchedAt) {
       card.append(node('small',t('aiChecked',{time:formatTime(source.fetchedAt,{dateStyle:'medium',timeStyle:'short'})})));
     }
-    card.append(probeLine(source?.probe),...chinaLines(id));
+    card.append(probeLine(source?.probe),...reachLines(id));
     const links = node('div',null,'ai-links');
     for (const [slug,profile] of Object.entries(serviceProfiles).filter(([,profile])=>profile.provider===id)) {
       const link = node('a',profile.name+' →');
@@ -266,7 +284,7 @@ function serviceSections() {
     section.append(ids.length ? grid : node('p',t('servicesFollowedEmpty'),'service-group-note'));
     return [section];
   }
-  return [chinaSection(),...serviceCategories.filter(category=>category!=='ai').map(category=>{
+  return [reachSection(),...serviceCategories.filter(category=>category!=='ai').map(category=>{
     const ids = servicesIn(category);
     const section = node('section',null,'service-group');
     section.id = 'service-group-'+category;
@@ -279,27 +297,48 @@ function serviceSections() {
     return section;
   }),probeSection];
 }
-// Mainland China reachability of the hosts developers there depend on most.
-function chinaSection() {
+// Key hosts against every region: one row per host, one cell per region, each cell's probes in its tooltip.
+function reachSection() {
   const section = node('section',null,'service-group');
-  section.id = 'service-group-china';
-  section.setAttribute('aria-labelledby','service-group-heading-china');
-  const heading = node('h2',t('chinaTitle'),'service-group-heading');
-  heading.id = 'service-group-heading-china';
-  const list = node('div',null,'reading china-list');
-  for (const [key,target] of Object.entries(chinaTargets)) {
-    const entry = china?.get(key);
-    const row = node('div',null,'china-row');
-    const name = node('a',null,'china-host');
-    name.href = serviceHref(target.service);
-    name.append(node('strong',target.host,'mono'),node('small',names[target.service]));
-    row.append(name,chinaBadge(entry));
-    if (entry?.total) row.append(chinaDetail(entry));
-    list.append(row);
+  section.id = 'service-group-reach';
+  section.setAttribute('aria-labelledby','service-group-heading-reach');
+  const heading = node('h2',t('reachTitle'),'service-group-heading');
+  heading.id = 'service-group-heading-reach';
+  const table = node('table',null,'reach-table');
+  const head = node('tr');
+  head.append(node('th',t('reachHost')),...reachRegions.map(region=>node('th',regionLabel(region))));
+  const thead = node('thead');
+  thead.append(head);
+  const body = node('tbody');
+  for (const [key,target] of Object.entries(reachTargets)) {
+    const entry = reach?.get(key);
+    const row = node('tr');
+    const name = node('th');
+    name.scope = 'row';
+    const link = node('a',null,'reach-host');
+    link.href = serviceHref(target.service);
+    link.append(node('strong',target.host,'mono'),node('small',names[target.service]));
+    name.append(link);
+    row.append(name);
+    for (const region of reachRegions) {
+      const cell = entry?.regions?.[region];
+      const state = !entry ? 'waiting' : cell?.total ? cell.state : 'unknown';
+      const td = node('td',null,'reach-cell');
+      td.dataset.state = state;
+      const mark = {reachable:'✓',partial:'◐',blocked:'✕',stale:'…',unknown:'–',waiting:'…'}[state];
+      td.append(node('span',mark,'reach-mark'),node('small',cell?.total ? cell.reachable+'/'+cell.total+(cell.forbidden?' · 403':'') : t('reachState_'+state)));
+      td.setAttribute('aria-label',regionLabel(region)+': '+t('reachState_'+state)+(cell?.forbidden?' · HTTP 403':''));
+      if (cell?.total) td.title = cellTitle(entry,region);
+      row.append(td);
+    }
+    body.append(row);
   }
-  const checked = [...(china?.values() || [])].map(entry=>entry.checkedAt).sort().at(-1);
-  section.append(heading,node('p',t('chinaNote')+(checked?' '+t('aiChecked',{time:formatTime(checked,{dateStyle:'medium',timeStyle:'short'})}):''),
-    'service-group-note'),list);
+  table.append(thead,body);
+  const scroller = node('div',null,'reading reach-scroll');
+  scroller.append(table);
+  const checked = [...(reach?.values() || [])].map(entry=>entry.checkedAt).sort().at(-1);
+  section.append(heading,node('p',t('reachNote')+(checked?' '+t('aiChecked',{time:formatTime(checked,{dateStyle:'medium',timeStyle:'short'})}):''),
+    'service-group-note'),scroller);
   return section;
 }
 function filterBar() {
@@ -427,8 +466,8 @@ async function refresh() {
     probeOnly = new Map((Array.isArray(body.probeOnly) ? body.probeOnly : [])
       .filter(entry=>Object.hasOwn(probeOnlyCatalog,entry?.id)).map(entry=>[entry.id,entry]));
     upstream = body.upstream && Array.isArray(body.upstream.clusters) && Array.isArray(body.upstream.unmatched) ? body.upstream : null;
-    china = new Map((Array.isArray(body.china) ? body.china : [])
-      .filter(entry=>Object.hasOwn(chinaTargets,entry?.id) && Array.isArray(entry.results)).map(entry=>[entry.id,entry]));
+    reach = new Map((Array.isArray(body.reach) ? body.reach : [])
+      .filter(entry=>Object.hasOwn(reachTargets,entry?.id) && entry.regions && typeof entry.regions==='object').map(entry=>[entry.id,entry]));
   } catch {
     if (request===controller) retainSources();
   } finally {
@@ -444,7 +483,8 @@ function renderRoute() {
   render();
   void refresh();
   const provider = params.get('provider');
-  const group = params.get('group');
+  // Older links pointed at the mainland-China-only section this replaced.
+  const group = params.get('group')==='china' ? 'reach' : params.get('group');
   if (page === 'services' && /^[a-z]+$/.test(group || '')) {
     requestAnimationFrame(()=>$('service-group-'+group)?.scrollIntoView({block:'start'}));
   }

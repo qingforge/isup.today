@@ -2,11 +2,11 @@
 // incident on the service it concerns ("ai:<id>" watch key), so whoever follows that service is told.
 //
 // - Edge probes: a run of at least two consecutive failed checks is an outage; it resolves at the next success.
-// - Mainland China: a run of at least two consecutive measurements (an hour) in which no probe in China reached the
-//   host is an outage; partial reachability is too common to alert on.
+// - Regional reachability: a run of at least two consecutive measurements in which none of a region's probes reached
+//   the host is an outage in that region; partial reachability is too common to alert on.
 // Episodes come from each target's history, so an event keeps the same id, title and times from start to end, and a
 // repeated check does not look like an update. Only the latest episode of each target is reported.
-import {chinaTargets,serviceCatalog,serviceHref} from '../public/service-catalog.js';
+import {reachRegions,reachTargets,serviceCatalog,serviceHref} from '../public/service-catalog.js';
 
 const parse = value=>{
   try { return JSON.parse(value) || []; } catch { return []; }
@@ -51,25 +51,32 @@ export function probeAlertSource(rows) {
   return {availability:'fresh',incidents};
 }
 
-const chinaBlocked = ([,reachable,total])=>total > 0 && reachable === 0;
+const regionBlocked = ([,reachable,total])=>total > 0 && reachable === 0;
+const regionNames = {na:['North America','北美'],sa:['South America','南美'],eu:['Europe','欧洲'],mea:['the Middle East & Africa','中东与非洲'],
+  asia:['Asia','亚洲'],oc:['Oceania','大洋洲'],cn:['mainland China','中国大陆']};
 
-export function chinaAlertSource(rows) {
+export function regionAlertSource(rows) {
   const incidents = [];
   for (const row of rows) {
-    const target = chinaTargets[row.id];
+    const target = reachTargets[row.id];
     if (!target) continue;
-    const history = parse(row.history);
-    const episode = lastEpisode(history,chinaBlocked);
-    if (!episode) continue;
-    const started = iso(history[episode.start][0]);
+    const stored = parse(row.history);
+    const history = stored && !Array.isArray(stored) ? stored : {};
     const name = serviceCatalog[target.service].name;
-    incidents.push({
-      id:'china:' + row.id + ':' + history[episode.start][0],ai:target.service,kind:'incident',active:episode.active,
-      title:target.host + ' (' + name + ') cannot be reached from mainland China',
-      titleZh:target.host + '（' + name + '）在中国大陆无法访问',
-      startedAt:started,updatedAt:started,...(episode.active ? {} : {endedAt:iso(history[episode.end + 1][0])}),
-      summary:'',services:[],regions:[],locations:[],url:'https://isup.today/status/services?group=china',
-    });
+    for (const region of reachRegions) {
+      const runs = Array.isArray(history[region]) ? history[region] : [];
+      const episode = lastEpisode(runs,regionBlocked);
+      if (!episode) continue;
+      const started = iso(runs[episode.start][0]);
+      const [english,chinese] = regionNames[region];
+      incidents.push({
+        id:'reach:' + row.id + ':' + region + ':' + runs[episode.start][0],ai:target.service,kind:'incident',active:episode.active,
+        title:target.host + ' (' + name + ') cannot be reached from ' + english,
+        titleZh:target.host + '（' + name + '）在' + chinese + '无法访问',
+        startedAt:started,updatedAt:started,...(episode.active ? {} : {endedAt:iso(runs[episode.end + 1][0])}),
+        summary:'',services:[],regions:[],locations:[],url:'https://isup.today/status/services?group=reach',
+      });
+    }
   }
   return {availability:'fresh',incidents};
 }
