@@ -8,7 +8,11 @@ const at = href => { globalThis.location = new URL(href, 'https://isup.today'); 
 
 test('path and hash routes map to views', () => {
   assert.deepEqual(at('/').parts, ['cloud']);
-  assert.deepEqual(at('/status/ai').parts, ['ai']);
+  // AI services are a category of the services directory, by path and by the older hash.
+  assert.deepEqual(at('/status/ai').parts, ['services']);
+  assert.equal(at('/status/ai').params.get('category'), 'ai');
+  assert.equal(at('/#ai').params.get('category'), 'ai');
+  assert.deepEqual([at('/#ai?provider=openai').parts, at('/#ai?provider=openai').params.get('category')], [['services'], null]);
   assert.deepEqual(at('/status/services').parts, ['services']);
   assert.deepEqual(at('/tools/ping').parts, ['tools', 'gping']);
   assert.deepEqual(at('/#tools/ping').parts, ['tools', 'gping']);

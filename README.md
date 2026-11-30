@@ -41,7 +41,7 @@
 | [`/status/incidents`](https://isup.today/status/incidents) | 📋 Incident browser with filters by time, provider and region |
 | [`/status/region/asia`](https://isup.today/status/region/asia) | 🧭 Regional history and estimated availability |
 | [`/status/ai`](https://isup.today/status/ai) · [`/status/maintenance`](https://isup.today/status/maintenance) | 🤖 AI service status · 🛠️ 7-day maintenance calendar (`/maintenance.ics`) |
-| [`/status/services`](https://isup.today/status/services) | 🧱 Developer and infrastructure services, grouped by kind |
+| [`/status/services`](https://isup.today/status/services) | 🧱 Service status directory: every service in one list, problems first, with search, category filters, "problems only" and "followed" (`/status/ai` opens it filtered to AI) |
 | [`/check`](https://isup.today/check) · [`/check/claude`](https://isup.today/check/claude) | 🛰️ Egress IP checks for all services or one service |
 | [`/check/split/country`](https://isup.today/check/split/country) · [`/check/rules`](https://isup.today/check/rules) | 🔀 Split-routing checks · 📤 Clash/Mihomo rule export |
 | [`/me`](https://isup.today/me) · [`/me/leak`](https://isup.today/me/leak) · [`/me/speed`](https://isup.today/me/speed) | 🏠 My egress · 🕵️ Leak tests · ⚡ Speed test |

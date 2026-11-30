@@ -78,51 +78,82 @@ test('the incident total explains its live and archived parts', async ({page}) =
   await expect(page.locator('#incidentsTitle')).toContainText(String(live + archived));
 });
 
-test('developer and infrastructure services are grouped, and problems surface on the home page', async ({page}) => {
+test('the services directory lists problems first, and the home page counts them', async ({page}) => {
   await mockApis(page);
   await page.goto('/status/services');
-  await expect(page.locator('#service-group-dev h2')).toHaveText('代码托管与软件包');
-  const npm = page.locator('#ai-provider-npm');
-  await expect(npm.locator('.ai-card-header .service-status')).toHaveText('轻微故障');
-  await expect(npm.locator('.ai-notice:not(.probe-alert)')).toHaveText('Elevated publish latency');
-  await expect(page.locator('#ai-provider-docker .ai-card-header .service-status')).toHaveText('正常');
-  await expect(page.locator('.services-summary')).toContainText('npm');
-  // AI services stay on the AI page.
-  await expect(page.locator('#servicesGrid #ai-provider-openai')).toHaveCount(0);
+  await expect(page.locator('#servicesTitle')).toHaveText('服务状态');
+  const rows = page.locator('#servicesGrid .dir-row');
+  await expect(rows.first()).toHaveAttribute('id', 'service-row-npm');
+  await expect(rows.nth(1)).toHaveAttribute('id', 'service-row-anthropic');
+  await expect(page.locator('#servicesGrid .dir-row[data-issue]')).toHaveCount(3);
+  await expect(page.locator('#service-row-npm .dir-official .service-status')).toHaveText('轻微故障');
+  await expect(page.locator('#service-row-npm .dir-probe')).toContainText('不可达');
+  // Sources that only publish incidents read as operational, with their meaning in the tooltip.
+  await expect(page.locator('#service-row-hetzner .dir-official .service-status')).toHaveText('正常');
+  await expect(page.locator('#service-row-hetzner .dir-official .service-status')).toHaveAttribute('title', /只公开事件/);
+  await expect(rows).toHaveCount(24);
+  await page.getByRole('button', {name: '显示全部 53 项'}).click();
+  await expect(rows).toHaveCount(53);
+  await expect(page.locator('.services-summary')).toContainText('53 项服务中有 3 项正在通报问题');
 
   await page.goto('/');
-  const issues = page.locator('#cloudInfraList a.ai-component:not(.upstream-home)');
-  await expect(issues).toHaveCount(1);
-  await expect(issues).toContainText('npm');
-  await expect(page.locator('#cloudInfraList .services-rest')).toBeVisible();
+  await expect(page.locator('#cloudServiceList a.ai-component:not(.upstream-home)')).toHaveCount(3);
+  await expect(page.locator('#serviceOutages')).toHaveText('另有 3 项服务报告问题 →');
+  await expect(page.locator('#serviceOutages')).toHaveAttribute('href', '#services?problems=1');
 });
 
-test('old AI-page links to non-AI services open the services page', async ({page}) => {
+test('the directory filters by category, problems and search, and deep links open a service', async ({page}) => {
   await mockApis(page);
+  await page.goto('/status/services');
+  await page.locator('.dir-chip', {hasText: '代码托管与软件包'}).click();
+  await expect(page).toHaveURL(/category=dev/);
+  await expect(page.locator('#servicesTitle')).toHaveText('代码托管与软件包');
+  await expect(page.locator('#servicesGrid .dir-row')).toHaveCount(6);
+  await page.locator('.dir-chip', {hasText: '代码托管与软件包'}).click();
+  await page.fill('#directorySearch', 'docker.io');
+  await expect(page.locator('#servicesGrid .dir-row')).toHaveCount(1);
+  await expect(page.locator('#directorySearch')).toBeFocused();
+  await page.fill('#directorySearch', '');
+  await page.locator('.dir-chip', {hasText: '仅看异常'}).click();
+  await expect(page.locator('#servicesGrid .dir-row')).toHaveCount(3);
+
+  await page.goto('/status/ai');
+  await expect(page.locator('#servicesTitle')).toHaveText('AI 与模型');
+  await expect(page.locator('#servicesGrid .dir-row')).toHaveCount(11);
+
+  await page.goto('/#services?provider=docker');
+  await expect(page.locator('#ai-provider-docker')).toBeVisible();
+  await expect(page.locator('#service-row-docker .dir-toggle')).toHaveAttribute('aria-expanded', 'true');
+  // Older AI-page links open the same directory.
   await page.goto('/#ai?provider=github');
-  await expect(page).toHaveURL(/#services\?provider=github$/);
   await expect(page.locator('#servicesView')).toBeVisible();
   await expect(page.locator('#ai-provider-github')).toBeVisible();
 });
 
-test('independent probes show on cards, flag what officials confirm, and cover probe-only providers', async ({page}) => {
+test('opening a row shows its probes, reachability and upstream links', async ({page}) => {
   await mockApis(page);
-  await page.goto('/status/services');
+  await page.goto('/status/services?problems=1');
+  await page.locator('#service-row-npm .dir-toggle').click();
   const npm = page.locator('#ai-provider-npm');
   await expect(npm.locator('.probe-alert')).toHaveText('官方已通报，独立探测也确认无法访问。');
-  await expect(npm.locator('.probe-line:not(.reach-line) .service-status')).toHaveText('不可达');
-  await expect(npm.locator('.probe-detail')).toContainText('连续 3 次失败：HTTP 503');
+  await expect(npm.locator('.probe-line:not(.reach-line) .probe-detail')).toContainText('连续 3 次失败：HTTP 503');
+  await page.goto('/#services?provider=docker');
   await expect(page.locator('#ai-provider-docker .probe-line:not(.reach-line) .probe-detail')).toHaveText('响应 87 ms · 近 20 次 100% 可达');
-  const oracle = page.locator('#service-group-probe #ai-provider-oracle');
-  await expect(oracle.locator('h3')).toHaveText('Oracle Cloud (OCI)');
-  await expect(oracle.locator('.ai-card-header .service-status')).toHaveText('可达');
+  await expect(page.locator('#ai-provider-docker .reach-line .probe-detail')).toHaveText('中国大陆无法访问');
+  await expect(page.locator('#service-row-docker .dir-reach')).toHaveText('中国大陆受限');
+  await page.goto('/#services?provider=huawei');
   await expect(page.locator('#ai-provider-huawei h3')).toHaveText('华为云');
   await expect(page.locator('#ai-provider-huawei .probe-detail')).toContainText('最近一次失败：超时');
-  // A single failed probe is not an outage yet.
-  await expect(page.locator('.services-summary')).not.toContainText('华为云');
+  await expect(page.locator('#service-row-huawei .dir-official')).toHaveText('无官方状态');
+  await page.goto('/#services?provider=mongodb');
+  await expect(page.locator('#ai-provider-mongodb .upstream-line')).toContainText('可能相关：AWS · me-central-1');
+  await page.goto('/#services?provider=slack');
+  await expect(page.locator('#ai-provider-slack .upstream-line')).toContainText('通报中提到 Microsoft Azure');
+  await page.goto('/#services?provider=anthropic');
+  await expect(page.locator('#ai-provider-anthropic .reach-line .probe-detail')).toHaveText('中国大陆返回 HTTP 403，可能受地区限制');
 });
 
-test('reachability by region shows a host-by-region matrix, card summaries and regional refusals', async ({page}) => {
+test('reachability by region shows a host-by-region matrix', async ({page}) => {
   await mockApis(page);
   await page.goto('/status/services?group=reach');
   const table = page.locator('#service-group-reach .reach-table');
@@ -133,11 +164,6 @@ test('reachability by region shows a host-by-region matrix, card summaries and r
   await expect(docker.locator('td').last()).toHaveAttribute('aria-label', '中国大陆: 无法访问');
   await expect(docker.locator('td[data-state=reachable]')).toHaveCount(6);
   await expect(table.locator('tbody tr').filter({hasText: 'pypi.org'}).locator('td[data-state=waiting]')).toHaveCount(7);
-  await expect(page.locator('#ai-provider-docker .reach-line .service-status')).toHaveText('部分地区受限');
-  await expect(page.locator('#ai-provider-docker .reach-line .probe-detail')).toHaveText('中国大陆无法访问');
-  await expect(page.locator('#ai-provider-github .reach-line .probe-detail')).toHaveText('7 个地区全部可达');
-  await page.goto('/status/ai');
-  await expect(page.locator('#ai-provider-anthropic .reach-line .probe-detail')).toHaveText('中国大陆返回 HTTP 403，可能受地区限制');
   // Links to the section this replaced still land on it.
   await page.goto('/#services?group=china');
   await expect(page.locator('#service-group-reach')).toBeInViewport();
@@ -151,8 +177,8 @@ test('the status menu and search cover every service group and service', async (
   if (await opener.isVisible()) {
     await opener.click();
     const menu = page.locator('#megaMenu');
-    await expect(menu.getByRole('link', {name: '代码托管与软件包'})).toHaveAttribute('href', '#services?group=dev');
-    await expect(menu.getByRole('link', {name: '仅独立探测'})).toBeVisible();
+    await expect(menu.getByRole('link', {name: '代码托管与软件包'})).toHaveAttribute('href', '#services?category=dev');
+    await expect(menu.getByRole('link', {name: '仅独立探测'})).toHaveAttribute('href', '#services?category=probe');
     await page.keyboard.press('Escape');
   }
   await page.keyboard.press('Control+k');
@@ -160,30 +186,27 @@ test('the status menu and search cover every service group and service', async (
   await expect(page.locator('#paletteResults .palette-option').first()).toHaveAttribute('href', '#services?provider=huawei');
 });
 
-test('the services page can show just the followed services', async ({page}) => {
+test('the directory can show just the followed services', async ({page}) => {
   await mockApis(page);
   await page.goto('/status/services');
-  await page.locator('#ai-provider-npm .ai-follow').click();
-  await page.locator('.services-filter button').nth(1).click();
+  await page.locator('#service-row-npm .dir-follow').click();
+  await page.locator('.dir-chip', {hasText: '我关注的（1）'}).click();
   await expect(page).toHaveURL(/mine=1/);
-  await expect(page.locator('#servicesGrid .ai-card')).toHaveCount(1);
-  await expect(page.locator('#servicesGrid #ai-provider-npm')).toBeVisible();
-  await page.locator('.services-filter button').first().click();
+  await expect(page.locator('#servicesGrid .dir-row')).toHaveCount(1);
+  await expect(page.locator('#service-row-npm')).toBeVisible();
+  await page.locator('.dir-chip', {hasText: '我关注的（1）'}).click();
   await expect(page.locator('#service-group-reach')).toBeVisible();
 });
 
-test('possible upstream links show on the services page, on cards and on the home page', async ({page}) => {
+test('possible upstream links fold into one line and show on the home page', async ({page}) => {
   await mockApis(page);
   await page.goto('/status/services');
-  const panel = page.locator('#servicesSummary .upstream-panel');
-  await expect(panel.locator('.upstream-incident')).toContainText('AWS · me-central-1');
-  await expect(panel.locator('.upstream-incident')).toHaveAttribute('href', /^\/incidents\/aws\//);
-  await expect(panel.locator('.upstream-services li')).toHaveText(['MongoDB Atlas通报中点名该厂商或区域', 'Oracle Cloud (OCI)同时段独立探测开始失败']);
-  await expect(page.locator('#ai-provider-mongodb .upstream-line')).toContainText('可能相关：AWS · me-central-1');
-  await expect(page.locator('#ai-provider-slack .upstream-line')).toContainText('通报中提到 Microsoft Azure');
-  // The AI page shows only links that involve AI services.
-  await page.goto('/status/ai');
-  await expect(page.locator('#aiUpstream .upstream-panel')).toHaveCount(0);
+  const fold = page.locator('#servicesSummary .upstream-fold');
+  await expect(fold.locator('summary')).toHaveText('可能的上游关联（1）');
+  // A link whose problem began within a day starts open.
+  await expect(fold.locator('.upstream-incident')).toContainText('AWS · me-central-1');
+  await expect(fold.locator('.upstream-incident')).toHaveAttribute('href', /^\/incidents\/aws\//);
+  await expect(fold.locator('.upstream-services li')).toHaveText(['MongoDB Atlas通报中点名该厂商或区域', 'Oracle Cloud (OCI)同时段独立探测开始失败']);
   await page.goto('/');
-  await expect(page.locator('#cloudInfraList .upstream-home')).toHaveText('可能的上游关联：AWS ← MongoDB Atlas, Oracle Cloud (OCI)');
+  await expect(page.locator('#cloudServiceList .upstream-home')).toHaveText('可能的上游关联：AWS ← MongoDB Atlas, Oracle Cloud (OCI)');
 });

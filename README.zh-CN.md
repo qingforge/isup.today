@@ -41,7 +41,7 @@
 | [`/status/incidents`](https://isup.today/status/incidents?lang=zh) | 📋 事件浏览，可按时间、厂商、区域筛选 |
 | [`/status/region/asia`](https://isup.today/status/region/asia?lang=zh) | 🧭 区域历史与估算可用率 |
 | [`/status/ai`](https://isup.today/status/ai?lang=zh) · [`/status/maintenance`](https://isup.today/status/maintenance?lang=zh) | 🤖 AI 服务状态 · 🛠️ 未来 7 天维护日历（`/maintenance.ics`） |
-| [`/status/services`](https://isup.today/status/services?lang=zh) | 🧱 按类别分组的开发者与基础设施服务状态 |
+| [`/status/services`](https://isup.today/status/services?lang=zh) | 🧱 服务状态目录：所有服务一个列表，异常置顶，可搜索、按类别筛选、只看异常或只看关注（`/status/ai` 打开即筛选为 AI） |
 | [`/check`](https://isup.today/check?lang=zh) · [`/check/claude`](https://isup.today/check/claude?lang=zh) | 🛰️ 全部服务或单项服务的出口 IP 检测 |
 | [`/check/split/country`](https://isup.today/check/split/country?lang=zh) · [`/check/rules`](https://isup.today/check/rules?lang=zh) | 🔀 分流检测 · 📤 Clash／Mihomo 规则导出 |
 | [`/me`](https://isup.today/me?lang=zh) · [`/me/leak`](https://isup.today/me/leak?lang=zh) · [`/me/speed`](https://isup.today/me/speed?lang=zh) | 🏠 本机出口 · 🕵️ 泄露检测 · ⚡ 测速 |

@@ -72,11 +72,9 @@ const regionAliases = {
 };
 const regions = ['na','sa','eu','mea','asia','oc'].map(id=>['navRegion_'+id,'#region/'+id,null,null,null,null,regionAliases[id]]);
 const statusLinks = [['cloudHeading','#cloud'],['incidents','#incidents'],['maintNav','#maint'],
-  ['aiNav','#ai'],['servicesNav','#services'],['reachNav','#services?group=reach'],['observeNav','#observe'],['region','#region/asia']];
+  ['servicesNav','#services'],['reachNav','#services?group=reach'],['observeNav','#observe'],['region','#region/asia']];
 // Every service page group, and every tracked service by name, so the menu and search cover all of them.
-const serviceGroups = [['serviceGroup_ai','#ai'],
-  ...serviceCategories.filter(category=>category!=='ai').map(category=>['serviceGroup_'+category,'#services?group='+category]),
-  ['serviceGroup_probe','#services?group=probe']];
+const serviceGroups = [...serviceCategories,'probe'].map(category=>['serviceGroup_'+category,'#services?category='+category]);
 const statusServices = [
   ...Object.entries(serviceCatalog).map(([id,entry])=>[entry.name,serviceHref(id),'serviceGroup_'+entry.category,null,null,null,
     [id,new URL(entry.url).hostname,new URL(entry.probe).hostname].join(' ')]),
