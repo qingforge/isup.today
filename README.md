@@ -48,6 +48,14 @@
 | [`/tools/ip`](https://isup.today/tools/ip?target=1.1.1.1) … [`/tools/http`](https://isup.today/tools/http) | 🧰 Network tools |
 | [`/watch`](https://isup.today/watch) · [`/about`](https://isup.today/about) | 🔔 Watch & alerts, badges, RSS · 📚 Data, methods, API, privacy |
 
+## 📈 Scaling
+
+The site runs on Workers Free limits: 50 subrequests per invocation (D1 statements and Cache API calls included), D1's daily row quota and Globalping's anonymous 250 credits an hour. The design keeps every path inside them, and turns capacity into configuration:
+
+- **Reads follow data centres, not visitors.** `/api/ai-status`, badges, feeds, region history and observations are computed once per data centre per 30–60 s (`worker/edge-cache.mjs`). The directory and home page load `/api/ai-status?view=summary` (a third of the size); component lists and per-probe details load when a service is opened.
+- **Writes are budgeted batches.** Service status lives in D1 and is refreshed by an every-minute cron in rotation, oldest first: official pages on even minutes, edge probes on odd ones, regional reachability hourly (every 30 minutes with `OBSERVE_TOKEN`). Batch sizes are variables — `SERVICE_REFRESH_BATCH` (default 20, or 9 with alerts), `PROBE_BATCH` (44, or 38 with alerts) and `REQUEST_REFRESH_BATCH` (8) — sized for 50 subrequests; on Workers Paid (1,000+) raise them and nothing else changes.
+- **Adding things is data.** Services and probe targets live in `public/service-catalog.js`; cloud providers, regions and interface languages in `public/registry.js` (a new language is a `public/i18n/<id>.json`, checked against English by `npm run check:assets`).
+
 ## 🏗️ Architecture
 
 ```mermaid

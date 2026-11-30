@@ -210,3 +210,15 @@ test('possible upstream links fold into one line and show on the home page', asy
   await page.goto('/');
   await expect(page.locator('#cloudServiceList .upstream-home')).toHaveText('可能的上游关联：AWS ← MongoDB Atlas, Oracle Cloud (OCI)');
 });
+
+test('the list loads the status summary and fetches details only when a service is opened', async ({page}) => {
+  const requests = [];
+  page.on('request', request => { if (request.url().includes('/api/ai-status')) requests.push(new URL(request.url()).search); });
+  await mockApis(page);
+  await page.goto('/status/services');
+  await expect(page.locator('#service-row-npm')).toBeVisible();
+  expect(requests).toEqual(['?view=summary']);
+  await page.locator('#service-row-npm .dir-toggle').click();
+  await expect(page.locator('#ai-provider-npm .ai-component').first()).toBeVisible();
+  expect(requests).toEqual(['?view=summary', '']);
+});

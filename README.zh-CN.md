@@ -48,6 +48,14 @@
 | [`/tools/ip`](https://isup.today/tools/ip?target=1.1.1.1&lang=zh) … [`/tools/http`](https://isup.today/tools/http?lang=zh) | 🧰 网络工具 |
 | [`/watch`](https://isup.today/watch?lang=zh) · [`/about`](https://isup.today/about?lang=zh) | 🔔 关注、提醒、徽章与 RSS · 📚 数据与方法、API、隐私 |
 
+## 📈 扩展性
+
+站点按 Workers 免费计划的限制运行：每次调用最多 50 个子请求（D1 语句和 Cache API 调用都算），D1 每日行数额度，以及 Globalping 匿名每小时 250 个点数。所有路径都控制在这些限制内，并且把容量做成了配置：
+
+- **读取量随数据中心增长，而不是随访客增长。** `/api/ai-status`、徽章、RSS、区域历史和独立观测，在每个数据中心每 30–60 秒只计算一次（`worker/edge-cache.mjs`）。服务目录和首页加载 `/api/ai-status?view=summary`（约为完整数据的三分之一）；组件列表和每个探针的明细在展开服务时才加载。
+- **写入是有预算的批次。** 服务状态存放在 D1，由每分钟的定时任务按"最久未更新优先"轮转刷新：偶数分钟刷新官方状态，奇数分钟做边缘探测，各地区可达性每小时一次（配置 `OBSERVE_TOKEN` 后每 30 分钟一次）。批次大小是环境变量：`SERVICE_REFRESH_BATCH`（默认 20，开启告警时 9）、`PROBE_BATCH`（44，开启告警时 38）、`REQUEST_REFRESH_BATCH`（8），按 50 个子请求的上限设定；升级到 Workers 付费计划（1000 个以上）后调大它们即可，代码不用改。
+- **新增内容只改数据。** 服务和探测目标在 `public/service-catalog.js`；云厂商、区域和界面语言在 `public/registry.js`（新增语言就是加一个 `public/i18n/<id>.json`，`npm run check:assets` 会对照英文检查缺失的键）。
+
 ## 🏗️ 架构
 
 ```mermaid
