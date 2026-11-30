@@ -74,9 +74,9 @@ export const probeOnlyCatalog = {
 export const probeTargets = Object.fromEntries([...Object.entries(serviceCatalog),...Object.entries(probeOnlyCatalog)]
   .filter(([,entry])=>entry.probe).map(([id,{probe}])=>[id,probe]));
 
-// Hosts developers in mainland China most often need, probed from Globalping's probes in China every 30 minutes
-// (worker/china-probes.mjs). `service` ties each host to the card that shows it.
-export const chinaTargets = {
+// Endpoints developers everywhere depend on, measured from every region (worker/region-probes.mjs). `service` ties
+// each host to the card that shows it.
+export const reachTargets = {
   github:{service:'github',host:'github.com',path:'/'},
   'github-raw':{service:'github',host:'raw.githubusercontent.com',path:'/'},
   npm:{service:'npm',host:'registry.npmjs.org',path:'/-/ping'},
@@ -89,6 +89,8 @@ export const chinaTargets = {
   gitlab:{service:'gitlab',host:'gitlab.com',path:'/api/v4/version'},
   vercel:{service:'vercel',host:'vercel.com',path:'/'},
 };
+// The site's six regions, plus mainland China, whose network differs enough from the rest of Asia to stand alone.
+export const reachRegions = ['na','sa','eu','mea','asia','oc','cn'];
 
 // Where a service's card lives: AI services on the AI page, everything else on the services page.
 export const serviceHref = id=>(serviceCatalog[id]?.category==='ai' ? '#ai' : '#services')+'?provider='+id;

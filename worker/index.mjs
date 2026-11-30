@@ -3,7 +3,7 @@ import {asnInfo,registryQuery} from './registry.mjs';
 import {aiSources} from './ai-status.mjs';
 import {serviceStore,storedServices} from './service-store.mjs';
 import {readProbes,runProbes} from './service-probes.mjs';
-import {readChina,runChinaProbes} from './china-probes.mjs';
+import {readReach,runRegionProbes} from './region-probes.mjs';
 import {upstreamLinks} from './upstream.mjs';
 import {probeOnlyCatalog} from '../public/service-catalog.js';
 import {maintenanceAdapters} from './maintenance.mjs';
@@ -20,7 +20,7 @@ import {siteHealth} from './site-health.mjs';
 import {serviceSuggestion} from './service-suggestions.mjs';
 import {providerVotes} from './provider-votes.mjs';
 import {recordAlertEvents,recordAlertSource} from './alert-events.mjs';
-import {chinaAlertSource,probeAlertSource} from './probe-alerts.mjs';
+import {probeAlertSource,regionAlertSource} from './probe-alerts.mjs';
 import {alertSubscription,telegramUpdate} from './alert-subscriptions.mjs';
 import {consumeAlerts,enqueueAlerts} from './alert-delivery.mjs';
 import {regionIds} from '../public/region-history.js';
@@ -106,16 +106,16 @@ function incidentReaders(cache,origin,{db,budget,refreshAfter}={}) {
 // The every-minute cron works on catalogued services, in its own invocation with its own subrequest budget.
 // Even minutes refresh official status: one snapshot read and write, two fetches per service and, when alerts are
 // on, two D1 statements per service plus the queue hand-off. Odd minutes run the independent edge probes: one read,
-// one fetch per probe and one batch, except minutes 1 and 31 of each hour, which measure reachability from
-// mainland China instead (one read, a POST and up to two polls per host, one batch). Every kind of run stays under
-// the 50-subrequest limit.
+// one fetch per probe and one batch, except the minutes that measure regional reachability instead (one read, a POST
+// and up to two polls per host, one batch): minute 1 of every hour, and minute 31 too when OBSERVE_TOKEN raises the
+// Globalping quota. Every kind of run stays under the 50-subrequest limit.
 const serviceCron='* * * * *';
 async function serviceMinute(env,scheduledTime) {
   const minute=Math.floor(scheduledTime/60000);
   const alerts=env.ALERT_EVENT_COLLECTION==='true';
-  if (minute%30===1) {
-    const result=await runChinaProbes(env.OBSERVATIONS,{token:env.OBSERVE_TOKEN,now:scheduledTime});
-    if (alerts && result.measured) await recordMeasurementAlerts(env,'china',chinaAlertSource(result.rows),scheduledTime);
+  if (minute%(env.OBSERVE_TOKEN?30:60)===1) {
+    const result=await runRegionProbes(env.OBSERVATIONS,{token:env.OBSERVE_TOKEN,now:scheduledTime});
+    if (alerts && result.measured) await recordMeasurementAlerts(env,'regions',regionAlertSource(result.rows),scheduledTime);
     return result;
   }
   if (minute%2) {
@@ -249,7 +249,7 @@ export default {
     if (badge) return saved(await statusBadge(url,cloud,ai));
     if (feed) return saved(await statusFeed(url,cloud,aiIncidents));
     if (url.pathname === '/api/ai-status') {
-      const [probes,china]=await Promise.all([probeMap(),readChina(env.OBSERVATIONS),store.ensure(storedServices)]);
+      const [probes,reach]=await Promise.all([probeMap(),readReach(env.OBSERVATIONS),store.ensure(storedServices)]);
       const services = await Promise.all(Object.keys(aiSources).map(ai));
       const probeOnly = Object.entries(probeOnlyCatalog).map(([id,{name,url}])=>({id,name,url,
         ...(probes.has(id) ? {probe:probes.get(id)} : {})}));
@@ -259,7 +259,7 @@ export default {
         ...storedServices.map((id,index)=>({id,incidents:incidents[index].incidents,probe:probes.get(id)})),
         ...probeOnly.map(({id,probe})=>({id,incidents:[],probe})),
       ]});
-      return saved(Response.json({services,probeOnly,china,upstream},{headers:{'Cache-Control':'public, max-age=30','X-Content-Type-Options':'nosniff'}}));
+      return saved(Response.json({services,probeOnly,reach,upstream},{headers:{'Cache-Control':'public, max-age=30','X-Content-Type-Options':'nosniff'}}));
     }
     const providers = await Promise.all(Object.keys(adapters).map(cloud));
     return Response.json({providers}, {

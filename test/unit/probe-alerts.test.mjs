@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {chinaAlertSource, lastEpisode, probeAlertSource} from '../../worker/probe-alerts.mjs';
+import {lastEpisode, probeAlertSource, regionAlertSource} from '../../worker/probe-alerts.mjs';
 
 const t0 = Date.parse('2026-11-30T12:00:00Z') / 1000;
 const probeRow = (id, statuses) => ({id, history: JSON.stringify(statuses.map((status, index) => [t0 + index * 120, 100, status]))});
-const chinaRow = (id, counts) => ({id, history: JSON.stringify(counts.map((ok, index) => [t0 + index * 1800, ok, 3]))});
+const regionRow = (id, byRegion) => ({id, history: JSON.stringify(Object.fromEntries(Object.entries(byRegion)
+  .map(([region, counts]) => [region, counts.map((ok, index) => [t0 + index * 3600, ok, 2])])))});
 
 test('the last episode needs two bad entries in a row and knows whether it is still on', () => {
   const bad = value => value === 'x';
@@ -30,12 +31,18 @@ test('probe failures become one stable incident per episode on the service, and 
   assert.equal(probeAlertSource([probeRow('openai', [503, 503])]).incidents[0].url, 'https://isup.today/status/ai?provider=openai');
 });
 
-test('China alerts need two fully blocked measurements; partial reachability is not an outage', () => {
-  const source = chinaAlertSource([chinaRow('docker', [3, 0, 0]), chinaRow('github', [3, 1, 0, 2]), chinaRow('pypi', [0, 3])]);
-  assert.deepEqual(source.incidents.map(event => [event.ai, event.active]), [['docker', true]]);
+test('a region alerts after two fully blocked measurements there; partial reachability is not an outage', () => {
+  const source = regionAlertSource([
+    regionRow('docker', {eu: [2, 2, 2], cn: [2, 0, 0]}),
+    regionRow('github', {asia: [2, 1, 0, 1], cn: [0, 2]}),
+  ]);
+  assert.deepEqual(source.incidents.map(event => [event.ai, event.active, event.id.split(':').slice(0, 3).join(':')]),
+    [['docker', true, 'reach:docker:cn']]);
+  assert.equal(source.incidents[0].title, 'registry-1.docker.io (Docker Hub) cannot be reached from mainland China');
   assert.equal(source.incidents[0].titleZh, 'registry-1.docker.io（Docker Hub）在中国大陆无法访问');
-  const raw = chinaAlertSource([chinaRow('github-raw', [0, 0, 2])]).incidents[0];
-  assert.deepEqual([raw.ai, raw.active, raw.url], ['github', false, 'https://isup.today/status/services?group=china']);
+  const eu = regionAlertSource([regionRow('npm', {eu: [0, 0, 2]})]).incidents[0];
+  assert.deepEqual([eu.ai, eu.active, eu.title, eu.url],
+    ['npm', false, 'registry.npmjs.org (npm) cannot be reached from Europe', 'https://isup.today/status/services?group=reach']);
 });
 
 test('a probe minute that records and queues alerts stays inside the subrequest limit', async () => {
