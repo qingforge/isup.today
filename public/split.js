@@ -1,5 +1,6 @@
 import {route} from './routes.js';
 import {t} from './shell.js';
+import {countryName,listSeparator} from './registry.js';
 
 const groupsByKind={
   country:[
@@ -73,10 +74,6 @@ const businessAudit={
   'www.taobao.com':'splitAuditTaobao',
   'www.alipay.com':'splitAuditAlipay',
 };
-const countryNames={
-  en:new Intl.DisplayNames('en',{type:'region'}),
-  zh:new Intl.DisplayNames('zh-CN',{type:'region'}),
-};
 const namedRegions=new Set(['CN','HK','TW']);
 const results={country:new Map(),major:new Map()};
 const networkRecords={country:new Map(),major:new Map()};
@@ -118,7 +115,7 @@ export function mountSplit({readEcho,openManual,exitColor,egressMetadata}) {
   function name(kind,[label]) {
     if (kind!=='country') return t(label);
     if (namedRegions.has(label)) return t('splitCountry_'+label);
-    return countryNames[document.documentElement.lang==='en'?'en':'zh'].of(label);
+    return countryName(label,document.documentElement.lang) || label;
   }
   const routeKind=()=>route().parts[1]==='major'?'major':'country';
   const isOpen=()=>route().parts[0]==='split';
@@ -183,7 +180,7 @@ export function mountSplit({readEcho,openManual,exitColor,egressMetadata}) {
         const label=name(kind,item);
         counts.set(label,(counts.get(label)||0)+1);
       }
-      const summary=[...counts].map(([label,n])=>n>1?label+' ×'+n:label).join(document.documentElement.lang==='en'?', ':'、');
+      const summary=[...counts].map(([label,n])=>n>1?label+' ×'+n:label).join(listSeparator(document.documentElement.lang));
       row.append(node('span',summary),
         node('span','→','split-arrow'),exit,node('small',t(items.length===1?'splitOneItem':'splitItems',{n:items.length})));
       return row;

@@ -7,6 +7,7 @@ import {mountRuleExport} from './rule-export.js';
 import {mountSplit} from './split.js';
 import {t,formatTime} from './shell.js';
 import {route} from './routes.js';
+import {baseLanguage,countryName,listSeparator} from './registry.js';
 import {browserEnvironment,displayFingerprints,readConnectionDetails} from './device-info.js';
 import {assessmentRows,rememberEgress,egressHistory,clearEgressHistory} from './egress-assessment.js';
 import {catalog} from './catalog.js';
@@ -660,7 +661,7 @@ function egressMetadata(ip,traces=[],leading=[],{full=false}={}) {
 // The hosts that reported an egress address: the first few inline, the rest one click away.
 function egressTargets(names) {
   const box=element('div',undefined,'egress-targets');
-  const separator=document.documentElement.lang==='en'?', ':'、';
+  const separator=listSeparator(document.documentElement.lang);
   box.append(names.slice(0,6).join(separator));
   if (names.length>6) {
     const more=element('details');
@@ -1206,13 +1207,12 @@ function ripe(endpoint, resource) {
 function valueOf(result) {
   return result.status === 'fulfilled' ? result.value.data : null;
 }
-const regionNames = {zh:new Intl.DisplayNames('zh-CN',{type:'region'}),en:new Intl.DisplayNames('en',{type:'region'})};
 function countryLabel(country) {
-  const english=document.documentElement.lang==='en';
-  const names=regionNames[english?'en':'zh'];
-  return /^[A-Z]{2}$/.test(country || '') ? names.of(country) + (english ? ' ('+country+')' : '（'+country+'）') : '';
+  const lang=document.documentElement.lang;
+  const name=countryName(country,lang);
+  return name ? name + (baseLanguage(lang)==='zh' ? '（'+country+'）' : ' ('+country+')') : '';
 }
-const countryList = codes => (codes || []).map(countryLabel).join(document.documentElement.lang==='en' ? ', ' : '、');
+const countryList = codes => (codes || []).map(countryLabel).join(listSeparator(document.documentElement.lang));
 function registrationKeys(data) {
   const records=Array.isArray(data?.records)?data.records:[];
   const entries=items=>Array.isArray(items)?items.filter(item=>typeof item?.key==='string' && typeof item.value==='string'):[];

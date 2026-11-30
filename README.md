@@ -30,7 +30,7 @@
 | 🧰 **Network toolbox** | IP ownership, DNS, global DNS, WHOIS (RDAP), BGP, global ping, traceroute, MTR, TCP port, port scan and HTTP checks. Results are shareable. |
 | 🔔 **Watch & alerts** | Follow providers, regions or services and get notified by email, webhook (Slack, Discord, Feishu, WeCom, DingTalk), Telegram, browser push or RSS. |
 | 🛡️ **Privacy checks** | DNS leak, WebRTC leak, VPN/proxy list matching, DNS hijack hints, speed test and device details. |
-| 🌏 **Bilingual** | English by default, full Chinese UI. Follows the browser, or `?lang=zh` / `?lang=en`. |
+| 🌏 **Multilingual** | English by default, with full Chinese and Spanish interfaces. Follows the browser, or `?lang=en` / `?lang=zh` / `?lang=es`. |
 | 📴 **Works offline** | A service worker caches the app and the last known status, clearly marked as cached. |
 
 ## 🗺️ Pages
@@ -111,7 +111,7 @@ Hosting `public/` alone still gives you the egress checks; cloud status needs th
 | Command | Purpose |
 |---|---|
 | `npm run lint` | 🔍 ESLint (correctness rules; formatting is not enforced) |
-| `npm run check:assets` | 🧩 Verifies module imports, the service worker precache list and its content-hashed cache name, `modulepreload` tags, and that the English and Chinese strings have the same keys |
+| `npm run check:assets` | 🧩 Verifies module imports, the service worker precache list and its content-hashed cache name, `modulepreload` tags, and that every language has the same strings as English |
 | `npm run check:assets -- --fix` | ♻️ Regenerates the cache name and `modulepreload` tags after changing `public/` |
 | `npm test` | 🧪 Unit tests with `node:test` (`test/unit/`) |
 | `npm run test:e2e` | 🎭 Playwright tests on desktop and mobile. Starts `wrangler dev` itself; status APIs are served from production snapshots in `test/fixtures/` with the browser clock pinned to the snapshot time |
@@ -130,7 +130,7 @@ Hosting `public/` alone still gives you the egress checks; cloud status needs th
 
 - When adding a page, update both `public/routes.js` (client) and `worker/pages.mjs` (server and sitemap). `test/unit/routing.test.mjs` checks that every sitemap entry resolves.
 - Incident permalinks are `/incidents/<vendor>/<id>`. Ids containing `:`, `/` or other reserved characters (for example AWS ARNs) use `/incidents/<vendor>/~<base64url>`. Permalinks never contain `%3A` or `%2F`, which edge URL normalisation rewrote into a redirect loop. Legacy `/incidents/<vendor>%3A<id>` links redirect once (301).
-- Pages are English by default. Chinese is served for `?lang=zh` or when `Accept-Language` prefers Chinese (`Vary: Accept-Language`).
+- Pages are English by default. Another language (Chinese, Spanish) is served for `?lang=<id>` or when `Accept-Language` prefers it (`Vary: Accept-Language`); titles, descriptions and `hreflang` links exist for every language. Alert messages are sent in English or Chinese.
 
 ### 📐 Data rules
 

@@ -24,12 +24,12 @@ export const cloudIncidentPattern = new RegExp('^(' + cloudIds.join('|') + '):[^
 
 // The site's regions. labelKey names the region in i18n; lon/lat place it on the world map.
 export const siteRegions = [
-  {id:'na',labelKey:'northAmerica',names:{en:'North America',zh:'北美'},lon:-105,lat:43},
-  {id:'sa',labelKey:'southAmerica',names:{en:'South America',zh:'南美'},lon:-59,lat:-16},
-  {id:'eu',labelKey:'europe',names:{en:'Europe',zh:'欧洲'},lon:13,lat:49},
-  {id:'mea',labelKey:'mea',names:{en:'Middle East & Africa',zh:'中东与非洲'},lon:28,lat:13},
-  {id:'asia',labelKey:'asia',names:{en:'Asia',zh:'亚洲'},lon:101,lat:31},
-  {id:'oc',labelKey:'oceania',names:{en:'Oceania',zh:'大洋洲'},lon:137,lat:-24},
+  {id:'na',labelKey:'northAmerica',names:{en:'North America',zh:'北美',es:'Norteamérica'},lon:-105,lat:43},
+  {id:'sa',labelKey:'southAmerica',names:{en:'South America',zh:'南美',es:'Sudamérica'},lon:-59,lat:-16},
+  {id:'eu',labelKey:'europe',names:{en:'Europe',zh:'欧洲',es:'Europa'},lon:13,lat:49},
+  {id:'mea',labelKey:'mea',names:{en:'Middle East & Africa',zh:'中东与非洲',es:'Oriente Medio y África'},lon:28,lat:13},
+  {id:'asia',labelKey:'asia',names:{en:'Asia',zh:'亚洲',es:'Asia'},lon:101,lat:31},
+  {id:'oc',labelKey:'oceania',names:{en:'Oceania',zh:'大洋洲',es:'Oceanía'},lon:137,lat:-24},
 ];
 export const siteRegionIds = siteRegions.map(region=>region.id);
 export function regionName(id,lang='en') {
@@ -41,6 +41,7 @@ export function regionName(id,lang='en') {
 export const languages = [
   {id:'en',htmlLang:'en',ogLocale:'en_US',label:'English'},
   {id:'zh',htmlLang:'zh-CN',ogLocale:'zh_CN',label:'简体中文'},
+  {id:'es',htmlLang:'es',ogLocale:'es_ES',label:'Español'},
 ];
 export const defaultLanguage = 'en';
 export const languageIds = languages.map(language=>language.id);
@@ -48,6 +49,13 @@ export const languageIds = languages.map(language=>language.id);
 export function baseLanguage(tag) {
   const base = String(tag || '').toLowerCase().split(/[-_]/)[0];
   return languageIds.includes(base) ? base : null;
+}
+// How a list of names is joined in running text ("A, B" or "A、B").
+export const listSeparator = lang=>baseLanguage(lang)==='zh' ? '、' : ', ';
+// A country or territory name for an ISO code in the given language, or '' for anything else.
+export function countryName(code,lang) {
+  if (!/^[A-Z]{2}$/.test(code || '')) return '';
+  try { return new Intl.DisplayNames([lang,defaultLanguage],{type:'region'}).of(code); } catch { return code; }
 }
 export const languageOf = id=>languages.find(language=>language.id===id) || languages.find(language=>language.id===defaultLanguage);
 // The best supported language for an ordered list of browser preferences.

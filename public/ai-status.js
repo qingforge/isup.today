@@ -1,4 +1,4 @@
-import {cloudName} from './registry.js';
+import {baseLanguage,cloudName,listSeparator} from './registry.js';
 import {route} from './routes.js';
 import {incidentPath} from './incident-path.js';
 import {t,formatTime,isFollowed,toggleFollow} from './shell.js';
@@ -81,7 +81,7 @@ function probeLine(probe) {
 const probeDown = probe=>probe?.state === 'down';
 const reachTone = {reachable:'operational',mixed:'degraded',partial:'degraded',blocked:'degraded',stale:'unknown',unknown:'unknown',waiting:'unknown'};
 const regionLabel = region=>t(region==='cn' ? 'reachRegion_cn' : 'navRegion_'+region);
-const listRegions = regions=>regions.map(regionLabel).join(document.documentElement.lang==='en' ? ', ' : '、');
+const listRegions = regions=>regions.map(regionLabel).join(listSeparator(document.documentElement.lang));
 // A host across all regions: which regions it is unreachable from, partly reachable from, or refused in.
 function reachOverview(entry) {
   const measured = reachRegions.filter(region=>entry?.regions?.[region]?.total);
@@ -205,7 +205,7 @@ function buildCards(ids,heading='h2') {
       const bilingual=component.name.match(/^(.+?)\s*\(([^()]+)\)$/u);
       const localized=bilingual && /\p{Script=Han}/u.test(bilingual[1]) && /^[\p{Script=Latin}\d]/u.test(bilingual[2]) &&
         !/\p{Script=Han}/u.test(bilingual[2]);
-      const name=localized?bilingual[document.documentElement.lang==='en'?2:1]:component.name;
+      const name=localized?bilingual[baseLanguage(document.documentElement.lang)==='zh'?1:2]:component.name;
       const label=providerText('span',name);
       if (localized) label.title=component.name;
       row.append(label,badge({availability:source.availability,state:component.status}));
@@ -256,7 +256,7 @@ const issue = id=>isProbeOnly(id) ? probeDown(probeOf(id)) : problem(sources?.ge
 const allIds = ()=>[...Object.keys(names),...Object.keys(probeOnlyCatalog)];
 const categoryOf = id=>isProbeOnly(id) ? 'probe' : serviceCatalog[id].category;
 const displayName = id=>isProbeOnly(id) ?
-  (document.documentElement.lang==='en' ? '' : probeOnlyCatalog[id].zh) || probeOnlyCatalog[id].name : names[id];
+  (baseLanguage(document.documentElement.lang)==='zh' ? probeOnlyCatalog[id].zh : '') || probeOnlyCatalog[id].name : names[id];
 const statusBadge = id=>isProbeOnly(id) ? probeBadge(probeOf(id)) :
   problem(sources?.get(id)) || !probeDown(probeOf(id)) ? badge(sources?.get(id)) : probeBadge(probeOf(id));
 // How bad a service looks right now, for putting problems first: official severity, then failing probes.
