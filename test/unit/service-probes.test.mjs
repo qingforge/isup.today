@@ -96,7 +96,8 @@ test('the probe minute stays inside the subrequest limit', async () => {
   try {
     const {default: worker} = await import('../../worker/index.mjs');
     const waits = [];
-    const odd = Math.floor(Date.now() / 120000) * 120000 + 60000;
+    // A fixed odd minute: minutes 1 and 31 run the China measurement instead.
+    const odd = Date.parse('2026-11-29T12:03:00Z');
     worker.scheduled({cron: '* * * * *', scheduledTime: odd}, {OBSERVATIONS: fakeD1(counter)}, {waitUntil: promise => waits.push(promise)});
     await Promise.all(waits);
     assert.ok(counter.n < 50, `used ${counter.n} subrequests`);
