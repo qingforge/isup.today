@@ -1,3 +1,4 @@
+import {cloudProviders,siteRegions} from './registry.js';
 import {chronicDays,isAcute,isChronic} from './incident-tiers.js';
 const chronicDaysLabel=chronicDays;
 import mapPaths from './map-paths.js';
@@ -9,22 +10,8 @@ import {openIncidentShare} from './sharing.js';
 import {calendarDays,regionalEvent} from './region-history.js';
 import {eventTime,regionColors,renderIncidentTrend,trendData,vendorColors} from './incident-trends.js';
 import {serviceProfiles} from './service-profiles.js';
-const providers = [
-  {id: 'aws', name: 'AWS', url: 'https://health.aws.amazon.com/health/status'},
-  {id: 'azure', name: 'Microsoft Azure', url: 'https://azure.status.microsoft/en-us/status/'},
-  {id: 'gcp', name: 'Google Cloud', url: 'https://status.cloud.google.com/'},
-  {id: 'cloudflare', name: 'Cloudflare', url: 'https://www.cloudflarestatus.com/'},
-  {id: 'alibaba', name: '阿里云', url: 'https://status.alibabacloud.com/'},
-  {id: 'tencent', name: '腾讯云', url: 'https://status.tencentcloud.com/'},
-];
-const regions = [
-  {id: 'na', label:'northAmerica', name: '北美', lon: -105, lat: 43},
-  {id: 'sa', label:'southAmerica', name: '南美', lon: -59, lat: -16},
-  {id: 'eu', label:'europe', name: '欧洲', lon: 13, lat: 49},
-  {id: 'mea', label:'mea', name: '中东及非洲', lon: 28, lat: 13},
-  {id: 'asia', label:'asia', name: '亚洲', lon: 101, lat: 31},
-  {id: 'oc', label:'oceania', name: '大洋洲', lon: 137, lat: -24},
-];
+const providers = cloudProviders.map(({id,name,names,url})=>({id,name:names?.zh || name,url}));
+const regions = siteRegions.map(({id,labelKey,names,lon,lat})=>({id,label:labelKey,name:names.zh,lon,lat}));
 const byId = id => document.getElementById(id);
 let selectedRegion = null;
 let currentView;

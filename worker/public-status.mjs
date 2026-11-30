@@ -1,10 +1,11 @@
+import {cloudProviders} from '../public/registry.js';
 import {eventMatches,feedFilterLimit,feedTokenLimit,targetForToken,vendors,watchBadgeStyles,watchRegions,watchState} from '../public/watch-targets.js';
 import {matchesServiceIncident,serviceProfiles} from '../public/service-profiles.js';
 
 const clean = value=>String(value ?? '').replace(/[^\u0009\u000a\u000d\u0020-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/gu,'');
 const escapeXML = value=>clean(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'})[char]);
 const responseHeaders={'Cache-Control':'public, max-age=60','X-Content-Type-Options':'nosniff'};
-const vendorNamesZh={alibaba:'阿里云',tencent:'腾讯云'};
+const vendorNamesZh=Object.fromEntries(cloudProviders.filter(provider=>provider.names?.zh).map(provider=>[provider.id,provider.names.zh]));
 const label = (target,zh)=>target.type==='r'?watchRegions[target.id][zh?2:1]:
   zh && target.type==='v' && vendorNamesZh[target.id] || target.name;
 const cloudIds = targets=>new Set(targets.flatMap(target=>target.type==='r' ? Object.keys(vendors) : target.ai ? [] : [target.provider || target.id]));

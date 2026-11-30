@@ -1,7 +1,8 @@
 import {calendarDays} from './region-history.js';
+import {cloudProviders} from './registry.js';
 import {formatTime,t,timeZonePreference} from './shell.js';
 
-export const vendorColors={aws:'#f6a51a',azure:'#4384f9',gcp:'#20be63',cloudflare:'#f87922',alibaba:'#a45af2',tencent:'#0db6d5'};
+export const vendorColors=Object.fromEntries(cloudProviders.map(provider=>[provider.id,provider.chartColor]));
 export const regionColors={na:'#65a5ff',sa:'#2bc899',eu:'#a986f4',mea:'#f6c838',asia:'#ed75b8',oc:'#16c5dc',global:'#a4afbd',unspecified:'#718097'};
 
 export function eventTime(event) {

@@ -1,0 +1,51 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {baseLanguage, cloudIds, cloudIncidentPattern, cloudName, cloudProviders, defaultLanguage, languageIds, pickLanguage,
+  regionName, siteRegionIds} from '../../public/registry.js';
+import {vendors, watchRegions} from '../../public/watch-targets.js';
+import {regionIds} from '../../public/region-history.js';
+import {adapters} from '../../worker/sources.mjs';
+import {pageLanguage} from '../../worker/pages.mjs';
+import {readFileSync} from 'node:fs';
+
+test('every cloud provider in the registry has an adapter, and every consumer lists the same providers', () => {
+  assert.deepEqual(Object.keys(adapters).sort(), [...cloudIds].sort());
+  assert.deepEqual(Object.keys(vendors), cloudIds);
+  for (const provider of cloudProviders) assert.match(provider.url, /^https:\/\//, provider.id);
+  assert.ok(cloudIncidentPattern.test('aws:arn:aws:health:us-east-1::event/X'));
+  assert.ok(!cloudIncidentPattern.test('oracle:1'));
+});
+
+test('provider and region names come in each language with a fallback', () => {
+  assert.equal(cloudName('alibaba', 'zh-CN'), '阿里云');
+  assert.equal(cloudName('alibaba', 'en'), 'Alibaba Cloud');
+  assert.equal(cloudName('gcp', 'zh'), 'Google Cloud');
+  assert.equal(cloudName('gcp', 'en', {short: true}), 'GCP');
+  assert.equal(regionName('mea', 'zh'), '中东与非洲');
+  assert.equal(regionName('mea', 'fr'), 'Middle East & Africa');
+  assert.deepEqual(Object.keys(watchRegions), siteRegionIds);
+  assert.deepEqual(regionIds.slice(0, siteRegionIds.length), siteRegionIds);
+});
+
+test('one Chinese name per region everywhere', () => {
+  const zh = JSON.parse(readFileSync(new URL('../../public/i18n/zh.json', import.meta.url), 'utf8'));
+  for (const id of siteRegionIds) {
+    assert.equal(zh['navRegion_' + id], regionName(id, 'zh'), id);
+    assert.equal(watchRegions[id][2], regionName(id, 'zh'), id);
+  }
+  assert.equal(zh.mea, regionName('mea', 'zh'));
+});
+
+test('languages are picked from browser preferences, defaulting to English', () => {
+  assert.equal(defaultLanguage, 'en');
+  assert.ok(languageIds.includes('zh'));
+  assert.equal(baseLanguage('zh-Hant-TW'), 'zh');
+  assert.equal(baseLanguage('de-DE'), null);
+  assert.equal(pickLanguage(['de-DE', 'zh-CN', 'en']), 'zh');
+  assert.equal(pickLanguage(['ja']), 'en');
+  const url = path => new URL('https://isup.today' + path);
+  assert.equal(pageLanguage(url('/'), 'fr-FR,zh-TW;q=0.8,en;q=0.5'), 'zh');
+  assert.equal(pageLanguage(url('/'), 'ja,ko;q=0.9'), 'en');
+  assert.equal(pageLanguage(url('/?lang=zh'), 'en'), 'zh');
+  assert.equal(pageLanguage(url('/?lang=xx'), 'en'), 'en');
+});

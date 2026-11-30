@@ -1,6 +1,6 @@
+import {cloudName} from './registry.js';
 import {route} from './routes.js';
 import {incidentPath} from './incident-path.js';
-import {vendors} from './watch-targets.js';
 import {t,formatTime,isFollowed,toggleFollow} from './shell.js';
 import {serviceProfiles} from './service-profiles.js';
 import {probeOnlyCatalog,reachRegions,reachTargets,serviceCatalog,serviceCategories,serviceHref,serviceNames as names} from './service-catalog.js';
@@ -121,7 +121,7 @@ function reachLines(id) {
     return line;
   });
 }
-const providerName = id=>['alibaba','tencent'].includes(id) ? t('aboutProvider_'+id) : vendors[id] || id;
+const providerName = id=>cloudName(id,document.documentElement.lang);
 const serviceName = id=>Object.hasOwn(probeOnlyCatalog,id) ? displayName(id) : names[id] || id;
 const cardHref = id=>Object.hasOwn(probeOnlyCatalog,id) ? '#services?provider='+id : serviceHref(id);
 const evidenceKey = item=>item.evidence === 'mentioned' ? 'upstreamMentioned' : item.evidence === 'upstream' ? 'upstreamBlamed' :

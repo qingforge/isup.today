@@ -1,7 +1,8 @@
+import {cloudName} from './registry.js';
 import {incidentPath} from './incident-path.js';
 import {formatTime,t} from './shell.js';
 import {route} from './routes.js';
-import {vendors,watchRegions} from './watch-targets.js';
+import {watchRegions} from './watch-targets.js';
 
 const $=id=>document.getElementById(id);
 let snapshot;
@@ -21,7 +22,7 @@ function statusLabel(data) {
   return t('observeState_clear');
 }
 function vendorName(id) {
-  return ['alibaba','tencent'].includes(id)?t('aboutProvider_'+id):vendors[id] || id;
+  return cloudName(id,document.documentElement.lang);
 }
 function region(sample) {
   const label=watchRegions[sample.region]?.[0];

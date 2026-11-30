@@ -1,7 +1,9 @@
+import {regionIds} from '../public/region-history.js';
+import {cloudIncidentPattern} from '../public/registry.js';
 const day=86400000;
 const retention=45*day;
 const maxGap=45*60000;
-const regions=new Set(['all','na','sa','eu','mea','asia','oc','global','unspecified']);
+const regions=new Set(['all',...regionIds]);
 
 export function archiveTime(event) {
   return Math.max(...[event.endedAt,event.updatedAt,event.startedAt].map(value=>Date.parse(value) || 0));
@@ -52,7 +54,7 @@ export async function regionHistoryResponse(request,db) {
   const headers={'Cache-Control':'public, max-age=45','X-Content-Type-Options':'nosniff'};
   if (params.has('event')) {
     const id=params.get('event');
-    const match=id.match(/^(aws|azure|gcp|cloudflare|alibaba|tencent):[^\u0000-\u001f\u007f]{1,450}$/u);
+    const match=id.match(cloudIncidentPattern);
     if (!match) return Response.json({error:'Invalid event'},{status:400,headers});
     try {
       const row=await db.prepare('SELECT payload,sampled_at FROM status_history_events WHERE provider=? AND event_id=?').bind(match[1],id).first();

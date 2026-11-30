@@ -1,3 +1,4 @@
+import {cloudName} from './registry.js';
 import {incidentPath} from './incident-path.js';
 import {formatTime,isFollowed,t,timeZonePreference,toggleFollow} from './shell.js';
 import {route} from './routes.js';
@@ -25,7 +26,7 @@ function label(id) {
   return t(watchRegions[id]?.[0] || (id==='global'?'regionGlobalOnly':'regionUnspecified'));
 }
 function vendorName(id) {
-  return ['alibaba','tencent'].includes(id)?t('aboutProvider_'+id):vendors[id];
+  return cloudName(id,document.documentElement.lang);
 }
 const eventDate=event=>Math.max(...[event.endedAt,event.updatedAt,event.startedAt].map(value=>Date.parse(value) || 0));
 const duration=value=>{

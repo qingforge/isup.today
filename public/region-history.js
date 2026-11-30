@@ -1,5 +1,6 @@
+import {siteRegionIds} from './registry.js';
 const maxGap=45*60000;
-export const regionIds=['na','sa','eu','mea','asia','oc','global','unspecified'];
+export const regionIds=[...siteRegionIds,'global','unspecified'];
 export function regionalEvent(event,id) {
   if (id==='global') return event.global;
   if (id==='unspecified') return event.unspecified && !event.global && !event.regions.length;
