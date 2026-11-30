@@ -3,6 +3,7 @@ import {asnInfo,registryQuery} from './registry.mjs';
 import {aiSources} from './ai-status.mjs';
 import {serviceStore,storedServices} from './service-store.mjs';
 import {readProbes,runProbes} from './service-probes.mjs';
+import {readChina,runChinaProbes} from './china-probes.mjs';
 import {probeOnlyCatalog} from '../public/service-catalog.js';
 import {maintenanceAdapters} from './maintenance.mjs';
 import {calendarRegion,maintenanceCalendar} from './maintenance-calendar.mjs';
@@ -72,6 +73,8 @@ function maintenanceSources(cache,origin) {
 function incidentReaders(cache,origin,{db,budget,refreshAfter}={}) {
   const reads=new Map();
   const store=serviceStore(db,{budget,refreshAfter});
+  let probes;
+  const probeMap=()=>probes??=db?readProbes(db):Promise.resolve(new Map());
   const cloud=id=>{
     if (!reads.has(id)) reads.set(id,readSource(id,adapters[id],cache,origin));
     return reads.get(id);
@@ -92,18 +95,23 @@ function incidentReaders(cache,origin,{db,budget,refreshAfter}={}) {
     } else {
       result=await store.status(id);
     }
-    return {...result,name:spec.name,url:spec.url};
+    const probe=(await probeMap()).get(id);
+    return {...result,name:spec.name,url:spec.url,...(probe?{probe}:{})};
   };
-  return {cloud,aiIncidents,ai,store};
+  return {cloud,aiIncidents,ai,store,probeMap};
 }
 
 // The every-minute cron works on catalogued services, in its own invocation with its own subrequest budget.
 // Even minutes refresh official status: one snapshot read and write, two fetches per service and, when alerts are
-// on, two D1 statements per service plus the queue hand-off. Odd minutes run the independent probes: one read,
-// one fetch per probe and one batch. Either way a run stays under the 50-subrequest limit.
+// on, two D1 statements per service plus the queue hand-off. Odd minutes run the independent edge probes: one read,
+// one fetch per probe and one batch, except minutes 1 and 31 of each hour, which measure reachability from
+// mainland China instead (one read, a POST and up to two polls per host, one batch). Every kind of run stays under
+// the 50-subrequest limit.
 const serviceCron='* * * * *';
 async function serviceMinute(env,scheduledTime) {
-  if (Math.floor(scheduledTime/60000)%2) return runProbes(env.OBSERVATIONS,{now:scheduledTime});
+  const minute=Math.floor(scheduledTime/60000);
+  if (minute%30===1) return runChinaProbes(env.OBSERVATIONS,{token:env.OBSERVE_TOKEN,now:scheduledTime});
+  if (minute%2) return runProbes(env.OBSERVATIONS,{now:scheduledTime});
   return refreshServices(env,scheduledTime);
 }
 async function refreshServices(env,scheduledTime) {
@@ -209,7 +217,7 @@ export default {
       const sources=await maintenanceSources(cache,url.origin);
       return Response.json({sources},{headers:{'Cache-Control':'public, max-age=30','X-Content-Type-Options':'nosniff'}});
     }
-    const {cloud,aiIncidents,ai,store}=incidentReaders(cache,url.origin,{db:env.OBSERVATIONS,budget:10});
+    const {cloud,aiIncidents,ai,store,probeMap}=incidentReaders(cache,url.origin,{db:env.OBSERVATIONS,budget:10});
     if (url.pathname === '/api/incidents') return publicIncidents(url.searchParams,cloud);
     if (url.pathname === '/api/observe') return observeResponse(env,cloud);
     const saved=response=>{
@@ -219,12 +227,11 @@ export default {
     if (badge) return saved(await statusBadge(url,cloud,ai));
     if (feed) return saved(await statusFeed(url,cloud,aiIncidents));
     if (url.pathname === '/api/ai-status') {
-      const [probes]=await Promise.all([readProbes(env.OBSERVATIONS),store.ensure(storedServices)]);
-      const services = (await Promise.all(Object.keys(aiSources).map(ai))).map(service=>
-        probes.has(service.id) ? {...service,probe:probes.get(service.id)} : service);
+      const [probes,china]=await Promise.all([probeMap(),readChina(env.OBSERVATIONS),store.ensure(storedServices)]);
+      const services = await Promise.all(Object.keys(aiSources).map(ai));
       const probeOnly = Object.entries(probeOnlyCatalog).map(([id,{name,url}])=>({id,name,url,
         ...(probes.has(id) ? {probe:probes.get(id)} : {})}));
-      return saved(Response.json({services,probeOnly},{headers:{'Cache-Control':'public, max-age=30','X-Content-Type-Options':'nosniff'}}));
+      return saved(Response.json({services,probeOnly,china},{headers:{'Cache-Control':'public, max-age=30','X-Content-Type-Options':'nosniff'}}));
     }
     const providers = await Promise.all(Object.keys(adapters).map(cloud));
     return Response.json({providers}, {

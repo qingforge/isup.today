@@ -17,7 +17,7 @@ let ai=[];
 let style='flat';
 const labels={v:'vendor',r:'watchTypeRegion',s:'watchTypeService',a:'aiOfficialLabel',i:'watchTypeIncident'};
 const good=new Set(['normal','noReports','resolved']);
-const bad=new Set(['active','major','critical']);
+const bad=new Set(['active','major','critical','unreachable']);
 const alerts=mountWatchAlerts(()=>({
   targets:followedTargets().map(target=>target.key),
   conditions:preferences,

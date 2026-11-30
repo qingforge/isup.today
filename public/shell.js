@@ -1,6 +1,7 @@
 import {route} from './routes.js';
 import {serviceProfiles} from './service-profiles.js';
 import {areas} from './region-classification.js';
+import {probeOnlyCatalog,serviceCatalog,serviceCategories,serviceHref} from './service-catalog.js';
 
 const $ = id => document.getElementById(id);
 const settingsKey = 'isup-settings';
@@ -71,7 +72,17 @@ const regionAliases = {
 };
 const regions = ['na','sa','eu','mea','asia','oc'].map(id=>['navRegion_'+id,'#region/'+id,null,null,null,null,regionAliases[id]]);
 const statusLinks = [['cloudHeading','#cloud'],['incidents','#incidents'],['maintNav','#maint'],
-  ['aiOfficial','#ai'],['servicesNav','#services'],['observeNav','#observe'],['region','#region/asia']];
+  ['aiNav','#ai'],['servicesNav','#services'],['chinaNav','#services?group=china'],['observeNav','#observe'],['region','#region/asia']];
+// Every service page group, and every tracked service by name, so the menu and search cover all of them.
+const serviceGroups = [['serviceGroup_ai','#ai'],
+  ...serviceCategories.filter(category=>category!=='ai').map(category=>['serviceGroup_'+category,'#services?group='+category]),
+  ['serviceGroup_probe','#services?group=probe']];
+const statusServices = [
+  ...Object.entries(serviceCatalog).map(([id,entry])=>[entry.name,serviceHref(id),'serviceGroup_'+entry.category,null,null,null,
+    [id,new URL(entry.url).hostname,new URL(entry.probe).hostname].join(' ')]),
+  ...Object.entries(probeOnlyCatalog).map(([id,entry])=>[entry.name,'#services?provider='+id,'serviceGroup_probe',null,null,null,
+    [id,entry.zh,new URL(entry.probe).hostname].filter(Boolean).join(' ')]),
+];
 const overview = ['checkOverview','#network'];
 const split = [['splitCountry','#split/country','navCountryHint'],['splitMajor','#split/major','navMajorHint'],['rules','#network/rules','navRulesHint']];
 const hosts = ['hostList','#network/hosts'];
@@ -92,13 +103,13 @@ const menus = {
 };
 const megaMenus = {
   ...menus,
-  status: [['navPages',statusLinks.slice(0,-1)],['navProviders',providers],['region',regions]],
+  status: [['navPages',statusLinks.slice(0,-1)],['navProviders',providers],['navServiceGroups',serviceGroups],['region',regions]],
   mine: [['mine',mine]],
   checks: [['splitNav',split],...categories],
 };
 const commands = [
   ['navPages',[...statusLinks.slice(0,-1),overview,...split,hosts,['watch','#watch'],['about','#about']]],
-  ['mine',mine],['navProviders',providers],['region',regions],['navServices',services],
+  ['mine',mine],['navProviders',providers],['navStatusServices',statusServices],['region',regions],['navServices',services],
   ['tools',tools.flatMap(([,items])=>items)],
   ['navActions',[['requestService',openServiceRequest],['navSwitchTheme',switchTheme],['navSwitchLanguage',switchLanguage]]],
 ];
@@ -181,7 +192,8 @@ function renderNav() {
   const {parts, params} = route();
   const [page, sub] = parts;
   const target = page==='tools' && !sub ? '#tools/ip' : page==='mine' && !sub ? '#mine/exit' :
-    page==='network' && sub==='checks' ? '#mine/leak' : page==='split' && !sub ? '#split/country' : '#'+parts.join('/');
+    page==='network' && sub==='checks' ? '#mine/leak' : page==='split' && !sub ? '#split/country' :
+    page==='services' && params.get('group')==='china' ? '#services?group=china' : '#'+parts.join('/');
   const selectedProvider = page==='incidents' && params.getAll('vendor').length===1 ? params.get('vendor') : null;
   const groups = menus[active] || [];
   $('subNav').parentElement.hidden = !groups.length;

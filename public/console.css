@@ -354,6 +354,15 @@ kbd { background:var(--soft); border-radius:4px; color:var(--muted); padding:0 4
 .service-group + .service-group { margin-top:28px; }
 .service-group-heading { margin:0 0 12px; font-size:1.05rem; }
 .services-summary { margin:12px 0 0; color:var(--muted); }
+.services-filter { display:flex; gap:8px; margin-top:12px; }
+.services-filter [aria-pressed=true] { border-color:var(--accent); color:var(--accent); }
+.china-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 24px; padding:4px 16px; }
+.china-row { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; padding:10px 0; border-bottom:1px solid var(--line); min-width:0; }
+.china-host { display:grid; min-width:0; color:var(--ink); text-decoration:none; margin-inline-end:auto; }
+.china-host strong { overflow-wrap:anywhere; font-size:.9rem; }
+.china-host small { color:var(--muted); }
+.china-row .probe-detail { flex-basis:100%; }
+@media(max-width:760px) { .china-list { grid-template-columns:minmax(0,1fr); } }
 .service-group-note { margin:-4px 0 12px; color:var(--muted); font-size:.86rem; max-width:72ch; }
 .probe-line { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; padding:8px 0; border-top:1px solid var(--line); font-size:.84rem; }
 .probe-label { color:var(--muted); }
