@@ -109,7 +109,8 @@ function cellTitle(entry,region) {
   const cell = entry.regions[region];
   return [regionLabel(region)+' · '+t('reachProbes',{n:cell.reachable,total:cell.total})+(cell.ms?' · '+t('reachAverage',{ms:cell.ms}):''),
     ...(cell.runs > 1 ? [t('reachRate',{runs:cell.runs,pct:Math.round(cell.rate*1000)/10})] : []),
-    ...cell.results.map(result=>[result.city,result.country,result.network,result.ok?'HTTP '+result.status+(result.ms?' · '+result.ms+' ms':''):result.error]
+    // The summary payload has no per-probe results; the full one, loaded when a service is opened, does.
+    ...(cell.results || []).map(result=>[result.city,result.country,result.network,result.ok?'HTTP '+result.status+(result.ms?' · '+result.ms+' ms':''):result.error]
       .filter(Boolean).join(' · ')),
     formatTime(entry.checkedAt,{dateStyle:'medium',timeStyle:'short'})].join('\n');
 }

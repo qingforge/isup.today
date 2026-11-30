@@ -61,7 +61,7 @@ test('an expired entry is recomputed, and a missing cache only costs a computati
 });
 
 test('the status summary drops only what a service\'s details need', async () => {
-  const {summarize} = await import('../../worker/index.mjs');
+  const {summarize} = await import('../../worker/status-summary.mjs');
   const payload = {
     services: [{id: 'npm', state: 'minor', components: [{name: 'Publishing', status: 'degraded_performance'}, {name: 'Install', status: 'operational'}]}],
     probeOnly: [{id: 'oracle'}],

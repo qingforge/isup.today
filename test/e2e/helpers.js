@@ -1,3 +1,4 @@
+import {summarize} from '../../worker/status-summary.mjs';
 import {readFileSync} from 'node:fs';
 
 const fixture = name => JSON.parse(readFileSync(new URL(`../fixtures/${name}.json`, import.meta.url), 'utf8'));
@@ -21,10 +22,13 @@ const routes = {
 export async function mockApis(page, overrides = {}) {
   await page.clock.install({time: fixtureTime});
   await page.route(/\/api\/(status|ai-status|maintenance|observe|provider-votes|health|region-history)(\?|$)/, async route => {
-    const path = new URL(route.request().url()).pathname;
+    const url = new URL(route.request().url());
+    const path = url.pathname;
     const override = overrides[path] || {};
     if (override.delay) await new Promise(resolve => setTimeout(resolve, override.delay));
     if (override.status) return route.fulfill({status: override.status, json: {}});
-    return route.fulfill({json: override.json ?? routes[path]()});
+    const json = override.json ?? routes[path]();
+    // Like production, the summary view leaves out components and per-probe results.
+    return route.fulfill({json: path === '/api/ai-status' && url.searchParams.get('view') === 'summary' ? summarize(json) : json});
   });
 }
