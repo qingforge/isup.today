@@ -91,7 +91,7 @@ test('developer and infrastructure services are grouped, and problems surface on
   await expect(page.locator('#servicesGrid #ai-provider-openai')).toHaveCount(0);
 
   await page.goto('/');
-  const issues = page.locator('#cloudInfraList a.ai-component');
+  const issues = page.locator('#cloudInfraList a.ai-component:not(.upstream-home)');
   await expect(issues).toHaveCount(1);
   await expect(issues).toContainText('npm');
   await expect(page.locator('#cloudInfraList .services-rest')).toBeVisible();
@@ -163,4 +163,20 @@ test('the services page can show just the followed services', async ({page}) => 
   await expect(page.locator('#servicesGrid #ai-provider-npm')).toBeVisible();
   await page.locator('.services-filter button').first().click();
   await expect(page.locator('#service-group-china')).toBeVisible();
+});
+
+test('possible upstream links show on the services page, on cards and on the home page', async ({page}) => {
+  await mockApis(page);
+  await page.goto('/status/services');
+  const panel = page.locator('#servicesSummary .upstream-panel');
+  await expect(panel.locator('.upstream-incident')).toContainText('AWS · me-central-1');
+  await expect(panel.locator('.upstream-incident')).toHaveAttribute('href', /^\/incidents\/aws\//);
+  await expect(panel.locator('.upstream-services li')).toHaveText(['MongoDB Atlas通报中点名该厂商或区域', 'Oracle Cloud (OCI)同时段独立探测开始失败']);
+  await expect(page.locator('#ai-provider-mongodb .upstream-line')).toContainText('可能相关：AWS · me-central-1');
+  await expect(page.locator('#ai-provider-slack .upstream-line')).toContainText('通报中提到 Microsoft Azure');
+  // The AI page shows only links that involve AI services.
+  await page.goto('/status/ai');
+  await expect(page.locator('#aiUpstream .upstream-panel')).toHaveCount(0);
+  await page.goto('/');
+  await expect(page.locator('#cloudInfraList .upstream-home')).toHaveText('可能的上游关联：AWS ← MongoDB Atlas, Oracle Cloud (OCI)');
 });

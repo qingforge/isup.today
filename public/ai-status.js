@@ -1,4 +1,6 @@
 import {route} from './routes.js';
+import {incidentPath} from './incident-path.js';
+import {vendors} from './watch-targets.js';
 import {t,formatTime,isFollowed,toggleFollow} from './shell.js';
 import {serviceProfiles} from './service-profiles.js';
 import {chinaTargets,probeOnlyCatalog,serviceCatalog,serviceCategories,serviceHref,serviceNames as names,servicesIn} from './service-catalog.js';
@@ -10,6 +12,7 @@ const stateKeys = {none:'aiOperational',minor:'aiMinor',major:'aiMajor',critical
 let sources;
 let probeOnly;
 let china;
+let upstream;
 let request;
 let lastRequest = 0;
 
@@ -94,6 +97,57 @@ function chinaLines(id) {
     return line;
   });
 }
+const providerName = id=>['alibaba','tencent'].includes(id) ? t('aboutProvider_'+id) : vendors[id] || id;
+const serviceName = id=>Object.hasOwn(probeOnlyCatalog,id) ? displayName(id) : names[id] || id;
+const cardHref = id=>Object.hasOwn(probeOnlyCatalog,id) ? '#services?provider='+id : serviceHref(id);
+const evidenceKey = item=>item.evidence === 'mentioned' ? 'upstreamMentioned' : item.evidence === 'upstream' ? 'upstreamBlamed' :
+  item.source === 'probe' ? 'upstreamConcurrentProbe' : 'upstreamConcurrentOfficial';
+function incidentLink(cluster) {
+  const link = node('a',null,'upstream-incident');
+  link.href = incidentPath(cluster.incident.id);
+  const where = cluster.incident.locations.filter(location=>location!=='global').slice(0,3).join(', ');
+  link.append(node('strong',providerName(cluster.provider)+(where?' · '+where:'')),' ',providerText('span',cluster.incident.title));
+  return link;
+}
+// Cloud incidents that tracked services name, or that their problems began alongside. `ids` limits it to one page.
+function upstreamPanel(ids) {
+  const clusters = (upstream?.clusters || []).map(cluster=>({...cluster,services:cluster.services.filter(item=>ids.includes(item.id))}))
+    .filter(cluster=>cluster.services.length);
+  if (!clusters.length) return [];
+  const panel = node('section',null,'reading upstream-panel');
+  panel.setAttribute('aria-labelledby','upstreamHeading-'+ids[0]);
+  const heading = node('h2',t('upstreamTitle'));
+  heading.id = 'upstreamHeading-'+ids[0];
+  panel.append(heading);
+  for (const cluster of clusters) {
+    const row = node('div',null,'upstream-row');
+    const since = cluster.incident.startedAt ? node('small',t('upstreamSince',{time:formatTime(cluster.incident.startedAt,{dateStyle:'medium',timeStyle:'short'})})) : '';
+    const affected = node('ul',null,'upstream-services');
+    for (const item of cluster.services) {
+      const entry = node('li');
+      const link = node('a',serviceName(item.id));
+      link.href = cardHref(item.id);
+      entry.append(link,node('small',t(evidenceKey(item))));
+      affected.append(entry);
+    }
+    row.append(incidentLink(cluster),since,affected);
+    panel.append(row);
+  }
+  panel.append(node('p',t('upstreamCaveat'),'service-group-note'));
+  return [panel];
+}
+// On a card: which provider incident this service's problem may be tied to.
+function upstreamLines(id) {
+  const lines = (upstream?.clusters || []).flatMap(cluster=>cluster.services.filter(item=>item.id===id).map(item=>{
+    const line = node('p',null,'upstream-line');
+    line.append(node('span',t('upstreamMaybe')),incidentLink(cluster),node('small',t(evidenceKey(item))));
+    return line;
+  }));
+  for (const item of (upstream?.unmatched || []).filter(entry=>entry.id===id)) {
+    lines.push(node('p',t('upstreamNamedOnly',{provider:providerName(item.provider),regions:item.regions.join(', ')||'—'}),'upstream-line'));
+  }
+  return lines;
+}
 // Followed-only view: the services this visitor follows ("ai:<id>" watch keys).
 let followedOnly = false;
 function buildCards(ids,heading='h2') {
@@ -119,6 +173,7 @@ function buildCards(ids,heading='h2') {
     if (source?.headline || source?.description && source.state !== 'none') {
       card.append(providerText('p',source.headline || source.description,'ai-notice'));
     }
+    card.append(...upstreamLines(id));
     function componentRow(component) {
       const row = node('div',null,'ai-component');
       const bilingual=component.name.match(/^(.+?)\s*\(([^()]+)\)$/u);
@@ -190,7 +245,7 @@ function probeOnlyCards() {
     header.append(mark,identity,probeBadge(probe));
     card.append(header);
     if (probeDown(probe)) card.append(node('p',t('probeOnlyDown'),'ai-notice probe-alert'));
-    card.append(probeLine(probe));
+    card.append(...upstreamLines(id),probeLine(probe));
     return card;
   });
 }
@@ -296,6 +351,15 @@ function homeLists() {
     item.append(node('span',displayName(id)),statusBadge(id));
     return item;
   });
+  const clusters = (upstream?.clusters || []).filter(cluster=>cluster.services.some(item=>ids.includes(item.id)));
+  if (clusters.length) {
+    const hint = node('a',null,'ai-component upstream-home');
+    hint.href = '#services';
+    hint.append(node('span',t('upstreamHome',{provider:clusters.map(cluster=>providerName(cluster.provider))
+      .filter((name,index,all)=>all.indexOf(name)===index).join(' / '),
+      services:[...new Set(clusters.flatMap(cluster=>cluster.services.map(item=>serviceName(item.id))))].join(', ')})));
+    rows.unshift(hint);
+  }
   const rest = node('div',null,'ai-component services-rest');
   rest.append(node('span',sources ? t(issues.length ? 'servicesOthersClear' : 'servicesAllClearShort',{n:ids.length-issues.length}) : t('loading')));
   $('cloudInfraList').replaceChildren(...rows,rest);
@@ -309,7 +373,8 @@ function render() {
   const opened = new Set([...document.querySelectorAll('#aiStatusGrid details[open], #servicesGrid details[open]')]
     .map(details=>details.closest('article').dataset.service));
   $('aiStatusGrid').replaceChildren(...buildCards(servicesIn('ai')));
-  $('servicesSummary').replaceChildren(servicesSummary(),filterBar());
+  $('servicesSummary').replaceChildren(servicesSummary(),filterBar(),...upstreamPanel(infraIds()));
+  $('aiUpstream').replaceChildren(...upstreamPanel(servicesIn('ai')));
   $('servicesGrid').replaceChildren(...serviceSections());
   for (const id of opened) {
     const details = $('ai-provider-'+id)?.querySelector('details');
@@ -361,6 +426,7 @@ async function refresh() {
     sources = new Map(body.services.filter(service=>Object.hasOwn(names,service?.id)).map(source=>[source.id,source]));
     probeOnly = new Map((Array.isArray(body.probeOnly) ? body.probeOnly : [])
       .filter(entry=>Object.hasOwn(probeOnlyCatalog,entry?.id)).map(entry=>[entry.id,entry]));
+    upstream = body.upstream && Array.isArray(body.upstream.clusters) && Array.isArray(body.upstream.unmatched) ? body.upstream : null;
     china = new Map((Array.isArray(body.china) ? body.china : [])
       .filter(entry=>Object.hasOwn(chinaTargets,entry?.id) && Array.isArray(entry.results)).map(entry=>[entry.id,entry]));
   } catch {
