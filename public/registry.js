@@ -1,0 +1,60 @@
+// The site's dimensions in one place: cloud providers with region-level incident feeds, the regions incidents and
+// reachability are grouped by, and the interface languages. Everything that lists one of them reads it from here, so
+// adding a provider (plus its adapter in worker/sources.mjs), a region or a language is one change, not twenty.
+
+// navColor dots the navigation and filters; chartColor draws trend charts, where the palette needs more contrast.
+export const cloudProviders = [
+  {id:'aws',short:'AWS',name:'AWS',navColor:'#f59e0b',chartColor:'#f6a51a',url:'https://health.aws.amazon.com/health/status'},
+  {id:'azure',short:'Azure',name:'Microsoft Azure',navColor:'#3b82f6',chartColor:'#4384f9',url:'https://azure.status.microsoft/en-us/status/'},
+  {id:'gcp',short:'GCP',name:'Google Cloud',navColor:'#22c55e',chartColor:'#20be63',url:'https://status.cloud.google.com/'},
+  {id:'cloudflare',short:'Cloudflare',name:'Cloudflare',navColor:'#f97316',chartColor:'#f87922',url:'https://www.cloudflarestatus.com/'},
+  {id:'alibaba',short:'Alibaba Cloud',name:'Alibaba Cloud',names:{zh:'阿里云'},navColor:'#a855f7',chartColor:'#a45af2',url:'https://status.alibabacloud.com/'},
+  {id:'tencent',short:'Tencent Cloud',name:'Tencent Cloud',names:{zh:'腾讯云'},navColor:'#06b6d4',chartColor:'#0db6d5',url:'https://status.tencentcloud.com/'},
+];
+export const cloudIds = cloudProviders.map(provider=>provider.id);
+const cloudById = new Map(cloudProviders.map(provider=>[provider.id,provider]));
+// A provider's name in a language, falling back to its own name.
+export function cloudName(id,lang='en',{short=false}={}) {
+  const provider = cloudById.get(id);
+  if (!provider) return id;
+  return provider.names?.[baseLanguage(lang)] || (short ? provider.short : provider.name);
+}
+// "aws:<event id>": the provider prefix every cloud incident id starts with.
+export const cloudIncidentPattern = new RegExp('^(' + cloudIds.join('|') + '):[^\\u0000-\\u001f\\u007f\\ud800-\\udfff]{1,450}$','u');
+
+// The site's regions. labelKey names the region in i18n; lon/lat place it on the world map.
+export const siteRegions = [
+  {id:'na',labelKey:'northAmerica',names:{en:'North America',zh:'北美'},lon:-105,lat:43},
+  {id:'sa',labelKey:'southAmerica',names:{en:'South America',zh:'南美'},lon:-59,lat:-16},
+  {id:'eu',labelKey:'europe',names:{en:'Europe',zh:'欧洲'},lon:13,lat:49},
+  {id:'mea',labelKey:'mea',names:{en:'Middle East & Africa',zh:'中东与非洲'},lon:28,lat:13},
+  {id:'asia',labelKey:'asia',names:{en:'Asia',zh:'亚洲'},lon:101,lat:31},
+  {id:'oc',labelKey:'oceania',names:{en:'Oceania',zh:'大洋洲'},lon:137,lat:-24},
+];
+export const siteRegionIds = siteRegions.map(region=>region.id);
+export function regionName(id,lang='en') {
+  const region = siteRegions.find(entry=>entry.id===id);
+  return region ? region.names[baseLanguage(lang)] || region.names.en : id;
+}
+
+// Interface languages. Each has public/i18n/<id>.json with the same keys as English, the default and fallback.
+export const languages = [
+  {id:'en',htmlLang:'en',ogLocale:'en_US',label:'English'},
+  {id:'zh',htmlLang:'zh-CN',ogLocale:'zh_CN',label:'简体中文'},
+];
+export const defaultLanguage = 'en';
+export const languageIds = languages.map(language=>language.id);
+// The supported language for a tag like "zh-CN", "zh-Hans" or "en-GB", or null.
+export function baseLanguage(tag) {
+  const base = String(tag || '').toLowerCase().split(/[-_]/)[0];
+  return languageIds.includes(base) ? base : null;
+}
+export const languageOf = id=>languages.find(language=>language.id===id) || languages.find(language=>language.id===defaultLanguage);
+// The best supported language for an ordered list of browser preferences.
+export function pickLanguage(preferences) {
+  for (const tag of preferences) {
+    const match = baseLanguage(tag);
+    if (match) return match;
+  }
+  return defaultLanguage;
+}

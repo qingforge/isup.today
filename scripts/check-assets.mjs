@@ -94,20 +94,24 @@ if (current !== version) {
 }
 
 // 4
-const zh = JSON.parse(read('i18n/zh.json'));
-const en = JSON.parse(read('i18n/en.json'));
+// Every language in public/registry.js has a dictionary with English's keys (English, the default, is the reference).
+const {defaultLanguage, languageIds} = await import(new URL('../public/registry.js', import.meta.url));
+const dictionaries = Object.fromEntries(languageIds.map(id => [id, JSON.parse(read(`i18n/${id}.json`))]));
+const en = dictionaries[defaultLanguage];
 // JSON.parse keeps the last of two equal keys, so a reused key silently replaces an existing string.
-for (const file of ['i18n/zh.json', 'i18n/en.json']) {
+for (const id of languageIds) {
+  const file = `i18n/${id}.json`;
   const seen = new Set();
   for (const [, key] of read(file).matchAll(/^\s*"((?:[^"\\]|\\.)+)"\s*:/gm)) {
     if (seen.has(key)) errors.push(`i18n: ${file} defines "${key}" twice`);
     seen.add(key);
   }
+  if (id === defaultLanguage) continue;
+  for (const key of Object.keys(dictionaries[id])) if (!Object.hasOwn(en, key)) errors.push(`i18n: ${defaultLanguage}.json missing "${key}"`);
+  for (const key of Object.keys(en)) if (!key.endsWith('_one') && !Object.hasOwn(dictionaries[id], key)) errors.push(`i18n: ${id}.json missing "${key}"`);
 }
-for (const key of Object.keys(zh)) if (!Object.hasOwn(en, key)) errors.push(`i18n: en.json missing "${key}"`);
-for (const key of Object.keys(en)) if (!key.endsWith('_one') && !Object.hasOwn(zh, key)) errors.push(`i18n: zh.json missing "${key}"`);
 for (const match of html.matchAll(/data-copy(?:-placeholder|-aria-label)?="([^"]+)"/g)) {
-  if (!Object.hasOwn(zh, match[1])) errors.push(`i18n: index.html uses unknown key "${match[1]}"`);
+  if (!Object.hasOwn(en, match[1])) errors.push(`i18n: index.html uses unknown key "${match[1]}"`);
 }
 
 if (errors.length) {
@@ -115,4 +119,4 @@ if (errors.length) {
   console.error(`\n${errors.length} asset problem(s) in ${relative(process.cwd(), root)}`);
   process.exit(1);
 }
-console.log(`✓ assets ok: ${reachable.size} modules, ${precached.length} precached files, ${Object.keys(zh).length} i18n keys`);
+console.log(`✓ assets ok: ${reachable.size} modules, ${precached.length} precached files, ${Object.keys(en).length} i18n keys × ${languageIds.length} languages`);

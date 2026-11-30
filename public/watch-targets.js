@@ -1,18 +1,13 @@
 import {serviceProfiles} from './service-profiles.js';
 import {serviceHref,serviceNames} from './service-catalog.js';
+import {cloudIncidentPattern,cloudProviders,siteRegions} from './registry.js';
 
 export const feedTokenLimit=32;
 export const feedFilterLimit=3000;
 export const watchBadgeStyles=new Set(['flat','rounded','dot']);
 
-export const vendors = {
-  aws:'AWS',azure:'Microsoft Azure',gcp:'Google Cloud',cloudflare:'Cloudflare',alibaba:'Alibaba Cloud',tencent:'Tencent Cloud',
-};
-export const watchRegions = {
-  na:['northAmerica','North America','北美'],sa:['southAmerica','South America','南美'],
-  eu:['europe','Europe','欧洲'],mea:['mea','Middle East & Africa','中东及非洲'],
-  asia:['asia','Asia','亚洲'],oc:['oceania','Oceania','大洋洲'],
-};
+export const vendors = Object.fromEntries(cloudProviders.map(provider=>[provider.id,provider.name]));
+export const watchRegions = Object.fromEntries(siteRegions.map(region=>[region.id,[region.labelKey,region.names.en,region.names.zh]]));
 export const watchAi = serviceNames;
 export {serviceHref};
 export const watchServices=Object.fromEntries(Object.entries(serviceProfiles).flatMap(([id,{name,provider}])=>provider?[[id,[name,provider]]]:[]));
@@ -22,7 +17,7 @@ export const watchTargets = [
   ...Object.entries(watchServices).map(([id,[name,ai]])=>({key:'service:'+id,id,name,ai,type:'s',href:'#network/'+id})),
   ...Object.entries(watchAi).map(([id,name])=>({key:'ai:'+id,id,name,ai:id,type:'a',href:serviceHref(id)})),
 ];
-const incidentPattern=/^(aws|azure|gcp|cloudflare|alibaba|tencent):[^\u0000-\u001f\u007f\ud800-\udfff]{1,450}$/u;
+const incidentPattern=cloudIncidentPattern;
 
 export function targetForKey(key) {
   const target=watchTargets.find(target=>target.key===key);

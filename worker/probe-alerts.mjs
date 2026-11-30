@@ -7,6 +7,7 @@
 // Episodes come from each target's history, so an event keeps the same id, title and times from start to end, and a
 // repeated check does not look like an update. Only the latest episode of each target is reported.
 import {reachRegions,reachTargets,serviceCatalog,serviceHref} from '../public/service-catalog.js';
+import {siteRegions} from '../public/registry.js';
 
 const parse = value=>{
   try { return JSON.parse(value) || []; } catch { return []; }
@@ -52,8 +53,9 @@ export function probeAlertSource(rows) {
 }
 
 const regionBlocked = ([,reachable,total])=>total > 0 && reachable === 0;
-const regionNames = {na:['North America','北美'],sa:['South America','南美'],eu:['Europe','欧洲'],mea:['the Middle East & Africa','中东与非洲'],
-  asia:['Asia','亚洲'],oc:['Oceania','大洋洲'],cn:['mainland China','中国大陆']};
+// Region names as they read inside a sentence ("cannot be reached from the Middle East & Africa").
+const regionNames = {...Object.fromEntries(siteRegions.map(region=>[region.id,[region.id==='mea' ? 'the ' + region.names.en : region.names.en,region.names.zh]])),
+  cn:['mainland China','中国大陆']};
 
 export function regionAlertSource(rows) {
   const incidents = [];

@@ -4,6 +4,7 @@
 // - legacy incident permalinks ("/incidents/vendor:id") redirect to the colon-free form.
 import {serviceProfiles} from '../public/service-profiles.js';
 import {regionIds} from '../public/region-history.js';
+import {baseLanguage,defaultLanguage,languageIds,languageOf,languages,siteRegions} from '../public/registry.js';
 import {incidentIdFromPath,incidentPath} from '../public/incident-path.js';
 
 export const origin = 'https://isup.today';
@@ -49,8 +50,7 @@ const toolNamesEn = {ip: 'IP ownership', dns: 'DNS lookup', gdns: 'Global DNS', 
   ping: 'Global ping', trace: 'Traceroute', mtr: 'MTR', gtrace: 'Global traceroute', port: 'TCP port', scan: 'Port scan', http: 'HTTP check'};
 const mineNames = {exit: ['本机出口', 'My egress'], speed: ['测速', 'Speed test'], leak: ['泄露检测', 'Leak test'],
   device: ['设备信息', 'Device details'], dir: ['主机与目录', 'Hosts & directory']};
-const regionNames = {na: ['北美', 'North America'], sa: ['南美', 'South America'], eu: ['欧洲', 'Europe'],
-  mea: ['中东及非洲', 'Middle East & Africa'], asia: ['亚洲', 'Asia'], oc: ['大洋洲', 'Oceania'],
+const regionNames = {...Object.fromEntries(siteRegions.map(region=>[region.id,[region.names.zh,region.names.en]])),
   global: ['全球', 'Global'], unspecified: ['未注明区域', 'Unspecified region']};
 
 const named = (base, zhName, enName) => ({
@@ -121,16 +121,19 @@ export function sitemap() {
 const escapeAttr = value => String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 // English is the default; Chinese is served for ?lang=zh or when the browser prefers Chinese.
+// Pages in the default language have no ?lang; every other language is ?lang=<id>.
+const languageUrl = (base, lang) => lang === defaultLanguage ? base : base + '?lang=' + lang;
+
 export function pageLanguage(url, acceptLanguage = '') {
   const query = url.searchParams.get('lang');
-  if (query === 'en' || query === 'zh') return query;
+  if (languageIds.includes(query)) return query;
   const preferences = acceptLanguage.split(',').map((part, index) => {
     const [tag, ...params] = part.trim().toLowerCase().split(';');
     const q = Number(params.find(param => param.trim().startsWith('q='))?.split('=')[1] ?? 1);
     return {tag, q: Number.isFinite(q) ? q : 0, index};
   }).filter(item => item.tag && item.q > 0).sort((a, b) => b.q - a.q || a.index - b.index);
-  const first = preferences.find(item => item.tag.startsWith('zh') || item.tag.startsWith('en') || item.tag === '*');
-  return first?.tag.startsWith('zh') ? 'zh' : 'en';
+  const first = preferences.find(item => baseLanguage(item.tag) || item.tag === '*');
+  return baseLanguage(first?.tag) || defaultLanguage;
 }
 
 export function headTags({title, description, canonical, locale, indexable, image}) {
@@ -149,8 +152,7 @@ export function headTags({title, description, canonical, locale, indexable, imag
   ];
   if (indexable) {
     const base = canonical.split('?')[0];
-    tags.push(`<link rel="alternate" hreflang="en" href="${escapeAttr(base)}">`,
-      `<link rel="alternate" hreflang="zh-CN" href="${escapeAttr(base + '?lang=zh')}">`,
+    tags.push(...languages.map(language => `<link rel="alternate" hreflang="${language.htmlLang}" href="${escapeAttr(languageUrl(base, language.id))}">`),
       `<link rel="alternate" hreflang="x-default" href="${escapeAttr(base)}">`);
   } else {
     tags.push('<meta name="robots" content="noindex, nofollow">');
@@ -190,13 +192,13 @@ export async function pageResponse(request, env, {loadCloud} = {}) {
   }
   const fullTitle = title + ' · ' + site;
   const canonicalPath = page ? (url.pathname.length > 1 ? url.pathname.replace(/\/+$/, '') : '/') : url.pathname;
-  const canonical = origin + canonicalPath + (lang === 'zh' ? '?lang=zh' : '');
+  const canonical = languageUrl(origin + canonicalPath, lang);
   const shell = await env.ASSETS.fetch(new Request(new URL('/', url), {headers: {Accept: 'text/html'}}));
   if (!shell.ok) return shell;
-  const head = headTags({title: fullTitle, description, canonical, locale: lang === 'en' ? 'en_US' : 'zh_CN',
+  const head = headTags({title: fullTitle, description, canonical, locale: languageOf(lang).ogLocale,
     indexable: Boolean(page?.indexable), image: origin + '/media/app-512.png'});
   const rewritten = new HTMLRewriter()
-    .on('html', {element: element => element.setAttribute('lang', lang === 'en' ? 'en' : 'zh-CN')})
+    .on('html', {element: element => element.setAttribute('lang', languageOf(lang).htmlLang)})
     .on('title', {element: element => element.setInnerContent(fullTitle)})
     .on('meta[name="description"]', {element: element => element.setAttribute('content', description)})
     .on('head', {element: element => element.append(head, {html: true})})
@@ -206,7 +208,7 @@ export async function pageResponse(request, env, {loadCloud} = {}) {
   headers.set('Cache-Control', 'public, max-age=0, must-revalidate');
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Vary', 'Accept-Language');
-  headers.set('Content-Language', lang === 'en' ? 'en' : 'zh-CN');
+  headers.set('Content-Language', languageOf(lang).htmlLang);
   headers.set('Referrer-Policy', 'no-referrer');
   headers.set('X-Frame-Options', 'DENY');
   headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');

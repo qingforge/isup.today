@@ -2,6 +2,7 @@ import {route} from './routes.js';
 import {serviceProfiles} from './service-profiles.js';
 import {areas} from './region-classification.js';
 import {probeOnlyCatalog,serviceCatalog,serviceCategories,serviceHref} from './service-catalog.js';
+import {baseLanguage,cloudName,cloudProviders,defaultLanguage,languageIds,languageOf,languages,pickLanguage,siteRegionIds} from './registry.js';
 
 const $ = id => document.getElementById(id);
 const settingsKey = 'isup-settings';
@@ -20,30 +21,37 @@ function readFollowed(fallback=[]) {
   return new Set(Array.isArray(saved)?saved.filter(key=>typeof key==='string'):fallback);
 }
 let followed=readFollowed();
-// Only the active language blocks start-up; the other one loads when the browser is idle (search matches
-// names in both languages, and switching language needs it).
-const dictionaries = [null, null];
-const dictionaryIndex = lang => lang === 'en' ? 1 : 0;
+// Languages come from public/registry.js. Only the active one blocks start-up; the others load when the browser is
+// idle (search matches names in every language, and switching language needs them). English, the default, also
+// fills in any key a translation lacks.
+const dictionaries = new Map();
 const loadingDictionaries = new Map();
 function loadDictionary(lang) {
-  const index = dictionaryIndex(lang);
-  if (dictionaries[index]) return Promise.resolve(dictionaries[index]);
-  if (!loadingDictionaries.has(index)) {
-    loadingDictionaries.set(index, fetch('/i18n/' + (index ? 'en' : 'zh') + '.json').then(response => response.json())
-      .then(dictionary => (dictionaries[index] = dictionary))
-      .finally(() => loadingDictionaries.delete(index)));
+  if (dictionaries.has(lang)) return Promise.resolve(dictionaries.get(lang));
+  if (!loadingDictionaries.has(lang)) {
+    loadingDictionaries.set(lang, fetch('/i18n/' + lang + '.json').then(response => response.json())
+      .then(dictionary => {
+        dictionaries.set(lang, dictionary);
+        return dictionary;
+      })
+      .finally(() => loadingDictionaries.delete(lang)));
   }
-  return loadingDictionaries.get(index);
+  return loadingDictionaries.get(lang);
 }
 function preferredLanguage() {
-  return languageQuery() || (settings.language === 'system' ? (navigator.language.toLowerCase().startsWith('zh') ? 'zh' : 'en') : settings.language);
+  if (languageQuery()) return languageQuery();
+  if (languageIds.includes(settings.language)) return settings.language;
+  return pickLanguage(navigator.languages?.length ? navigator.languages : [navigator.language]);
 }
 await loadDictionary(preferredLanguage());
 const idle = window.requestIdleCallback || (callback => setTimeout(callback, 2500));
-idle(() => void loadDictionary(preferredLanguage() === 'en' ? 'zh' : 'en').catch(() => {}));
+idle(() => {
+  for (const id of languageIds) if (id !== preferredLanguage()) void loadDictionary(id).catch(() => {});
+});
 export function t(key, values = {}) {
-  const dictionary = dictionaries[dictionaryIndex(document.documentElement.lang)] || dictionaries.find(Boolean);
-  const template = (values.n === 1 && dictionary[key + '_one']) || dictionary[key] || key;
+  const dictionary = dictionaries.get(baseLanguage(document.documentElement.lang)) || dictionaries.values().next().value;
+  const fallback = dictionaries.get(defaultLanguage) || {};
+  const template = (values.n === 1 && (dictionary[key + '_one'] || fallback[key + '_one'])) || dictionary[key] || fallback[key] || key;
   return template.replace(/\{(\w+)\}/g, (match, name) => values[name] ?? match);
 }
 export function timeZonePreference() {
@@ -57,10 +65,13 @@ export function formatTime(value, options) {
 
 const services = Object.entries(serviceProfiles).map(([id, profile]) =>
   [profile.name, '#network/' + id, 'navService_'+id, profile.category, null, null, profile.core.join(' · ')]);
-const providers = [
-  ['AWS','aws','#f59e0b'],['Azure','azure','#3b82f6'],['GCP','gcp','#22c55e'],
-  ['Cloudflare','cloudflare','#f97316'],['navAlibaba','alibaba','#a855f7'],['navTencent','tencent','#06b6d4'],
-].map(([name,id,color])=>[name,'#incidents?vendor='+id,null,null,color]);
+// Each cloud provider's colour, for every element marked data-vendor (sources, maintenance, cards).
+const vendorStyle = document.createElement('style');
+vendorStyle.textContent = cloudProviders.map(provider=>'[data-vendor="'+provider.id+'"]{--about-dot:'+provider.navColor+'}').join('');
+document.head.append(vendorStyle);
+// A label is an i18n key, or a function for names that come from the registry in the current language.
+const providers = cloudProviders.map(provider=>[()=>cloudName(provider.id,document.documentElement.lang,{short:true}),
+  '#incidents?vendor='+provider.id,null,null,provider.navColor,null,[provider.id,provider.name,...Object.values(provider.names || {})].join(' ')]);
 // Place names people type in Chinese; English names and cloud region codes are matched by region-classification.js.
 const regionAliases = {
   na:'美国 美东 美西 加拿大 墨西哥 弗吉尼亚 俄勒冈 俄亥俄 加州 硅谷 纽约 芝加哥 达拉斯 西雅图 洛杉矶 多伦多 蒙特利尔',
@@ -70,7 +81,7 @@ const regionAliases = {
   asia:'中国 北京 上海 广州 深圳 杭州 张家口 成都 香港 台湾 台北 日本 东京 大阪 韩国 首尔 新加坡 印度 孟买 海得拉巴 印尼 雅加达 泰国 曼谷 越南 马来西亚 吉隆坡 菲律宾',
   oc:'澳大利亚 澳洲 悉尼 墨尔本 新西兰 奥克兰',
 };
-const regions = ['na','sa','eu','mea','asia','oc'].map(id=>['navRegion_'+id,'#region/'+id,null,null,null,null,regionAliases[id]]);
+const regions = siteRegionIds.map(id=>['navRegion_'+id,'#region/'+id,null,null,null,null,regionAliases[id]]);
 const statusLinks = [['cloudHeading','#cloud'],['incidents','#incidents'],['maintNav','#maint'],
   ['servicesNav','#services'],['reachNav','#services?group=reach'],['observeNav','#observe'],['region','#region/asia']];
 // Every service page group, and every tracked service by name, so the menu and search cover all of them.
@@ -112,10 +123,11 @@ const commands = [
   ['navActions',[['requestService',openServiceRequest],['navSwitchTheme',switchTheme],['navSwitchLanguage',switchLanguage]]],
 ];
 
+const label = key=>typeof key === 'function' ? key() : t(key);
 function anchor([key, href, , , color]) {
   const link = document.createElement('a');
   link.href = href;
-  link.textContent = href==='#cloud' && key==='cloudHeading' ? t('overview') : t(key);
+  link.textContent = href==='#cloud' && key==='cloudHeading' ? t('overview') : label(key);
   if (color) {
     const dot = document.createElement('span');
     dot.className = 'nav-provider-dot';
@@ -126,8 +138,8 @@ function anchor([key, href, , , color]) {
 }
 function matches(item, query, group) {
   const [name,url,description,,,,hosts] = item;
-  return [typeof url === 'string' ? url : '', description, hosts, ...dictionaries.filter(Boolean).flatMap(words=>[
-    words[name] || name, words[description], words[group],
+  return [typeof url === 'string' ? url : '', description, hosts, ...[...dictionaries.values()].flatMap(words=>[
+    typeof name === 'function' ? name() : words[name] || name, words[description], words[group],
   ])].some(value=>value?.toLowerCase().includes(query));
 }
 function section() {
@@ -331,7 +343,7 @@ function renderSearch() {
       option.setAttribute('role','option');
       option.setAttribute('aria-selected','false');
       const name = document.createElement('strong');
-      name.textContent = target ? t('navTarget',{tool:t(key),target}) : t(key);
+      name.textContent = target ? t('navTarget',{tool:label(key),target}) : label(key);
       option.append(name);
       if (description) {
         const detail = document.createElement('small');
@@ -370,8 +382,10 @@ function switchTheme() {
   const dark = settings.theme === 'dark' || settings.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches;
   updatePreference('theme',dark ? 'light' : 'dark');
 }
+// Steps to the next language in the registry.
 function switchLanguage() {
-  updatePreference('language',document.documentElement.lang === 'en' ? 'zh' : 'en');
+  const current = languageIds.indexOf(baseLanguage(document.documentElement.lang));
+  updatePreference('language',languageIds[(current + 1) % languageIds.length]);
 }
 
 let serviceRequestStatus = '';
@@ -432,15 +446,32 @@ function openServiceRequest() {
   }
   dialog.showModal();
 }
+// The language choices in Settings: "follow the browser", then every language in the registry.
+{
+  const group = document.querySelector('#settings input[name=language][value=system]')?.closest('.settings-segments');
+  for (const input of group?.querySelectorAll('input[name=language]:not([value=system])') || []) input.closest('label').remove();
+  for (const language of languages) {
+    const choice = document.createElement('label');
+    const input = document.createElement('input');
+    input.type = 'radio';
+    input.name = 'language';
+    input.value = language.id;
+    const name = document.createElement('span');
+    name.textContent = language.label;
+    name.lang = language.htmlLang;
+    choice.append(input,name);
+    group?.append(choice);
+  }
+}
 function applySettings() {
   const initial = languageQuery();
   const language = preferredLanguage();
-  if (!dictionaries[dictionaryIndex(language)]) {
+  if (!dictionaries.has(language)) {
     // Switching to a language that has not loaded yet: apply once it arrives.
     void loadDictionary(language).then(applySettings, () => {});
     return;
   }
-  document.documentElement.lang = language === 'en' ? 'en' : 'zh-CN';
+  document.documentElement.lang = languageOf(language).htmlLang;
   document.documentElement.dataset.theme = settings.theme;
   for (const input of $('settings').querySelectorAll('input[type=radio]')) {
     input.checked = input.value === (input.name === 'language' && initial || settings[input.name]);
@@ -456,7 +487,7 @@ function applySettings() {
 }
 function languageQuery() {
   const lang = new URLSearchParams(location.search).get('lang');
-  return ['zh','en'].includes(lang) ? lang : null;
+  return languageIds.includes(lang) ? lang : null;
 }
 function updatePreference(key,value) {
   settings[key] = value;
