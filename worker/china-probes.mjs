@@ -77,15 +77,17 @@ export async function runChinaProbes(db,{fetcher=fetch,token,now=Date.now(),targ
       } catch { /* Try again on the next poll. */ }
     }));
   }
+  const updated = new Map(previous);
   const statements = [...outcomes].filter(([,results])=>results.length).map(([id,results])=>{
     const history = parse(previous.get(id)?.history);
     history.push([Math.round(now / 1000),results.filter(result=>result.ok).length,results.length]);
+    updated.set(id,{id,checked_at:now,results:JSON.stringify(results),history:JSON.stringify(history.slice(-historyLength))});
     return db.prepare(`INSERT INTO china_probes(id,checked_at,results,history) VALUES (?,?,?,?)
       ON CONFLICT(id) DO UPDATE SET checked_at=excluded.checked_at,results=excluded.results,history=excluded.history`)
       .bind(id,now,JSON.stringify(results),JSON.stringify(history.slice(-historyLength)));
   });
   if (statements.length) await db.batch(statements);
-  return {measured:statements.length};
+  return {measured:statements.length,rows:[...updated.values()]};
 }
 
 export function chinaSummary(id,row,now=Date.now()) {
