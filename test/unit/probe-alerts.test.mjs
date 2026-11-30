@@ -28,7 +28,7 @@ test('probe failures become one stable incident per episode on the service, and 
   assert.deepEqual([later.id, later.title, later.updatedAt], [event.id, event.title, event.updatedAt]);
   const recovered = probeAlertSource([probeRow('npm', [200, 503, 0, 502, 200])]).incidents[0];
   assert.deepEqual([recovered.id, recovered.active, recovered.endedAt], [event.id, false, new Date((t0 + 480) * 1000).toISOString()]);
-  assert.equal(probeAlertSource([probeRow('openai', [503, 503])]).incidents[0].url, 'https://isup.today/status/ai?provider=openai');
+  assert.equal(probeAlertSource([probeRow('openai', [503, 503])]).incidents[0].url, 'https://isup.today/status/services?provider=openai');
 });
 
 test('a region alerts after two fully blocked measurements there; partial reachability is not an outage', () => {

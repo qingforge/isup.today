@@ -2,7 +2,6 @@ import {incidentIdFromPath} from './incident-path.js';
 
 const paths = [
   [/^\/(?:status\/)?observe$/, 'observe'],
-  [/^\/status\/ai$/, 'ai'],
   [/^\/status\/services$/, 'services'],
   [/^\/status\/maintenance$/, 'maint'],
   [/^\/status\/incidents$/, 'incidents'],
@@ -21,10 +20,20 @@ export function route() {
   if (hash) {
     const parts = hash.split('/');
     if (parts[0] === 'tools' && parts[1] === 'ping') parts[1] = 'gping';
-    return {parts, params: new URLSearchParams(query)};
+    const params = new URLSearchParams(query);
+    // AI services are one category of the services directory.
+    if (parts[0] === 'ai') {
+      parts[0] = 'services';
+      if (!params.has('category') && !params.has('provider')) params.set('category', 'ai');
+    }
+    return {parts, params};
   }
   const pathname = location.pathname.replace(/\/$/, '');
   const params=new URLSearchParams(location.search);
+  if (pathname === '/status/ai') {
+    if (!params.has('category') && !params.has('provider')) params.set('category', 'ai');
+    return {parts: ['services'], params};
+  }
   const report=pathname.match(/^\/r\/([^/]+)$/);
   if (report) return {parts:['shared','egress',report[1]],params};
   const measurement=pathname.match(/^\/t\/([^/]+)\/([^/]+)$/);

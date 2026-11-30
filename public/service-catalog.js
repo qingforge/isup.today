@@ -92,8 +92,8 @@ export const reachTargets = {
 // The site's six regions, plus mainland China, whose network differs enough from the rest of Asia to stand alone.
 export const reachRegions = ['na','sa','eu','mea','asia','oc','cn'];
 
-// Where a service's card lives: AI services on the AI page, everything else on the services page.
-export const serviceHref = id=>(serviceCatalog[id]?.category==='ai' ? '#ai' : '#services')+'?provider='+id;
+// Where a service's details live in the services directory.
+export const serviceHref = id=>'#services?provider='+id;
 
 export const serviceNames = Object.fromEntries(Object.entries(serviceCatalog).map(([id,{name}])=>[id,name]));
 export const servicesIn = category=>Object.keys(serviceCatalog).filter(id=>serviceCatalog[id].category===category);

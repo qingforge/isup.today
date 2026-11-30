@@ -461,7 +461,7 @@ function showIncidents() {
 }
 function navigate() {
   const {parts: [target, slug], params} = route();
-  const views = ['cloud', 'incidents', 'network', 'split', 'tools', 'watch', 'about', 'ai', 'services', 'maint', 'mine','shared','observe','region','notfound'];
+  const views = ['cloud', 'incidents', 'network', 'split', 'tools', 'watch', 'about', 'services', 'maint', 'mine','shared','observe','region','notfound'];
   const view = !target ? 'cloud' : views.includes(target) ? target : 'notfound';
   const service = slug;
   if (currentView && currentView !== view) window.scrollTo(0, 0);
@@ -657,13 +657,21 @@ function renderVendorCards(entries) {
   panel.replaceChildren(...cards);
   if (controlFocus) panel.querySelector('[data-card-control="'+controlFocus+'"]')?.focus({preventScroll:true});
 }
+// Service sources (official status pages) count towards the header's source total alongside the cloud feeds.
+let serviceSources=[];
+document.addEventListener('isup-ai-data',event=>{
+  serviceSources=Array.isArray(event.detail)?event.detail:[];
+  showStatusTag();
+});
 function showStatusTag(global=mapState(null)) {
   const times = [...sources.values()].map(source => source.fetchedAt).filter(Boolean).sort();
   const last = times.at(-1);
   const statusTag = byId('statusTag');
   const offline = !navigator.onLine;
   const quota=!offline && !loading && document.documentElement.hasAttribute('data-probe-quota');
-  statusTag.textContent = offline ? t(last?'offlineCached':'offlineLabel') : loading ? t('looking') : t('healthy',{n:global.fresh,total:providers.length});
+  const serviceFresh=serviceSources.filter(source=>source.availability==='fresh').length;
+  const total=providers.length+serviceSources.length;
+  statusTag.textContent = offline ? t(last?'offlineCached':'offlineLabel') : loading ? t('looking') : t('healthy',{n:global.fresh+serviceFresh,total});
   if (quota) statusTag.append(' · '+t('probeQuotaTag'));
   else if (last && !offline) {
     const seconds = Math.max(0,Math.round((Date.now() - Date.parse(last))/1000));
@@ -672,8 +680,9 @@ function showStatusTag(global=mapState(null)) {
   }
   if (last && !offline) statusTag.title=timeLabel(last);
   else statusTag.removeAttribute('title');
+  // A few stale service pages are normal; most of them failing, or any cloud feed, is worth a warning.
   statusTag.dataset.signal = offline ? 'bad' : loading ? 'loading' : !global.fresh ? 'bad' :
-    global.fresh<providers.length || quota?'warn':'good';
+    global.fresh<providers.length || quota || serviceFresh<serviceSources.length*0.8 ? 'warn' : 'good';
   return last;
 }
 document.addEventListener('isup-probe-quota',()=>showStatusTag());

@@ -3,11 +3,11 @@ import {incidentPath} from './incident-path.js';
 import {vendors} from './watch-targets.js';
 import {t,formatTime,isFollowed,toggleFollow} from './shell.js';
 import {serviceProfiles} from './service-profiles.js';
-import {probeOnlyCatalog,reachRegions,reachTargets,serviceCatalog,serviceCategories,serviceHref,serviceNames as names,servicesIn} from './service-catalog.js';
+import {probeOnlyCatalog,reachRegions,reachTargets,serviceCatalog,serviceCategories,serviceHref,serviceNames as names} from './service-catalog.js';
 
 const $ = id=>document.getElementById(id);
 const healthy = new Set(['none','noReports']);
-const stateKeys = {none:'aiOperational',minor:'aiMinor',major:'aiMajor',critical:'aiCritical',maintenance:'aiMaintenance',reported:'aiReported',noReports:'aiNoReports',
+const stateKeys = {none:'aiOperational',minor:'aiMinor',major:'aiMajor',critical:'aiCritical',maintenance:'aiMaintenance',reported:'aiMinor',noReports:'aiOperational',
   operational:'aiOperational',degraded_performance:'aiMinor',partial_outage:'aiMajor',major_outage:'aiCritical',under_maintenance:'aiMaintenance'};
 let sources;
 let probeOnly;
@@ -30,12 +30,18 @@ function providerText(tag,text,className) {
   }
   return element;
 }
+// One status scale everywhere: Operational, Degraded, Partial outage, Major outage, Maintenance. Sources that publish
+// only incidents ("no public outage reported") or no severity ("incident reported") map onto it, with the original
+// meaning kept in the tooltip.
 function badge(source) {
   const key = !source ? (request ? 'loading' : 'unavailable') :
     source.availability === 'stale' ? 'stale' : source.availability === 'unavailable' ? 'unavailable' : stateKeys[source.state] || 'scoreUnknown';
-  const tone = key === 'aiOperational' || key === 'aiNoReports' ? 'operational' :
-    ['aiMinor','aiMajor','aiCritical','aiReported'].includes(key) ? 'degraded' : 'unknown';
-  return node('span',t(key),'service-status '+tone);
+  const tone = key === 'aiOperational' ? 'operational' : ['aiMinor','aiMajor','aiCritical'].includes(key) ? 'degraded' :
+    key === 'aiMaintenance' ? 'maintenance' : 'unknown';
+  const element = node('span',t(key),'service-status '+tone);
+  if (source?.state === 'noReports') element.title = t('aiNoReportsHint');
+  if (source?.state === 'reported') element.title = t('aiReportedHint');
+  return element;
 }
 function official(source) {
   const link = node('a',new URL(source.url).hostname+' ↗','ai-external');
@@ -166,8 +172,6 @@ function upstreamLines(id) {
   }
   return lines;
 }
-// Followed-only view: the services this visitor follows ("ai:<id>" watch keys).
-let followedOnly = false;
 function buildCards(ids,heading='h2') {
   return ids.map(id=>{
     const name = names[id];
@@ -240,62 +244,207 @@ function buildCards(ids,heading='h2') {
 function problem(source) {
   return Boolean(source && (source.availability==='fresh' || source.availability==='stale') && !healthy.has(source.state));
 }
-const issue = id=>Object.hasOwn(probeOnlyCatalog,id) ? probeDown(probeOnly?.get(id)?.probe) :
-  problem(sources?.get(id)) || probeDown(sources?.get(id)?.probe);
-const infraIds = ()=>[...Object.keys(names).filter(id=>serviceCatalog[id].category!=='ai'),...Object.keys(probeOnlyCatalog)];
-const displayName = id=>Object.hasOwn(probeOnlyCatalog,id) ?
+const isProbeOnly = id=>Object.hasOwn(probeOnlyCatalog,id);
+const probeOf = id=>isProbeOnly(id) ? probeOnly?.get(id)?.probe : sources?.get(id)?.probe;
+const issue = id=>isProbeOnly(id) ? probeDown(probeOf(id)) : problem(sources?.get(id)) || probeDown(probeOf(id));
+const allIds = ()=>[...Object.keys(names),...Object.keys(probeOnlyCatalog)];
+const categoryOf = id=>isProbeOnly(id) ? 'probe' : serviceCatalog[id].category;
+const displayName = id=>isProbeOnly(id) ?
   (document.documentElement.lang==='en' ? '' : probeOnlyCatalog[id].zh) || probeOnlyCatalog[id].name : names[id];
-const statusBadge = id=>Object.hasOwn(probeOnlyCatalog,id) ? probeBadge(probeOnly?.get(id)?.probe) :
-  problem(sources?.get(id)) || !probeDown(sources?.get(id)?.probe) ? badge(sources?.get(id)) : probeBadge(sources?.get(id)?.probe);
-// Providers without readable official status: only what the independent probe saw.
-function probeOnlyCards() {
-  return Object.entries(probeOnlyCatalog).map(([id,entry])=>{
-    const probe = probeOnly?.get(id)?.probe;
-    const card = node('article',null,'reading ai-card');
-    card.id = 'ai-provider-'+id;
-    card.dataset.service = id;
-    card.tabIndex = -1;
-    const header = node('div',null,'ai-card-header');
-    const mark = node('span',entry.mark,'ai-mark');
-    mark.setAttribute('aria-hidden','true');
-    const identity = node('div',null,'ai-identity');
-    identity.append(node('h3',displayName(id)),official({url:entry.url}));
-    header.append(mark,identity,probeBadge(probe));
-    card.append(header);
-    if (probeDown(probe)) card.append(node('p',t('probeOnlyDown'),'ai-notice probe-alert'));
-    card.append(...upstreamLines(id),probeLine(probe));
-    return card;
-  });
+const statusBadge = id=>isProbeOnly(id) ? probeBadge(probeOf(id)) :
+  problem(sources?.get(id)) || !probeDown(probeOf(id)) ? badge(sources?.get(id)) : probeBadge(probeOf(id));
+// How bad a service looks right now, for putting problems first: official severity, then failing probes.
+const severityRank = {critical:5,major_outage:5,major:4,partial_outage:4,minor:3,degraded_performance:3,reported:3,maintenance:1,under_maintenance:1};
+function severity(id) {
+  const official = isProbeOnly(id) ? 0 : problem(sources?.get(id)) ? severityRank[sources.get(id).state] || 2 : 0;
+  return Math.max(official,probeDown(probeOf(id)) ? 4 : 0);
 }
-function serviceSections() {
-  const probeSection = node('section',null,'service-group');
-  probeSection.id = 'service-group-probe';
-  probeSection.setAttribute('aria-labelledby','service-group-heading-probe');
-  const probeHeading = node('h2',t('serviceGroup_probe'),'service-group-heading');
-  probeHeading.id = 'service-group-heading-probe';
-  const probeGrid = node('div',null,'service-grid');
-  probeGrid.append(...probeOnlyCards());
-  probeSection.append(probeHeading,node('p',t('probeOnlyNote'),'service-group-note'),probeGrid);
-  if (followedOnly) {
-    const ids = Object.keys(names).filter(id=>isFollowed('ai:'+id));
-    const section = node('section',null,'service-group');
-    const grid = node('div',null,'service-grid');
-    grid.append(...buildCards(ids,'h3'));
-    section.append(ids.length ? grid : node('p',t('servicesFollowedEmpty'),'service-group-note'));
-    return [section];
+
+// Providers without readable official status: only what the independent probe saw.
+function probeOnlyCard(id) {
+  const entry = probeOnlyCatalog[id];
+  const probe = probeOf(id);
+  const card = node('article',null,'reading ai-card');
+  card.id = 'ai-provider-'+id;
+  card.dataset.service = id;
+  card.tabIndex = -1;
+  const header = node('div',null,'ai-card-header');
+  const mark = node('span',entry.mark,'ai-mark');
+  mark.setAttribute('aria-hidden','true');
+  const identity = node('div',null,'ai-identity');
+  identity.append(node('h3',displayName(id)),official({url:entry.url}));
+  header.append(mark,identity,probeBadge(probe));
+  card.append(header);
+  if (probeDown(probe)) card.append(node('p',t('probeOnlyDown'),'ai-notice probe-alert'));
+  card.append(...upstreamLines(id),probeLine(probe),node('p',t('probeOnlyNote'),'service-group-note'));
+  return card;
+}
+
+// Directory state: filters live in the URL so a view can be shared; expanded rows survive refreshes.
+const directory = {query:'',category:'',problems:false,mine:false,all:false};
+const expanded = new Set();
+const pageSize = 24;
+function directoryIds() {
+  const query = directory.query.trim().toLowerCase();
+  const order = allIds();
+  return order.filter(id=>{
+    if (directory.category && categoryOf(id)!==directory.category) return false;
+    if (directory.problems && !issue(id)) return false;
+    if (directory.mine && (isProbeOnly(id) || !isFollowed('ai:'+id))) return false;
+    if (!query) return true;
+    const entry = isProbeOnly(id) ? probeOnlyCatalog[id] : serviceCatalog[id];
+    return [id,entry.name,entry.zh,displayName(id),t('serviceGroup_'+categoryOf(id)),new URL(entry.url).hostname,
+      ...Object.values(reachTargets).filter(target=>target.service===id).map(target=>target.host)]
+      .some(value=>value?.toLowerCase().includes(query));
+  }).sort((a,b)=>severity(b)-severity(a) || order.indexOf(a)-order.indexOf(b));
+}
+function syncUrl() {
+  const params = new URLSearchParams();
+  if (directory.category) params.set('category',directory.category);
+  if (directory.problems) params.set('problems','1');
+  if (directory.mine) params.set('mine','1');
+  if (directory.query) params.set('q',directory.query);
+  history.replaceState(null,'','#services'+(params.size?'?'+params:''));
+}
+// Compact columns for one row: independent probe and reachability by region.
+function probeCell(id) {
+  const probe = probeOf(id);
+  const cell = node('span',null,'dir-probe');
+  if (!probe) cell.append(node('small',t('probeState_waiting')));
+  else if (probe.state==='up') cell.append(node('small',t('edgeProbeLatency',{ms:probe.ms})));
+  else cell.append(probeBadge(probe));
+  cell.title = t('probeLabel');
+  return cell;
+}
+function reachCell(id) {
+  const cell = node('span',null,'dir-reach');
+  const hosts = Object.entries(reachTargets).filter(([,target])=>target.service===id);
+  if (!hosts.length) return cell;
+  const overviews = hosts.map(([key])=>reachOverview(reach?.get(key)));
+  const blocked = [...new Set(overviews.flatMap(overview=>[...overview.blocked,...overview.partial]))];
+  const measured = Math.max(0,...overviews.map(overview=>overview.measured.length));
+  cell.title = t('reachTitle');
+  if (!measured) cell.append(node('small',t('reachState_waiting')));
+  else if (!blocked.length) cell.append(node('small',t('dirReachAll',{n:measured})));
+  else cell.append(node('small',t('dirReachLimited',{regions:listRegions(blocked)}),'dir-reach-limited'));
+  return cell;
+}
+function followButton(id) {
+  const follow = node('button',null,'quiet-action ai-follow dir-follow');
+  follow.type = 'button';
+  const key = 'ai:'+id;
+  const active = isFollowed(key);
+  follow.textContent = active?'★':'☆';
+  follow.setAttribute('aria-pressed',String(active));
+  follow.setAttribute('aria-label',t(active?'following':'follow')+' '+displayName(id));
+  follow.title = t(active?'following':'follow');
+  follow.onclick = ()=>toggleFollow(key);
+  return follow;
+}
+function directoryRow(id) {
+  const row = node('article',null,'dir-row');
+  row.id = 'service-row-'+id;
+  row.dataset.service = id;
+  if (issue(id)) row.dataset.issue = '';
+  const main = node('div',null,'dir-main');
+  const toggle = node('button',null,'dir-toggle');
+  toggle.type = 'button';
+  toggle.setAttribute('aria-expanded',String(expanded.has(id)));
+  toggle.setAttribute('aria-controls','service-detail-'+id);
+  const mark = node('span',isProbeOnly(id) ? probeOnlyCatalog[id].mark : serviceCatalog[id].mark,'ai-mark');
+  mark.setAttribute('aria-hidden','true');
+  mark.dataset.vendor = id;
+  const label = node('span',null,'dir-name');
+  label.append(node('strong',displayName(id)),node('small',t('serviceGroup_'+categoryOf(id))));
+  toggle.append(mark,label);
+  toggle.onclick = ()=>{
+    if (expanded.has(id)) expanded.delete(id);
+    else expanded.add(id);
+    renderDirectory();
+    $('service-row-'+id)?.querySelector('.dir-toggle')?.focus({preventScroll:true});
+  };
+  main.append(toggle,node('span',null,'dir-official'),probeCell(id),reachCell(id));
+  // Each column says one thing: the official page here, the independent probe in its own column.
+  main.querySelector('.dir-official').append(isProbeOnly(id) ? node('small',t('dirNoOfficial')) : badge(sources?.get(id)));
+  if (!isProbeOnly(id)) main.append(followButton(id));
+  row.append(main);
+  if (expanded.has(id)) {
+    const detail = node('div',null,'dir-detail');
+    detail.id = 'service-detail-'+id;
+    detail.append(isProbeOnly(id) ? probeOnlyCard(id) : buildCards([id],'h3')[0]);
+    row.append(detail);
   }
-  return [reachSection(),...serviceCategories.filter(category=>category!=='ai').map(category=>{
-    const ids = servicesIn(category);
-    const section = node('section',null,'service-group');
-    section.id = 'service-group-'+category;
-    section.setAttribute('aria-labelledby','service-group-heading-'+category);
-    const heading = node('h2',t('serviceGroup_'+category),'service-group-heading');
-    heading.id = 'service-group-heading-'+category;
-    const grid = node('div',null,'service-grid');
-    grid.append(...buildCards(ids,'h3'));
-    section.append(heading,grid);
-    return section;
-  }),probeSection];
+  return row;
+}
+// The toolbar is built once and kept, so typing and focus survive the minute-by-minute refresh.
+let toolbar;
+function buildToolbar() {
+  toolbar = node('div',null,'dir-toolbar');
+  const search = node('input',null,'dir-search');
+  search.type = 'search';
+  search.id = 'directorySearch';
+  search.placeholder = t('dirSearch');
+  search.setAttribute('aria-label',t('dirSearch'));
+  search.value = directory.query;
+  search.oninput = ()=>{
+    directory.query = search.value;
+    syncUrl();
+    renderDirectory();
+  };
+  const chips = node('div',null,'dir-chips');
+  chips.setAttribute('role','group');
+  chips.setAttribute('aria-label',t('navServiceGroups'));
+  const toggles = node('div',null,'dir-chips dir-toggles');
+  toolbar.append(search,chips,toggles);
+  $('servicesToolbar').replaceChildren(toolbar);
+}
+function updateToolbar() {
+  if (!toolbar) buildToolbar();
+  const search = toolbar.querySelector('.dir-search');
+  if (document.activeElement!==search && search.value!==directory.query) search.value = directory.query;
+  search.placeholder = t('dirSearch');
+  const [chips,toggles] = toolbar.querySelectorAll('.dir-chips');
+  const ids = allIds();
+  const chip = (label,pressed,onclick,count)=>{
+    const button = node('button',label,'quiet-action dir-chip');
+    button.type = 'button';
+    button.setAttribute('aria-pressed',String(pressed));
+    if (count) button.append(node('span',String(count),'dir-chip-count'));
+    button.onclick = onclick;
+    return button;
+  };
+  const pick = category=>()=>{
+    directory.category = directory.category===category ? '' : category;
+    syncUrl();
+    render();
+  };
+  chips.replaceChildren(chip(t('servicesAll'),!directory.category,pick('')),
+    ...[...serviceCategories,'probe'].map(category=>chip(t('serviceGroup_'+category),directory.category===category,pick(category),
+      ids.filter(id=>categoryOf(id)===category && issue(id)).length)));
+  const followed = Object.keys(names).filter(id=>isFollowed('ai:'+id)).length;
+  toggles.replaceChildren(
+    chip(t('dirProblems',{n:ids.filter(issue).length}),directory.problems,()=>{directory.problems=!directory.problems;syncUrl();renderDirectory();}),
+    chip(t('servicesFollowed',{n:followed}),directory.mine,()=>{directory.mine=!directory.mine;syncUrl();renderDirectory();}));
+}
+function renderDirectory() {
+  updateToolbar();
+  const ids = directoryIds();
+  const filtered = directory.query || directory.category || directory.problems || directory.mine;
+  const shown = filtered || directory.all ? ids : ids.slice(0,pageSize);
+  const list = node('div',null,'dir-list');
+  list.setAttribute('aria-live','polite');
+  const head = node('div',null,'dir-head');
+  head.setAttribute('aria-hidden','true');
+  head.append(node('span',t('dirService')),node('span',t('aiOfficialLabel')),node('span',t('probeLabel')),node('span',t('reachNav')),node('span'));
+  list.append(head,...shown.map(directoryRow));
+  if (!ids.length) list.append(node('p',directory.mine ? t('servicesFollowedEmpty') : t('noMatch'),'service-group-note'));
+  if (shown.length<ids.length) {
+    const more = node('button',t('dirShowAll',{n:ids.length}),'quiet-action dir-more');
+    more.type = 'button';
+    more.onclick = ()=>{directory.all=true;renderDirectory();};
+    list.append(more);
+  }
+  $('servicesGrid').replaceChildren(list,reachSection());
 }
 // Key hosts against every region: one row per host, one cell per region, each cell's probes in its tooltip.
 function reachSection() {
@@ -341,28 +490,9 @@ function reachSection() {
     'service-group-note'),scroller);
   return section;
 }
-function filterBar() {
-  const bar = node('div',null,'services-filter');
-  const count = Object.keys(names).filter(id=>isFollowed('ai:'+id)).length;
-  for (const [mine,label] of [[false,t('servicesAll')],[true,t('servicesFollowed',{n:count})]]) {
-    const button = node('button',label,'quiet-action');
-    button.type = 'button';
-    button.setAttribute('aria-pressed',String(followedOnly===mine));
-    button.onclick = ()=>{
-      followedOnly = mine;
-      const params = new URLSearchParams(route().params);
-      if (mine) params.set('mine','1');
-      else params.delete('mine');
-      history.replaceState(null,'','#services'+(params.size?'?'+params:''));
-      render();
-    };
-    bar.append(button);
-  }
-  return bar;
-}
 function servicesSummary() {
-  const ids = infraIds();
-  const issues = ids.filter(issue);
+  const ids = allIds();
+  const issues = ids.filter(issue).sort((a,b)=>severity(b)-severity(a));
   const summary = node('p',sources ? t(issues.length ? 'servicesIssues' : 'servicesAllClear',{n:ids.length,issues:issues.length}) : t('loading'),'services-summary');
   if (issues.length) {
     const list = node('span',null,'services-issue-links');
@@ -375,22 +505,30 @@ function servicesSummary() {
   }
   return summary;
 }
-// Home page: every AI service, and only the infrastructure services that currently report something.
+// Upstream links stay one line until opened, unless one involves a problem from the last day.
+function upstreamFold() {
+  const panel = upstreamPanel(allIds())[0];
+  if (!panel) return [];
+  const fold = node('details',null,'upstream-fold');
+  const count = upstream.clusters.length;
+  const recent = upstream.clusters.some(cluster=>cluster.services.some(item=>Date.now()-Date.parse(item.startedAt)<86400000));
+  fold.open = recent || upstreamOpen;
+  fold.ontoggle = ()=>{upstreamOpen = fold.open;};
+  fold.append(node('summary',t('upstreamSummary',{n:count})),panel);
+  return [fold];
+}
+let upstreamOpen = false;
+// Home page: every service that reports a problem, across all categories, and a count of the rest.
 function homeLists() {
-  $('cloudAiList').replaceChildren(...servicesIn('ai').map(id=>{
-    const item = node('div',null,'ai-component');
-    item.append(node('span',names[id]),statusBadge(id));
-    return item;
-  }));
-  const ids = infraIds();
-  const issues = ids.filter(issue);
-  const rows = issues.map(id=>{
+  const ids = allIds();
+  const issues = ids.filter(issue).sort((a,b)=>severity(b)-severity(a));
+  const rows = issues.slice(0,8).map(id=>{
     const item = node('a',null,'ai-component');
     item.href = '#services?provider='+id;
     item.append(node('span',displayName(id)),statusBadge(id));
     return item;
   });
-  const clusters = (upstream?.clusters || []).filter(cluster=>cluster.services.some(item=>ids.includes(item.id)));
+  const clusters = upstream?.clusters || [];
   if (clusters.length) {
     const hint = node('a',null,'ai-component upstream-home');
     hint.href = '#services';
@@ -401,20 +539,22 @@ function homeLists() {
   }
   const rest = node('div',null,'ai-component services-rest');
   rest.append(node('span',sources ? t(issues.length ? 'servicesOthersClear' : 'servicesAllClearShort',{n:ids.length-issues.length}) : t('loading')));
-  $('cloudInfraList').replaceChildren(...rows,rest);
+  $('cloudServiceList').replaceChildren(...rows,rest);
+  // The ongoing card counts cloud incidents; services with problems get their own line beside it.
+  const line = $('serviceOutages');
+  line.hidden = !sources || !issues.length;
+  line.textContent = issues.length ? t('homeServiceIssues',{n:issues.length}) : '';
 }
 function render() {
   if (sources) document.dispatchEvent(new CustomEvent('isup-ai-data',{detail:[...sources.values()]}));
   const active=document.activeElement;
-  const focused=active?.closest('#aiStatusGrid .ai-card, #servicesGrid .ai-card');
+  const focused=active?.closest('#servicesGrid .ai-card');
   const href=active?.getAttribute('href');
   const selector=active?.matches('summary')?'summary':active?.matches('.ai-follow')?'.ai-follow':null;
-  const opened = new Set([...document.querySelectorAll('#aiStatusGrid details[open], #servicesGrid details[open]')]
-    .map(details=>details.closest('article').dataset.service));
-  $('aiStatusGrid').replaceChildren(...buildCards(servicesIn('ai')));
-  $('servicesSummary').replaceChildren(servicesSummary(),filterBar(),...upstreamPanel(infraIds()));
-  $('aiUpstream').replaceChildren(...upstreamPanel(servicesIn('ai')));
-  $('servicesGrid').replaceChildren(...serviceSections());
+  const opened = new Set([...document.querySelectorAll('#servicesGrid details[open]')].map(details=>details.closest('article')?.dataset.service));
+  $('servicesTitle').textContent = directory.category ? t('serviceGroup_'+directory.category) : t('directoryTitle');
+  $('servicesSummary').replaceChildren(servicesSummary(),...upstreamFold());
+  renderDirectory();
   for (const id of opened) {
     const details = $('ai-provider-'+id)?.querySelector('details');
     if (details) details.open = true;
@@ -447,7 +587,7 @@ function render() {
 }
 function relevant() {
   const [page,service] = route().parts;
-  return ['cloud','ai','services','region','watch'].includes(page) || (page==='network' && Object.hasOwn(serviceProfiles,service) && serviceProfiles[service].provider);
+  return ['cloud','services','region','watch'].includes(page) || (page==='network' && Object.hasOwn(serviceProfiles,service) && serviceProfiles[service].provider);
 }
 async function refresh() {
   if (!navigator.onLine || !relevant() || request || Date.now()-lastRequest<55000) return;
@@ -479,30 +619,33 @@ function retainSources() {
 }
 function renderRoute() {
   const {parts:[page],params} = route();
-  followedOnly = page === 'services' && params.get('mine') === '1';
-  render();
+  if (page === 'services') {
+    // Older links: ?group=<category> filtered a section, ?group=china meant the reachability section.
+    const group = params.get('group')==='china' ? 'reach' : params.get('group');
+    const category = params.get('category') || (group && group!=='reach' ? group : '');
+    directory.category = [...serviceCategories,'probe'].includes(category) ? category : '';
+    directory.problems = params.get('problems')==='1';
+    directory.mine = params.get('mine')==='1';
+    directory.query = params.get('q') || '';
+    const provider = params.get('provider');
+    if (Object.hasOwn(names,provider) || Object.hasOwn(probeOnlyCatalog,provider)) {
+      expanded.add(provider);
+      directory.all = true;
+    }
+    render();
+    if (group==='reach') requestAnimationFrame(()=>$('service-group-reach')?.scrollIntoView({block:'start'}));
+    if (expanded.has(provider)) {
+      requestAnimationFrame(()=>{
+        const row = $('service-row-'+provider);
+        row?.scrollIntoView({block:'nearest'});
+        $('ai-provider-'+provider)?.focus({preventScroll:true});
+      });
+    }
+  } else render();
   void refresh();
-  const provider = params.get('provider');
-  // Older links pointed at the mainland-China-only section this replaced.
-  const group = params.get('group')==='china' ? 'reach' : params.get('group');
-  if (page === 'services' && /^[a-z]+$/.test(group || '')) {
-    requestAnimationFrame(()=>$('service-group-'+group)?.scrollIntoView({block:'start'}));
-  }
-  // Older links pointed every service at the AI page.
-  if (page === 'ai' && Object.hasOwn(names,provider) && serviceCatalog[provider].category !== 'ai') {
-    location.replace('#services?provider='+encodeURIComponent(provider));
-    return;
-  }
-  if ((page === 'ai' || page === 'services') && (Object.hasOwn(names,provider) || Object.hasOwn(probeOnlyCatalog,provider))) {
-    requestAnimationFrame(()=>{
-      const card = $('ai-provider-'+provider);
-      card?.focus({preventScroll:true});
-      card?.scrollIntoView({block:'nearest'});
-    });
-  }
 }
 window.addEventListener('hashchange',renderRoute);
-document.addEventListener('isup-watch',()=>{if (followedOnly || route().parts[0]==='services') render();});
+document.addEventListener('isup-watch',()=>render());
 window.addEventListener('offline',()=>{
   request?.abort();
   request=null;
