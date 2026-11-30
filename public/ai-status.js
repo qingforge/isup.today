@@ -15,6 +15,9 @@ let reach;
 let upstream;
 let request;
 let lastRequest = 0;
+// The list and the home page need only the summary; component lists and per-probe details load with the full payload
+// when a service is opened or a service check page shows its components.
+let detailed = false;
 
 function node(tag,text,className) {
   const element = document.createElement(tag);
@@ -215,6 +218,8 @@ function buildCards(ids,heading='h2') {
         details.append(node('summary',t('aiComponents',{n:components.length-4})),...components.slice(4).map(componentRow));
         card.append(details);
       }
+    } else if (source?.componentCount) {
+      card.append(node('small',t('loading'),'components-loading'));
     } else if (source?.fetchedAt) {
       card.append(node('small',t('aiChecked',{time:formatTime(source.fetchedAt,{dateStyle:'medium',timeStyle:'short'})})));
     }
@@ -361,6 +366,7 @@ function directoryRow(id) {
     if (expanded.has(id)) expanded.delete(id);
     else expanded.add(id);
     renderDirectory();
+    if (expanded.has(id) && sources && !detailed) void refresh({force:true});
     $('service-row-'+id)?.querySelector('.dir-toggle')?.focus({preventScroll:true});
   };
   main.append(toggle,node('span',null,'dir-official'),probeCell(id),reachCell(id));
@@ -589,20 +595,26 @@ function relevant() {
   const [page,service] = route().parts;
   return ['cloud','services','region','watch'].includes(page) || (page==='network' && Object.hasOwn(serviceProfiles,service) && serviceProfiles[service].provider);
 }
-async function refresh() {
-  if (!navigator.onLine || !relevant() || request || Date.now()-lastRequest<55000) return;
+function needsDetails() {
+  const [page,service] = route().parts;
+  return expanded.size>0 || page==='network' && Object.hasOwn(serviceProfiles,service);
+}
+async function refresh({force=false}={}) {
+  if (!navigator.onLine || !relevant() || request || !force && Date.now()-lastRequest<55000) return;
   const controller=new AbortController();
   request=controller;
   lastRequest = Date.now();
   if (!sources) render();
   try {
     const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(22000)]);
-    const response = await fetch('/api/ai-status',{signal});
+    const full = needsDetails();
+    const response = await fetch(full ? '/api/ai-status' : '/api/ai-status?view=summary',{signal});
     if (!response.ok) throw Error('Unavailable');
     const body = await response.json();
     if (!Array.isArray(body.services) || !body.services.some(service=>Object.hasOwn(names,service?.id))) throw Error('Invalid response');
     if (request!==controller || !navigator.onLine) return;
     sources = new Map(body.services.filter(service=>Object.hasOwn(names,service?.id)).map(source=>[source.id,source]));
+    detailed = full;
     probeOnly = new Map((Array.isArray(body.probeOnly) ? body.probeOnly : [])
       .filter(entry=>Object.hasOwn(probeOnlyCatalog,entry?.id)).map(entry=>[entry.id,entry]));
     upstream = body.upstream && Array.isArray(body.upstream.clusters) && Array.isArray(body.upstream.unmatched) ? body.upstream : null;
@@ -642,7 +654,8 @@ function renderRoute() {
       });
     }
   } else render();
-  void refresh();
+  // Opening a service from a link needs its details now, not at the next minute.
+  void refresh({force:Boolean(sources) && !detailed && needsDetails()});
 }
 window.addEventListener('hashchange',renderRoute);
 document.addEventListener('isup-watch',()=>render());

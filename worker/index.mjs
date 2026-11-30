@@ -111,6 +111,12 @@ function incidentReaders(cache,origin,{db,budget,refreshAfter}={}) {
 // and up to two polls per host, one batch): minute 1 of every hour, and minute 31 too when OBSERVE_TOKEN raises the
 // Globalping quota. Every kind of run stays under the 50-subrequest limit.
 const serviceCron='* * * * *';
+// Batch sizes are configuration: the defaults fit the 50-subrequest limit of a Workers Free invocation; on a plan with
+// a higher limit, raising SERVICE_REFRESH_BATCH, PROBE_BATCH and REQUEST_REFRESH_BATCH scales the same code.
+const batch=(env,name,fallback)=>{
+  const value=Number(env?.[name]);
+  return Number.isInteger(value) && value>0 ? value : fallback;
+};
 async function serviceMinute(env,scheduledTime) {
   const minute=Math.floor(scheduledTime/60000);
   const alerts=env.ALERT_EVENT_COLLECTION==='true';
@@ -121,7 +127,7 @@ async function serviceMinute(env,scheduledTime) {
   }
   if (minute%2) {
     // With alerts on, six fewer probes leave room for recording them and handing deliveries to the queue.
-    const result=await runProbes(env.OBSERVATIONS,{now:scheduledTime,budget:alerts?38:44});
+    const result=await runProbes(env.OBSERVATIONS,{now:scheduledTime,budget:batch(env,'PROBE_BATCH',alerts?38:44)});
     if (alerts && !result.inconclusive) await recordMeasurementAlerts(env,'probes',probeAlertSource(result.rows),scheduledTime);
     return result;
   }
@@ -138,11 +144,27 @@ async function recordMeasurementAlerts(env,key,source,scheduledTime) {
 }
 async function refreshServices(env,scheduledTime) {
   const alerts=env.ALERT_EVENT_COLLECTION==='true';
-  const {aiIncidents,store}=incidentReaders(globalThis.caches?.default,scheduledOrigin,{db:env.OBSERVATIONS,budget:alerts?9:20,refreshAfter:60*1000});
+  const {aiIncidents,store}=incidentReaders(globalThis.caches?.default,scheduledOrigin,{db:env.OBSERVATIONS,budget:batch(env,'SERVICE_REFRESH_BATCH',alerts?9:20),refreshAfter:60*1000});
   await store.ensure(storedServices);
   await store.save();
   if (!alerts || !store.refreshed.size) return;
   await recordAlertEvents(env,scheduledTime,null,aiIncidents,{clouds:false,aiIds:[...store.refreshed]}).finally(()=>enqueueAlerts(env));
+}
+
+// The status payload without what only a service's details need: component lists and each probe behind a
+// reachability cell. A third of the size, for the directory list and the home page.
+export function summarize(payload) {
+  return {...payload,
+    services:payload.services.map(({components,...service})=>({...service,componentCount:Array.isArray(components)?components.length:0})),
+    reach:payload.reach.map(entry=>({...entry,regions:Object.fromEntries(Object.entries(entry.regions)
+      .map(([region,{results,...cell}])=>[region,cell]))})),
+  };
+}
+async function summaryResponse(full) {
+  if (full.status!==200) return full;
+  const headers=new Headers(full.headers);
+  headers.delete('Content-Length');
+  return Response.json(summarize(await full.json()),{headers});
 }
 
 async function publicIncidents(params,loadCloud) {
@@ -242,7 +264,7 @@ export default {
       return Response.json({sources},{headers:{'Cache-Control':'public, max-age=30','X-Content-Type-Options':'nosniff'}});
     }
     // Eight refreshes keep a full /api/ai-status (cloud feeds, probes, China, incidents) under 50 subrequests.
-    const {cloud,aiIncidents,ai,store,probeMap}=incidentReaders(cache,url.origin,{db:env.OBSERVATIONS,budget:8});
+    const {cloud,aiIncidents,ai,store,probeMap}=incidentReaders(cache,url.origin,{db:env.OBSERVATIONS,budget:batch(env,'REQUEST_REFRESH_BATCH',8)});
     if (url.pathname === '/api/incidents') return publicIncidents(url.searchParams,cloud);
     if (url.pathname === '/api/observe') return edgeCached(request,context,{ttl:25000,compute:()=>observeResponse(env,cloud)});
     const saved=response=>{
@@ -252,7 +274,12 @@ export default {
     // Badges sit in other sites' pages and feeds are polled; both are cached per data centre for a minute.
     if (badge) return edgeCached(request,context,{ttl:60000,compute:async ()=>saved(await statusBadge(url,cloud,ai))});
     if (feed) return edgeCached(request,context,{ttl:60000,compute:async ()=>saved(await statusFeed(url,cloud,aiIncidents))});
-    if (url.pathname === '/api/ai-status') return edgeCached(request,context,{ttl:30000,key:url.origin+'/api/ai-status',compute:async ()=>{
+    if (url.pathname === '/api/ai-status' && url.searchParams.get('view')==='summary') return summaryResponse(await fullStatus());
+    if (url.pathname === '/api/ai-status') return fullStatus();
+    return cloudStatus();
+    // The full payload is computed once per data centre and ttl; the summary is cut from it without touching D1.
+    async function fullStatus() {
+      return edgeCached(new Request(url.origin+'/api/ai-status'),context,{ttl:30000,compute:async ()=>{
       const [probes,reach]=await Promise.all([probeMap(),readReach(env.OBSERVATIONS),store.ensure(storedServices)]);
       const services = await Promise.all(Object.keys(aiSources).map(ai));
       const probeOnly = Object.entries(probeOnlyCatalog).map(([id,{name,url}])=>({id,name,url,
@@ -264,10 +291,13 @@ export default {
         ...probeOnly.map(({id,probe})=>({id,incidents:[],probe})),
       ]});
       return saved(Response.json({services,probeOnly,reach,upstream},{headers:{'Cache-Control':'public, max-age=30','X-Content-Type-Options':'nosniff'}}));
-    }});
-    const providers = await Promise.all(Object.keys(adapters).map(cloud));
-    return Response.json({providers}, {
-      headers: {'Cache-Control': 'public, max-age=45', 'X-Content-Type-Options': 'nosniff'},
-    });
+      }});
+    }
+    async function cloudStatus() {
+      const providers = await Promise.all(Object.keys(adapters).map(cloud));
+      return Response.json({providers}, {
+        headers: {'Cache-Control': 'public, max-age=45', 'X-Content-Type-Options': 'nosniff'},
+      });
+    }
   },
 };

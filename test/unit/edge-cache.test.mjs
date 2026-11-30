@@ -59,3 +59,18 @@ test('an expired entry is recomputed, and a missing cache only costs a computati
     Date.now = originalNow;
   }
 });
+
+test('the status summary drops only what a service\'s details need', async () => {
+  const {summarize} = await import('../../worker/index.mjs');
+  const payload = {
+    services: [{id: 'npm', state: 'minor', components: [{name: 'Publishing', status: 'degraded_performance'}, {name: 'Install', status: 'operational'}]}],
+    probeOnly: [{id: 'oracle'}],
+    reach: [{id: 'npm', regions: {eu: {state: 'reachable', reachable: 2, total: 2, results: [{city: 'Frankfurt'}]}}}],
+    upstream: {clusters: [], unmatched: []},
+  };
+  const summary = summarize(payload);
+  assert.deepEqual(summary.services[0], {id: 'npm', state: 'minor', componentCount: 2});
+  assert.deepEqual(summary.reach[0].regions.eu, {state: 'reachable', reachable: 2, total: 2});
+  assert.deepEqual([summary.probeOnly, summary.upstream], [payload.probeOnly, payload.upstream]);
+  assert.equal(payload.services[0].components.length, 2, 'the full payload is left intact');
+});
