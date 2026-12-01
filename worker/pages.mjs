@@ -6,6 +6,7 @@ import {serviceProfiles} from '../public/service-profiles.js';
 import {regionIds} from '../public/region-history.js';
 import {baseLanguage,defaultLanguage,languageIds,languageOf,languages,siteRegions} from '../public/registry.js';
 import {incidentIdFromPath,incidentPath} from '../public/incident-path.js';
+import {message} from './messages.mjs';
 
 export const origin = 'https://isup.today';
 const site = 'isup.today';
@@ -221,6 +222,15 @@ export async function pageResponse(request, env, {loadCloud} = {}) {
     .on('title', {element: element => element.setInnerContent(fullTitle)})
     .on('meta[name="description"]', {element: element => element.setAttribute('content', description)})
     .on('head', {element: element => element.append(head, {html: true})})
+    // The shell's interface text, in the page's language (public/shell.js applies the same strings in the browser), so
+    // the first paint, crawlers and readers without JavaScript get the language the page is served in.
+    // data-copy-initial* marks text that scripts replace later but that the first paint should still show translated.
+    .on('[data-copy], [data-copy-initial]', {element: element => element.setInnerContent(message(lang,
+      element.getAttribute('data-copy') ?? element.getAttribute('data-copy-initial')))})
+    .on('[data-copy-placeholder], [data-copy-initial-placeholder]', {element: element => element.setAttribute('placeholder', message(lang,
+      element.getAttribute('data-copy-placeholder') ?? element.getAttribute('data-copy-initial-placeholder')))})
+    .on('[data-copy-aria-label], [data-copy-initial-aria-label]', {element: element => element.setAttribute('aria-label', message(lang,
+      element.getAttribute('data-copy-aria-label') ?? element.getAttribute('data-copy-initial-aria-label')))})
     .transform(shell);
   const headers = new Headers(rewritten.headers);
   headers.set('Content-Type', 'text/html; charset=utf-8');

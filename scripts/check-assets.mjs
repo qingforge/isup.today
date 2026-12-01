@@ -4,7 +4,8 @@
 //  2. the service worker precache list covers every module reachable from index.html and only lists existing files;
 //  3. the service worker cache name equals a content hash of the precached files (run with --fix to update it);
 //  4. every /data/*.json path written in a module exists;
-//  5. both i18n dictionaries have the same keys, no key twice, and contain every key referenced by data-copy* attributes.
+//  5. every i18n dictionary has English's keys, no key twice, plural forms its language has, and every key referenced by
+//     data-copy* attributes.
 import {createHash} from 'node:crypto';
 import {existsSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import {dirname, join, relative} from 'node:path';
@@ -122,7 +123,18 @@ for (const id of languageIds) {
     if (!categories.includes(match[1])) errors.push(`i18n: ${id}.json has "${key}", but ${id} has no "${match[1]}" plural form`);
   }
 }
-for (const match of html.matchAll(/data-copy(?:-placeholder|-aria-label)?="([^"]+)"/g)) {
+// The Worker translates the shell's text through these attributes (worker/pages.mjs), so any interface text written
+// in index.html must carry one; otherwise readers of every other language get it untranslated on first paint.
+const han = /\p{Script=Han}/u;
+for (const [, tag, attributes, text] of html.replace(/<head>[\s\S]*?<\/head>/, '').matchAll(/<([a-z][\w-]*)([^>]*)>([^<]*)/g)) {
+  const has = name => new RegExp(`data-copy(?:-initial)?${name}=`).test(attributes);
+  if (han.test(text) && !has('')) errors.push(`index.html: <${tag}> text "${text.trim().slice(0, 30)}" has no data-copy key`);
+  for (const [, name] of attributes.matchAll(/\s(aria-label|placeholder)="([^"]*)"/g)) {
+    const value = new RegExp(`\\s${name}="([^"]*)"`).exec(attributes)[1];
+    if (han.test(value) && !has('-' + name)) errors.push(`index.html: <${tag}> ${name} "${value.slice(0, 30)}" has no data-copy-${name} key`);
+  }
+}
+for (const match of html.matchAll(/data-copy(?:-initial)?(?:-placeholder|-aria-label)?="([^"]+)"/g)) {
   if (!Object.hasOwn(en, match[1])) errors.push(`i18n: index.html uses unknown key "${match[1]}"`);
 }
 

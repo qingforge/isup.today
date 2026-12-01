@@ -41,6 +41,21 @@ test('routes get their own server-rendered title, canonical and Open Graph tags'
   }
 });
 
+test('the shell is written in the language it is served in, before any script runs', async ({request, browser}) => {
+  for (const [lang, label] of [['en', 'Network tools'], ['es', 'Herramientas de red'], ['zh', '网络工具']]) {
+    const html = await (await request.get('/?lang=' + lang)).text();
+    expect(html).toContain(`data-copy="tools">${label}<`);
+    if (lang !== 'zh') expect(html).not.toMatch(/\p{Script=Han}/u);
+  }
+  // Without JavaScript the page still reads in the visitor's language.
+  const context = await browser.newContext({javaScriptEnabled: false, locale: 'es-ES', extraHTTPHeaders: {'Accept-Language': 'es-ES,es;q=0.9'}});
+  const page = await context.newPage();
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+  await expect(page.locator('#watchLink')).toHaveAttribute('aria-label', /Seguimiento/);
+  await context.close();
+});
+
 test('robots.txt and sitemap.xml are real files', async ({request}) => {
   const robots = await request.get('/robots.txt');
   expect(robots.headers()['content-type']).toContain('text/plain');

@@ -1188,6 +1188,7 @@
   "relayNoSources": "Desconocido · Ninguna lista disponible",
   "relayNoMatch": "Desconocido · Sin coincidencias en las listas disponibles",
   "runCoreHosts": "Comprobar {n} hosts principales",
+  "runAllChecks": "Ejecutar todas las comprobaciones",
   "runAllHosts": "Comprobación completa ({n} hosts + DNS / WebRTC)",
   "directoryRowRange": "Mostrando {start}–{end} de {n}",
   "directChecksCount": "{n} comprobaciones directas",

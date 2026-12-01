@@ -1188,6 +1188,7 @@
   "relayNoSources": "Unknown · All lists unavailable",
   "relayNoMatch": "Unknown · No match in available lists",
   "runCoreHosts": "Check {n} core hosts",
+  "runAllChecks": "Run all checks",
   "runAllHosts": "Run full check ({n} hosts + DNS / WebRTC)",
   "directoryRowRange": "Showing {start}–{end} of {n}",
   "directChecksCount": "{n} direct checks",

@@ -1183,6 +1183,7 @@
   "relayNoSources": "名单均不可用，无法确认",
   "relayNoMatch": "可用名单未命中，仍无法确认",
   "runCoreHosts": "检测核心 {n} 站",
+  "runAllChecks": "一键全部检测",
   "runAllHosts": "一键全部检测（{n} 站 + DNS / WebRTC）",
   "directoryRowRange": "显示 {start}–{end}，共 {n} 项",
   "directChecksCount": "{n} 项直测",
