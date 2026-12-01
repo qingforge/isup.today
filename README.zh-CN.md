@@ -22,7 +22,7 @@
 | ☁️ **云服务状态** | AWS、Azure、Google Cloud、Cloudflare、阿里云、腾讯云的官方来源，配世界地图、区域详情和 30 天存档。 |
 | 🤖 **AI 服务** | Anthropic、OpenAI、Google AI / Vertex、DeepSeek、Amazon Bedrock、Mistral、Cohere、Groq、Perplexity、Together AI、Hugging Face 的官方状态与组件。 |
 | 🧱 **开发者与基础设施** | 另外 33 项服务，分六组：云主机与 GPU 算力（DigitalOcean、Linode、OVHcloud、Scaleway、Hetzner、IBM Cloud、CoreWeave、Nebius、Lambda）、代码托管与软件包（GitHub、GitLab、Bitbucket、npm、PyPI、Docker Hub）、部署平台与数据库（Vercel、Netlify、Render、Fly.io、Heroku、Supabase、MongoDB Atlas）、CDN、存储与证书（Akamai、Let's Encrypt、Wasabi、Cloudinary）、监控与可观测（Sentry、Grafana Cloud、New Relic）、通信与协作（Slack、Zoom、Discord、Twilio）。服务目录在 `public/service-catalog.js`。 |
-| 📡 **独立探测** | Worker 每两分钟从 Cloudflare 边缘请求一次每个服务的公开 API 端点：收到 500 以下的 HTTP 响应即视为可达，连续两次失败判定为不可达；如果一轮里大多数探测同时失败，则视为我方问题，不计入。卡片上显示延迟和最近 60 次探测的可达率，并标出官方尚未通报的故障。另有 9 家没有可读取官方状态的厂商（Oracle Cloud、华为云、火山引擎、百度智能云、金山云、Fastly、Vultr、Datadog、Stripe）只靠独立探测。 |
+| 📡 **独立探测** | Worker 每两分钟从 Cloudflare 边缘请求一次每个服务的公开 API 端点：收到 500 以下的 HTTP 响应即视为可达，连续两次失败判定为不可达；如果一轮里大多数探测同时失败，则视为我方问题，不计入。卡片上显示延迟、最近 60 次探测的可达率，以及探测所在的 Cloudflare 数据中心（由响应的 `cf-ray` 得出），并标出官方尚未通报的故障。另有 9 家没有可读取官方状态的厂商（Oracle Cloud、华为云、火山引擎、百度智能云、金山云、Fastly、Vultr、Datadog、Stripe）只靠独立探测。 |
 | 🌐 **各地区可达性** | Globalping 在北美、南美、欧洲、中东与非洲、亚洲、大洋洲和中国大陆各派 2 个探针，请求 11 个全球开发者常用地址：GitHub、raw.githubusercontent.com、npm、PyPI、Docker Hub、Hugging Face、OpenAI / Anthropic / Gemini API、GitLab 和 Vercel。每小时一次，配置 Globalping token 后每 30 分钟一次。服务页以“地址 × 地区”矩阵展示，单元格可查看每个探针的城市、网络和响应；卡片会概括哪些地区无法访问；如果某地区的可达探针全部返回 HTTP 403，会标注“可能受地区限制”。 |
 | 🔗 **可能的上游关联** | 当某个服务自己的通报点名了云厂商或其区域代码（如“AWS me-central-1”“us-central1”），且该厂商在那里有进行中的事件；或者服务的问题出现在云厂商事件开始前 30 分钟到开始后 2 小时之间，服务页、卡片和首页都会显示这条关联及其依据。不对“谁托管在哪里”做任何假设，时间上的重合也会明确标注。 |
 | ⭐ **我的技术栈** | 在卡片上关注服务，然后把服务页切换到“我关注的”，就只看自己的技术栈。关注的服务如果独立探测连续失败而官方未通报，在关注列表和徽章里会显示“探测不可达”。独立探测连续两次失败、或某个地址在某个地区连续两次测量都无法访问时，会通过所有已启用的渠道提醒关注者，恢复时也会再提醒一次。 |
@@ -130,7 +130,7 @@ npm run dev                # http://localhost:8787
 
 - 新增页面时，同时更新 `public/routes.js`（客户端）和 `worker/pages.mjs`（服务端与站点地图）。`test/unit/routing.test.mjs` 会检查站点地图中的每条路径都能解析。
 - 事件永久链接为 `/incidents/<厂商>/<编号>`。编号含 `:`、`/` 等保留字符时（例如 AWS ARN）使用 `/incidents/<厂商>/~<base64url>`。链接中不会出现 `%3A`、`%2F`，因为边缘 URL 规范化曾把它们改写成重定向循环。旧的 `/incidents/<厂商>%3A<编号>` 链接会一次 301 到新格式。
-- 页面默认英文。带 `?lang=<id>` 或 `Accept-Language` 偏好中文、西班牙语时返回对应语言（响应带 `Vary: Accept-Language`），每种语言都有标题、描述和 `hreflang`。提醒消息以英文或中文发送。
+- 页面默认英文。带 `?lang=<id>` 或 `Accept-Language` 偏好中文、西班牙语时返回对应语言（响应带 `Vary: Accept-Language`），每种语言都有标题、描述和 `hreflang`。Worker 按返回的语言写好页面外壳的文案（`data-copy*` 属性，与浏览器使用同一套字典），首屏和不运行 JavaScript 的读者无需等待翻译。提醒消息使用订阅者的界面语言发送。复数形式遵循 `Intl.PluralRules`（`key` 为 other 形式，旁边可有 `key_one`、`key_few` 等）。
 
 ### 📐 数据口径
 
@@ -160,6 +160,7 @@ npm run dev                # http://localhost:8787
 | `GET /api/observe` | 独立观测线索 |
 | `GET /api/ip-lists?ip=66.249.66.1` | Tor、Mullvad、Apple 私密转送、Googlebot、Bingbot、Spamhaus DROP 名单的匹配结果、新鲜度和命中网段；命中 Apple 私密转送时附带 Apple 公布的国家、地区和城市 |
 | `GET /api/tools/geofeed?ip=104.22.0.1` | 网络运营商自行声明的位置（RFC 8805 geofeed），通过登记机构 RDAP 记录中的 RFC 9877 链接或 RFC 9092 备注找到 |
+| `GET /api/vantage` | 实验：每个 Cloudflare 位置提示（location hint）一个 Durable Object，在每小时第 15、45 分钟探测与地区可达性矩阵相同的主机，并给出各自实际运行的数据中心 |
 | `GET /api/health` | Worker 的 Globalping 额度快照与提醒链路状态（不发送任何内容，也不返回投递地址） |
 | `GET /api/tools/rdap?target=example.com` · `GET /api/tools/bgp?target=AS13335` | 域名登记 · IP、前缀或 ASN 的路由 |
 | `GET /feed.xml` | 全部事件的 RSS；关注页会生成按关注对象筛选的 `?w=…` 订阅地址 |
