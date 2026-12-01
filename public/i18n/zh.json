@@ -523,6 +523,8 @@
   "probeUnreported": "独立探测连续失败，但官方状态页暂未通报。",
   "probeConfirms": "官方已通报，独立探测也确认无法访问。",
   "probeOnlyDown": "独立探测连续失败，该厂商没有可读取的官方状态。",
+  "probeFromColo": "探测点 Cloudflare {colo}",
+  "probeVantageColo": "探测只来自一个地点：Cloudflare 的 {colo} 数据中心（机场代码）。失败只说明从那里无法访问，不一定全球都无法访问。",
   "probeVantage": "从 Cloudflare 边缘发起的探测",
   "serviceGroup_probe": "仅独立探测",
   "aiReportedHint": "该来源公开了事件，但没有给出严重程度。",

@@ -4,6 +4,7 @@ import {aiSources} from './ai-status.mjs';
 import {serviceStore,storedServices} from './service-store.mjs';
 import {readProbes,runProbes} from './service-probes.mjs';
 import {readReach,runRegionProbes} from './region-probes.mjs';
+import {runVantageProbes,vantageResponse} from './vantage.mjs';
 import {upstreamLinks} from './upstream.mjs';
 import {edgeCached} from './edge-cache.mjs';
 import {summarize} from './status-summary.mjs';
@@ -110,7 +111,8 @@ function incidentReaders(cache,origin,{db,budget,refreshAfter}={}) {
 // on, two D1 statements per service plus the queue hand-off. Odd minutes run the independent edge probes: one read,
 // one fetch per probe and one batch, except the minutes that measure regional reachability instead (one read, a POST
 // and up to two polls per host, one batch): minute 1 of every hour, and minute 31 too when OBSERVE_TOKEN raises the
-// Globalping quota. Every kind of run stays under the 50-subrequest limit.
+// Globalping quota. Minutes 15 and 45 run the multi-region cloud-edge experiment instead of edge probes
+// (worker/vantage.mjs: one read, one call per location, one batch). Every kind of run stays under the 50-subrequest limit.
 const serviceCron='* * * * *';
 // Batch sizes are configuration: the defaults fit the 50-subrequest limit of a Workers Free invocation; on a plan with
 // a higher limit, raising SERVICE_REFRESH_BATCH, PROBE_BATCH and REQUEST_REFRESH_BATCH scales the same code.
@@ -126,6 +128,7 @@ async function serviceMinute(env,scheduledTime) {
     if (alerts && result.measured) await recordMeasurementAlerts(env,'regions',regionAlertSource(result.rows),scheduledTime);
     return result;
   }
+  if (minute%30===15 && env.VANTAGE) return runVantageProbes(env,{now:scheduledTime});
   if (minute%2) {
     // With alerts on, six fewer probes leave room for recording them and handing deliveries to the queue.
     const result=await runProbes(env.OBSERVATIONS,{now:scheduledTime,budget:batch(env,'PROBE_BATCH',alerts?38:44)});
@@ -201,6 +204,7 @@ export default {
     if (url.pathname==='/api/alerts/telegram/update') return telegramUpdate(request,env);
     if (/^\/api\/alerts\/(webhook|email|telegram|push)$/.test(url.pathname)) return alertSubscription(request,env);
     if (url.pathname==='/api/health') return siteHealth(request,env,context);
+    if (url.pathname==='/api/vantage') return edgeCached(request,context,{ttl:60000,compute:()=>vantageResponse(env.OBSERVATIONS)});
     if (url.pathname==='/api/services/suggest') return serviceSuggestion(request,env);
     if (url.pathname==='/api/provider-votes') return providerVotes(request,env);
     if (url.pathname === '/api/shares' || url.pathname.startsWith('/api/shares/')) return shareRequest(request,env);
@@ -293,3 +297,6 @@ export default {
     }
   },
 };
+
+// The Durable Object class behind the multi-region probe experiment (bound as VANTAGE in wrangler.jsonc).
+export {VantageProbe} from './vantage.mjs';

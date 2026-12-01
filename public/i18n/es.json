@@ -527,6 +527,8 @@
   "probeUnreported": "Las sondas independientes siguen fallando, pero la página de estado oficial no informa de nada.",
   "probeConfirms": "Informado oficialmente, y las sondas independientes confirman que no es accesible.",
   "probeOnlyDown": "Las sondas independientes siguen fallando; este proveedor no publica un estado oficial legible.",
+  "probeFromColo": "desde Cloudflare {colo}",
+  "probeVantageColo": "Sondeado desde un solo lugar: el centro de datos {colo} de Cloudflare (un código de aeropuerto). Un fallo significa que el servicio no era accesible desde allí, no necesariamente desde todas partes.",
   "probeVantage": "Sondeado desde el borde de Cloudflare",
   "serviceGroup_probe": "Solo sondas independientes",
   "aiReportedHint": "Esta fuente publicó un incidente sin indicar su gravedad.",

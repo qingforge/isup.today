@@ -106,3 +106,20 @@ test('the probe minute stays inside the subrequest limit', async () => {
     globalThis.fetch = originalFetch;
   }
 });
+
+test('each run records the Cloudflare data centre its answers name, and the summary says where probes came from', async () => {
+  const db = fakeD1();
+  const ray = colo => async () => new Response('x', {status: 200, headers: colo ? {'cf-ray': '8f1a2b3c4d5e6f70-' + colo} : {}});
+  const targets = {a: 'https://a', b: 'https://b', c: 'https://c'};
+  const answers = {'https://a': 'FRA', 'https://b': 'FRA', 'https://c': null};
+  const fetcher = url => ray(answers[url])();
+  const first = await runProbes(db, {targets, fetcher, now: 1_000_000});
+  assert.equal(first.colo, 'FRA');
+  assert.deepEqual(JSON.parse(db.rows.get('c').history)[0].slice(3), ['FRA'], 'a run names one place for all its probes');
+  answers['https://a'] = answers['https://b'] = 'AMS';
+  await runProbes(db, {targets, fetcher, now: 1_120_000});
+  const summary = probeSummary(db.rows.get('a'), 1_130_000);
+  assert.deepEqual([summary.colo, summary.colos], ['AMS', 2]);
+  // Older rows without a data centre read as before.
+  assert.equal(probeSummary({checked_at: 0, ok: 1, fails: 0, history: '[[1,10,200]]'}, 1).colo, undefined);
+});

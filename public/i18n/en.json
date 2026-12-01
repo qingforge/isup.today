@@ -527,6 +527,8 @@
   "probeUnreported": "Independent probes keep failing, but the official status page reports nothing.",
   "probeConfirms": "Officially reported, and independent probes confirm it cannot be reached.",
   "probeOnlyDown": "Independent probes keep failing; this provider publishes no readable official status.",
+  "probeFromColo": "from Cloudflare {colo}",
+  "probeVantageColo": "Probed from one place: Cloudflare's {colo} data centre (an airport code). A failure means the service could not be reached from there, not necessarily everywhere.",
   "probeVantage": "Probed from Cloudflare's edge",
   "serviceGroup_probe": "Independent probes only",
   "aiReportedHint": "This source published an incident without a severity.",

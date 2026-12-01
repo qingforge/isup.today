@@ -73,8 +73,11 @@ function probeLine(probe) {
   else parts.push(t('probeFailedRun',{n:probe.fails,reason:probeReason(probe),
     time:formatTime(probe.since || probe.checkedAt,{timeStyle:'short'})}));
   if (probe.samples) parts.push(t('probeUptime',{n:probe.samples,pct:Math.round(probe.uptime*1000)/10}));
+  // Where the probe ran: one Cloudflare data centre, named by its airport code, so a failure reads as "from there".
+  if (probe.colo) parts.push(t('probeFromColo',{colo:probe.colo}));
   const detail = node('small',parts.join(' · '),'probe-detail');
-  detail.title = t('probeVantage')+' · '+formatTime(probe.checkedAt,{dateStyle:'medium',timeStyle:'short'});
+  detail.title = (probe.colo ? t('probeVantageColo',{colo:probe.colo}) : t('probeVantage'))+' · '+
+    formatTime(probe.checkedAt,{dateStyle:'medium',timeStyle:'short'});
   line.append(detail);
   return line;
 }
