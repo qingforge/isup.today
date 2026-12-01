@@ -1,5 +1,5 @@
 import {route} from './routes.js';
-import {baseLanguage} from './registry.js';
+import {baseLanguage,defaultLanguage} from './registry.js';
 import {followedKeys,isFollowed,t,toggleFollow} from './shell.js';
 import {feedFilterLimit,feedTokenLimit,targetForKey,watchBadgeStyles,watchServices,watchState,watchTargets} from './watch-targets.js';
 import {mountWatchAlerts} from './watch-alerts.js';
@@ -23,8 +23,8 @@ const alerts=mountWatchAlerts(()=>({
   targets:followedTargets().map(target=>target.key),
   conditions:preferences,
   zone:Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
-  // Alert messages are written in English and Chinese.
-  lang:baseLanguage(document.documentElement.lang)==='zh'?'zh':'en',
+  // Alerts are written in the interface language.
+  lang:baseLanguage(document.documentElement.lang) || defaultLanguage,
 }));
 
 function node(tag,content,className) {

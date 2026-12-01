@@ -2,6 +2,7 @@ import {route} from './routes.js';
 import {serviceProfiles} from './service-profiles.js';
 import {areas} from './region-classification.js';
 import {probeOnlyCatalog,serviceCatalog,serviceCategories,serviceHref} from './service-catalog.js';
+import {translate} from './translate.js';
 import {baseLanguage,cloudName,cloudProviders,defaultLanguage,languageIds,languageOf,languages,pickLanguage,siteRegionIds} from './registry.js';
 
 const $ = id => document.getElementById(id);
@@ -49,10 +50,9 @@ idle(() => {
   for (const id of languageIds) if (id !== preferredLanguage()) void loadDictionary(id).catch(() => {});
 });
 export function t(key, values = {}) {
-  const dictionary = dictionaries.get(baseLanguage(document.documentElement.lang)) || dictionaries.values().next().value;
-  const fallback = dictionaries.get(defaultLanguage) || {};
-  const template = (values.n === 1 && (dictionary[key + '_one'] || fallback[key + '_one'])) || dictionary[key] || fallback[key] || key;
-  return template.replace(/\{(\w+)\}/g, (match, name) => values[name] ?? match);
+  const lang = baseLanguage(document.documentElement.lang);
+  const dictionary = dictionaries.get(lang) || dictionaries.values().next().value;
+  return translate({dictionary, lang: lang || defaultLanguage, fallback: dictionaries.get(defaultLanguage), fallbackLang: defaultLanguage}, key, values);
 }
 export function timeZonePreference() {
   return settings.time === 'UTC' ? 'UTC' : undefined;

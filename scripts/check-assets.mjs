@@ -98,6 +98,7 @@ if (current !== version) {
 const {defaultLanguage, languageIds} = await import(new URL('../public/registry.js', import.meta.url));
 const dictionaries = Object.fromEntries(languageIds.map(id => [id, JSON.parse(read(`i18n/${id}.json`))]));
 const en = dictionaries[defaultLanguage];
+const pluralSuffix = /_(zero|one|two|few|many)$/;
 // JSON.parse keeps the last of two equal keys, so a reused key silently replaces an existing string.
 for (const id of languageIds) {
   const file = `i18n/${id}.json`;
@@ -108,7 +109,18 @@ for (const id of languageIds) {
   }
   if (id === defaultLanguage) continue;
   for (const key of Object.keys(dictionaries[id])) if (!Object.hasOwn(en, key)) errors.push(`i18n: ${defaultLanguage}.json missing "${key}"`);
-  for (const key of Object.keys(en)) if (!key.endsWith('_one') && !Object.hasOwn(dictionaries[id], key)) errors.push(`i18n: ${id}.json missing "${key}"`);
+  for (const key of Object.keys(en)) if (!pluralSuffix.test(key) && !Object.hasOwn(dictionaries[id], key)) errors.push(`i18n: ${id}.json missing "${key}"`);
+}
+// Plural variants ("key_one", "key_few"...) need their "other" form ("key"), and only categories the language has.
+for (const id of languageIds) {
+  const categories = new Intl.PluralRules(id).resolvedOptions().pluralCategories;
+  for (const key of Object.keys(dictionaries[id])) {
+    const match = pluralSuffix.exec(key);
+    if (!match) continue;
+    const base = key.slice(0, -match[0].length);
+    if (!Object.hasOwn(dictionaries[id], base)) errors.push(`i18n: ${id}.json has "${key}" without "${base}"`);
+    if (!categories.includes(match[1])) errors.push(`i18n: ${id}.json has "${key}", but ${id} has no "${match[1]}" plural form`);
+  }
 }
 for (const match of html.matchAll(/data-copy(?:-placeholder|-aria-label)?="([^"]+)"/g)) {
   if (!Object.hasOwn(en, match[1])) errors.push(`i18n: index.html uses unknown key "${match[1]}"`);
