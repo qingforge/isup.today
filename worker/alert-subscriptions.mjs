@@ -1,3 +1,5 @@
+import {message as text} from './messages.mjs';
+import {languageIds} from '../public/registry.js';
 import {targetForKey} from '../public/watch-targets.js';
 import {deliverWebhook,parseWebhook,sealWebhook} from './alert-webhook.mjs';
 import {alertHash,destinationFingerprint,sealDestination,storageKey} from './alert-secrets.mjs';
@@ -18,7 +20,7 @@ function settingsFrom(value) {
   const conditions=value.conditions;
   if (!conditionKeys.every(key=>typeof conditions?.[key]==='boolean') ||
       !durationPattern.test(conditions.start) || !durationPattern.test(conditions.end) ||
-      typeof value.zone!=='string' || value.zone.length>80 || !['zh','en'].includes(value.lang)) return null;
+      typeof value.zone!=='string' || value.zone.length>80 || !languageIds.includes(value.lang)) return null;
   let zone;
   try { zone=new Intl.DateTimeFormat('en',{timeZone:value.zone}).resolvedOptions().timeZone; }
   catch { return null; }
@@ -201,8 +203,7 @@ export async function alertSubscription(request,env,fetcher=fetch) {
         return json({error:'watchAlertRateLimit'},429,{'Retry-After':'60'});
       }
       await saveChallenge(db,subscriber,kind,challenge,destination,digest,settings);
-      const message=settings.lang==='zh' ? 'isup.today · 验证邮件提醒\n\n在关注与提醒页面输入以下验证码，15 分钟内有效。\n\n'+code :
-        'isup.today · Verify email alerts\n\nEnter this code on the Watch & alerts page within 15 minutes.\n\n'+code;
+      const message=text(settings.lang,'alertVerifyEmail',{code});
       if (!(await sendEmail(env,address,message,'verify/'+challenge,fetcher)).ok) {
         await db.prepare('DELETE FROM alert_confirmations WHERE subscriber=? AND kind=? AND challenge=?')
           .bind(subscriber,kind,challenge).run();
@@ -219,8 +220,7 @@ export async function alertSubscription(request,env,fetcher=fetch) {
     }
     const occupied=await db.prepare("SELECT subscriber FROM alert_channels WHERE kind='webhook' AND destination_hash=?").bind(fingerprint).first();
     if (occupied && occupied.subscriber!==subscriber) return json({error:'watchAlertDestinationUsed'},409);
-    const message=settings.lang==='zh' ? 'isup.today · Webhook 测试\n此群将接收你订阅的状态提醒。' :
-      'isup.today · Webhook test\nThis channel will receive the status alerts you subscribe to.';
+    const message=text(settings.lang,'alertWebhookTest');
     if (!(await deliverWebhook(webhook,message,fetcher)).ok) return json({error:'watchAlertTestFailed'},502);
     const encrypted=await sealWebhook(storageKey(env),subscriber,webhook);
     await saveChannel(db,subscriber,kind,encrypted,fingerprint,settings);

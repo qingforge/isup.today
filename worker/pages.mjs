@@ -4,8 +4,9 @@
 // - legacy incident permalinks ("/incidents/vendor:id") redirect to the colon-free form.
 import {serviceProfiles} from '../public/service-profiles.js';
 import {regionIds} from '../public/region-history.js';
-import {baseLanguage,defaultLanguage,languageIds,languageOf,languages,siteRegions} from '../public/registry.js';
+import {baseLanguage,defaultLanguage,languageIds,languageOf,languages,localName,siteRegions,subRegionParent,subRegions} from '../public/registry.js';
 import {incidentIdFromPath,incidentPath} from '../public/incident-path.js';
+import {message} from './messages.mjs';
 
 export const origin = 'https://isup.today';
 const site = 'isup.today';
@@ -69,12 +70,12 @@ const toolNamesEn = {ip: 'IP ownership', dns: 'DNS lookup', gdns: 'Global DNS', 
 const mineNames = {exit: {zh: '本机出口', en: 'My egress', es: 'Mi salida'}, speed: {zh: '测速', en: 'Speed test', es: 'Test de velocidad'},
   leak: {zh: '泄露检测', en: 'Leak test', es: 'Prueba de fugas'}, device: {zh: '设备信息', en: 'Device details', es: 'Datos del dispositivo'},
   dir: {zh: '主机与目录', en: 'Hosts & directory', es: 'Hosts y directorio'}};
-const regionNames = {...Object.fromEntries(siteRegions.map(region=>[region.id,region.names])),
+const regionNames = {...Object.fromEntries([...siteRegions, ...subRegions].map(region=>[region.id,region.names])),
   global: {zh: '全球', en: 'Global', es: 'Global'}, unspecified: {zh: '未注明区域', en: 'Unspecified region', es: 'Región no especificada'}};
 
 // The base page's metadata with a title per language ({zh, en, es}); a language without one keeps the English title.
-const named = (base, names) => Object.fromEntries(Object.entries(base).map(([lang, entry]) => [lang, {...entry, title: names[lang] || names.en}]));
-const suffixed = (names, suffixes) => Object.fromEntries(Object.keys(suffixes).map(lang => [lang, (names[lang] || names.en) + suffixes[lang]]));
+const named = (base, names) => Object.fromEntries(Object.entries(base).map(([lang, entry]) => [lang, {...entry, title: localName(names, lang)}]));
+const suffixed = (names, suffixes) => Object.fromEntries(Object.keys(suffixes).map(lang => [lang, localName(names, lang) + suffixes[lang]]));
 
 // Returns {key, meta, indexable} for a known page route, or null.
 export function pageRoute(pathname) {
@@ -85,9 +86,9 @@ export function pageRoute(pathname) {
   if (path === '/status/services') return {key: 'services', meta: meta.services, indexable: true};
   if (path === '/status/maintenance') return {key: 'maint', meta: meta.maint, indexable: true};
   if (path === '/status/incidents') return {key: 'incidents', meta: meta.incidents, indexable: true};
-  let match = /^\/status\/region\/([a-z]+)$/.exec(path);
-  if (match && regionIds.includes(match[1])) {
-    const names = suffixed(regionNames[match[1]], {zh: ' · 区域状态', en: ' · Regional status', es: ' · Estado regional'});
+  let match = /^\/status\/region\/([a-z]+)(?:\/([a-z]+))?$/.exec(path);
+  if (match && regionIds.includes(match[1]) && (!match[2] || subRegionParent(match[2]) === match[1])) {
+    const names = suffixed(regionNames[match[2] || match[1]], {zh: ' · 区域状态', en: ' · Regional status', es: ' · Estado regional'});
     return {key: 'region', meta: named(meta.region, names), indexable: true};
   }
   if (path === '/check') return {key: 'network', meta: meta.network, indexable: true};
@@ -120,6 +121,7 @@ export function pageRoute(pathname) {
 export const sitemapPaths = [
   '/', '/status/incidents', '/status/maintenance', '/status/ai', '/status/services', '/status/observe',
   ...regionIds.filter(id => id !== 'unspecified').map(id => '/status/region/' + id),
+  ...subRegions.map(({id, parent}) => '/status/region/' + parent + '/' + id),
   '/check', '/check/split/country', '/check/split/major', ...Object.keys(serviceProfiles).map(id => '/check/' + id), '/check/rules',
   '/me', '/me/leak', '/me/speed', '/me/device',
   ...Object.keys(toolNames).filter(id => id !== 'ping').map(id => '/tools/' + id),
@@ -201,7 +203,7 @@ export async function pageResponse(request, env, {loadCloud} = {}) {
   }
   const page = pageRoute(url.pathname);
   const lang = pageLanguage(url, request.headers.get('Accept-Language') || '');
-  let {title, description} = (page?.meta ?? meta.notfound)[lang] ?? (page?.meta ?? meta.notfound).en;
+  let {title, description} = (page?.meta ?? meta.notfound)[lang] ?? (page?.meta ?? meta.notfound)[defaultLanguage];
   if (page?.incident) {
     const event = await incidentTitle(page.incident, loadCloud);
     if (event?.title) {
@@ -221,6 +223,15 @@ export async function pageResponse(request, env, {loadCloud} = {}) {
     .on('title', {element: element => element.setInnerContent(fullTitle)})
     .on('meta[name="description"]', {element: element => element.setAttribute('content', description)})
     .on('head', {element: element => element.append(head, {html: true})})
+    // The shell's interface text, in the page's language (public/shell.js applies the same strings in the browser), so
+    // the first paint, crawlers and readers without JavaScript get the language the page is served in.
+    // data-copy-initial* marks text that scripts replace later but that the first paint should still show translated.
+    .on('[data-copy], [data-copy-initial]', {element: element => element.setInnerContent(message(lang,
+      element.getAttribute('data-copy') ?? element.getAttribute('data-copy-initial')))})
+    .on('[data-copy-placeholder], [data-copy-initial-placeholder]', {element: element => element.setAttribute('placeholder', message(lang,
+      element.getAttribute('data-copy-placeholder') ?? element.getAttribute('data-copy-initial-placeholder')))})
+    .on('[data-copy-aria-label], [data-copy-initial-aria-label]', {element: element => element.setAttribute('aria-label', message(lang,
+      element.getAttribute('data-copy-aria-label') ?? element.getAttribute('data-copy-initial-aria-label')))})
     .transform(shell);
   const headers = new Headers(rewritten.headers);
   headers.set('Content-Type', 'text/html; charset=utf-8');

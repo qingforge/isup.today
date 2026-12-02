@@ -7,7 +7,7 @@
 // Episodes come from each target's history, so an event keeps the same id, title and times from start to end, and a
 // repeated check does not look like an update. Only the latest episode of each target is reported.
 import {reachRegions,reachTargets,serviceCatalog,serviceHref} from '../public/service-catalog.js';
-import {siteRegions} from '../public/registry.js';
+import {fromRegion,message} from './messages.mjs';
 
 const parse = value=>{
   try { return JSON.parse(value) || []; } catch { return []; }
@@ -44,7 +44,7 @@ export function probeAlertSource(rows) {
     const started = iso(history[episode.start][0]);
     incidents.push({
       id:'probe:' + row.id + ':' + history[episode.start][0],ai:row.id,kind:'incident',active:episode.active,
-      title:service.name + ': independent probes cannot reach it',titleZh:service.name + '：独立探测连续无法访问',
+      ...localized('alertProbeUnreachable',{service:service.name}),
       startedAt:started,updatedAt:started,...(episode.active ? {} : {endedAt:iso(history[episode.end + 1][0])}),
       summary:'',services:[],regions:[],locations:[],url:page(serviceHref(row.id)),
     });
@@ -53,9 +53,13 @@ export function probeAlertSource(rows) {
 }
 
 const regionBlocked = ([,reachable,total])=>total > 0 && reachable === 0;
-// Region names as they read inside a sentence ("cannot be reached from the Middle East & Africa").
-const regionNames = {...Object.fromEntries(siteRegions.map(region=>[region.id,[region.id==='mea' ? 'the ' + region.names.en : region.names.en,region.names.zh]])),
-  cn:['mainland China','中国大陆']};
+// An alert's title: English for the event itself (feeds, revision hashes), and the key and values that
+// worker/alert-delivery.mjs renders in each subscriber's language.
+function localized(key,values) {
+  const english = {...values};
+  if (values.region) english.where = fromRegion('en',values.region);
+  return {title:message('en',key,english),message:{key,values}};
+}
 
 export function regionAlertSource(rows) {
   const incidents = [];
@@ -70,11 +74,9 @@ export function regionAlertSource(rows) {
       const episode = lastEpisode(runs,regionBlocked);
       if (!episode) continue;
       const started = iso(runs[episode.start][0]);
-      const [english,chinese] = regionNames[region];
       incidents.push({
         id:'reach:' + row.id + ':' + region + ':' + runs[episode.start][0],ai:target.service,kind:'incident',active:episode.active,
-        title:target.host + ' (' + name + ') cannot be reached from ' + english,
-        titleZh:target.host + '（' + name + '）在' + chinese + '无法访问',
+        ...localized('alertRegionUnreachable',{host:target.host,service:name,region}),
         startedAt:started,updatedAt:started,...(episode.active ? {} : {endedAt:iso(runs[episode.end + 1][0])}),
         summary:'',services:[],regions:[],locations:[],url:'https://isup.today/status/services?group=reach',
       });

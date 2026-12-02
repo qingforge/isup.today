@@ -7,7 +7,7 @@ import {mountRuleExport} from './rule-export.js';
 import {mountSplit} from './split.js';
 import {t,formatTime} from './shell.js';
 import {route} from './routes.js';
-import {baseLanguage,countryName,listSeparator} from './registry.js';
+import {countryName,listSeparator,withNote} from './registry.js';
 import {browserEnvironment,displayFingerprints,readConnectionDetails} from './device-info.js';
 import {assessmentRows,rememberEgress,egressHistory,clearEgressHistory} from './egress-assessment.js';
 import {catalog} from './catalog.js';
@@ -1210,7 +1210,7 @@ function valueOf(result) {
 function countryLabel(country) {
   const lang=document.documentElement.lang;
   const name=countryName(country,lang);
-  return name ? name + (baseLanguage(lang)==='zh' ? '（'+country+'）' : ' ('+country+')') : '';
+  return name ? withNote(name,country,lang) : '';
 }
 const countryList = codes => (codes || []).map(countryLabel).join(listSeparator(document.documentElement.lang));
 function registrationKeys(data) {

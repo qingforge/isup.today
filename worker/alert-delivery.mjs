@@ -1,19 +1,10 @@
+import {fromRegion,message} from './messages.mjs';
 import {alertsReady} from './alert-secrets.mjs';
 import {alertKinds,channelEnabled,deliverAlert} from './alert-transports.mjs';
 
 const minute=60000;
 const retention=14*86400000;
-const reasons={
-  new:['New incident','新事件'],
-  change:['Incident update','事件更新'],
-  resolved:['Incident resolved','事件已恢复'],
-  observe:['Independent observation','独立观测线索'],
-};
-const evidence={
-  reported:['Matching official incident reported','有对应的官方事件'],
-  unreported:['No matching official incident found','未找到对应的官方事件'],
-  unknown:['Official match unknown','无法确认是否有对应官方事件'],
-};
+const capitalized=word=>word[0].toUpperCase()+word.slice(1);
 
 function quietUntil(settings,now) {
   const {quiet,start,end}=settings.conditions;
@@ -36,12 +27,20 @@ function matches(settings,event,reason) {
   return conditions[reason] && targets.some(key=> (!conditions.region || key.startsWith('region:')) && event.alertKeys.includes(key));
 }
 
-function message(reason,event,lang) {
-  const locale=lang==='zh'?1:0;
-  const heading='isup.today · '+reasons[reason][locale];
-  const title=(locale && event.titleZh || event.title).replace(/[\r\n]+/g,' ').slice(0,400);
+// The alert text in the subscriber's language. Events from independent measurements carry a message key and values
+// (worker/probe-alerts.mjs); official incidents are in their source's own words.
+function eventTitle(event,lang) {
+  if (!event.message?.key) return event.title;
+  const values={...event.message.values};
+  if (values.region) values.where=fromRegion(lang,values.region);
+  return message(lang,event.message.key,values);
+}
+function alertText(reason,event,lang) {
+  const heading='isup.today · '+message(lang,'alertReason'+capitalized(reason));
+  const title=eventTitle(event,lang).replace(/[\r\n]+/g,' ').slice(0,400);
   if (reason==='observe') {
-    return [heading,title,evidence[event.official]?.[locale],'https://isup.today/status/observe'].filter(Boolean).join('\n');
+    const evidence=['reported','unreported','unknown'].includes(event.official) && message(lang,'alertEvidence'+capitalized(event.official));
+    return [heading,title,evidence,'https://isup.today/status/observe'].filter(Boolean).join('\n');
   }
   const link=event.ai ? event.url :
     'https://isup.today/status/incidents?'+new URLSearchParams({vendor:event.provider,event:event.id});
@@ -96,7 +95,7 @@ async function processDelivery(env,id,now,fetcher) {
   const resume=quietUntil(settings,now);
   if (resume>now) return finish('pending',resume);
   let outcome;
-  try { outcome=await deliverAlert(env,claim,record.destination,message(claim.reason,event,settings.lang),fetcher); }
+  try { outcome=await deliverAlert(env,claim,record.destination,alertText(claim.reason,event,settings.lang),fetcher); }
   catch { return finish('failed'); }
   const attempts=claim.attempts+1;
   if (outcome.ok) return finish('sent',now,attempts);

@@ -1,4 +1,4 @@
-import {cloudProviders,siteRegions} from './registry.js';
+import {cloudName,cloudProviders,siteRegions} from './registry.js';
 import {chronicDays,isAcute,isChronic} from './incident-tiers.js';
 const chronicDaysLabel=chronicDays;
 import mapPaths from './map-paths.js';
@@ -10,8 +10,8 @@ import {openIncidentShare} from './sharing.js';
 import {calendarDays,regionalEvent} from './region-history.js';
 import {eventTime,regionColors,renderIncidentTrend,trendData,vendorColors} from './incident-trends.js';
 import {serviceProfiles} from './service-profiles.js';
-const providers = cloudProviders.map(({id,name,names,url})=>({id,name:names?.zh || name,url}));
-const regions = siteRegions.map(({id,labelKey,names,lon,lat})=>({id,label:labelKey,name:names.zh,lon,lat}));
+const providers = cloudProviders.map(({id,name,names,url})=>({id,name,names,url}));
+const regions = siteRegions.map(({id,labelKey,lon,lat})=>({id,label:labelKey,lon,lat}));
 const byId = id => document.getElementById(id);
 let selectedRegion = null;
 let currentView;
@@ -35,7 +35,7 @@ function logo(id) {
 }
 const specialRegions=[{id:'global',label:'regionGlobalOnly'},{id:'unspecified',label:'regionUnspecified'}];
 const regionName = region => t(region?.label || 'worldwide');
-const providerName=provider=>['alibaba','tencent'].includes(provider.id)?t('aboutProvider_'+provider.id):provider.name;
+const providerName=provider=>cloudName(provider.id,document.documentElement.lang);
 function inRegion(event, region) {
   return !region || regionalEvent(event,region.id);
 }
@@ -215,7 +215,7 @@ function incidentFilters(ids,entries) {
   const vendorFilter=({provider},vendor)=>!vendor || provider.id===vendor;
   const regionFilter=({event},id)=>!id || regionalEvent(event,id);
   const matching=entries.filter(({provider,event})=>(!ids.kind || ids.kind===event.kind) && (!search ||
-    [provider.name,providerName(provider),provider.id,event.title,...event.locations,...event.services]
+    [provider.name,...Object.values(provider.names || {}),providerName(provider),provider.id,event.title,...event.locations,...event.services]
       .join(' ').toLocaleLowerCase().includes(search)));
   const press=(container,key,value,label,count,color)=>{
     const button=node('button',null,'incident-filter-choice');

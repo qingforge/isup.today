@@ -21,7 +21,8 @@ test('probe failures become one stable incident per episode on the service, and 
   assert.equal(down.incidents.length, 1, 'probe-only providers and single failures raise nothing');
   const [event] = down.incidents;
   assert.deepEqual([event.id, event.ai, event.kind, event.active], ['npm:' + (t0 + 120), 'npm', 'incident', true].map((value, index) => index ? value : 'probe:' + value));
-  assert.equal(event.titleZh, 'npm：独立探测连续无法访问');
+  assert.equal(event.title, 'npm: independent probes cannot reach it');
+  assert.deepEqual(event.message, {key: 'alertProbeUnreachable', values: {service: 'npm'}});
   assert.equal(event.url, 'https://isup.today/status/services?provider=npm');
   // Another failed check changes nothing a subscriber would see.
   const later = probeAlertSource([probeRow('npm', [200, 503, 0, 502])]).incidents[0];
@@ -39,7 +40,8 @@ test('a region alerts after two fully blocked measurements there; partial reacha
   assert.deepEqual(source.incidents.map(event => [event.ai, event.active, event.id.split(':').slice(0, 3).join(':')]),
     [['docker', true, 'reach:docker:cn']]);
   assert.equal(source.incidents[0].title, 'registry-1.docker.io (Docker Hub) cannot be reached from mainland China');
-  assert.equal(source.incidents[0].titleZh, 'registry-1.docker.io（Docker Hub）在中国大陆无法访问');
+  assert.deepEqual(source.incidents[0].message,
+    {key: 'alertRegionUnreachable', values: {host: 'registry-1.docker.io', service: 'Docker Hub', region: 'cn'}});
   const eu = regionAlertSource([regionRow('npm', {eu: [0, 0, 2]})]).incidents[0];
   assert.deepEqual([eu.ai, eu.active, eu.title, eu.url],
     ['npm', false, 'registry.npmjs.org (npm) cannot be reached from Europe', 'https://isup.today/status/services?group=reach']);

@@ -60,10 +60,10 @@ export const serviceCatalog = {
 // No machine-readable official status (or one that refuses automated requests): tracked by independent probes only.
 export const probeOnlyCatalog = {
   oracle:{name:'Oracle Cloud (OCI)',mark:'OCI',url:'https://ocistatus.oraclecloud.com/',probe:'https://iaas.us-ashburn-1.oraclecloud.com/20160918/instances'},
-  huawei:{name:'Huawei Cloud',zh:'华为云',mark:'HW',url:'https://status.service.huaweicloud.com/intl/',probe:'https://iam.myhuaweicloud.com/v3/auth/projects'},
-  volcengine:{name:'Volcengine',zh:'火山引擎',mark:'VE',url:'https://www.volcengine.com/',probe:'https://open.volcengineapi.com/'},
-  baidu:{name:'Baidu AI Cloud',zh:'百度智能云',mark:'BD',url:'https://cloud.baidu.com/',probe:'https://bce.baidu.com/'},
-  kingsoft:{name:'Kingsoft Cloud',zh:'金山云',mark:'KS',url:'https://www.ksyun.com/',probe:'https://kec.api.ksyun.com/'},
+  huawei:{name:'Huawei Cloud',names:{zh:'华为云'},mark:'HW',url:'https://status.service.huaweicloud.com/intl/',probe:'https://iam.myhuaweicloud.com/v3/auth/projects'},
+  volcengine:{name:'Volcengine',names:{zh:'火山引擎'},mark:'VE',url:'https://www.volcengine.com/',probe:'https://open.volcengineapi.com/'},
+  baidu:{name:'Baidu AI Cloud',names:{zh:'百度智能云'},mark:'BD',url:'https://cloud.baidu.com/',probe:'https://bce.baidu.com/'},
+  kingsoft:{name:'Kingsoft Cloud',names:{zh:'金山云'},mark:'KS',url:'https://www.ksyun.com/',probe:'https://kec.api.ksyun.com/'},
   fastly:{name:'Fastly',mark:'FS',url:'https://www.fastlystatus.com/',probe:'https://api.fastly.com/public-ip-list'},
   vultr:{name:'Vultr',mark:'VT',url:'https://status.vultr.com/',probe:'https://api.vultr.com/v2/regions'},
   datadog:{name:'Datadog',mark:'DD',url:'https://status.datadoghq.com/',probe:'https://api.datadoghq.com/api/v1/validate'},

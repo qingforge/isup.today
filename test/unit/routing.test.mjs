@@ -25,11 +25,11 @@ test('legacy incident permalinks are still understood', () => {
 });
 
 test('known page routes resolve, unknown ones do not', () => {
-  for (const path of ['/', '/status/ai', '/status/services', '/status/region/asia', '/check', '/check/claude', '/check/split/major', '/me/leak',
+  for (const path of ['/', '/status/ai', '/status/services', '/status/region/asia', '/status/region/asia/cn', '/status/region/mea/africa', '/check', '/check/claude', '/check/split/major', '/me/leak',
     '/tools/dns', '/tools/ping', '/about/api', '/watch', '/incidents/cloudflare/abc', '/status/incidents/']) {
     assert.ok(pageRoute(path), path);
   }
-  for (const path of ['/does/not/exist', '/status/region/mars', '/check/unknown-service', '/tools/nmap', '/me/secret', '/about/x']) {
+  for (const path of ['/does/not/exist', '/status/region/mars', '/status/region/eu/cn', '/status/region/asia/mars', '/check/unknown-service', '/tools/nmap', '/me/secret', '/about/x']) {
     assert.equal(pageRoute(path), null, path);
   }
   assert.equal(pageRoute('/r/abc').indexable, false);

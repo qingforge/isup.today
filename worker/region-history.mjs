@@ -1,4 +1,4 @@
-import {regionIds} from '../public/region-history.js';
+import {regionIds,regionalEvent} from '../public/region-history.js';
 import {cloudIncidentPattern} from '../public/registry.js';
 const day=86400000;
 const retention=45*day;
@@ -8,12 +8,7 @@ const regions=new Set(['all',...regionIds]);
 export function archiveTime(event) {
   return Math.max(...[event.endedAt,event.updatedAt,event.startedAt].map(value=>Date.parse(value) || 0));
 }
-export function matchesRegion(event,region) {
-  if (region==='all') return true;
-  if (region==='global') return event.global;
-  if (region==='unspecified') return event.unspecified && !event.global && !event.regions.length;
-  return event.global || event.regions.includes(region);
-}
+export const matchesRegion=(event,region)=>region==='all' || regionalEvent(event,region);
 export async function refreshRegionHistory(db,adapters,fetcher=fetch) {
   await Promise.all(Object.entries(adapters).map(async ([provider,adapter])=>{
     try {

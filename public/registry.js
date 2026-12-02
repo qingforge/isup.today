@@ -17,7 +17,7 @@ const cloudById = new Map(cloudProviders.map(provider=>[provider.id,provider]));
 export function cloudName(id,lang='en',{short=false}={}) {
   const provider = cloudById.get(id);
   if (!provider) return id;
-  return provider.names?.[baseLanguage(lang)] || (short ? provider.short : provider.name);
+  return localName(provider.names,lang,short ? provider.short : provider.name);
 }
 // "aws:<event id>": the provider prefix every cloud incident id starts with.
 export const cloudIncidentPattern = new RegExp('^(' + cloudIds.join('|') + '):[^\\u0000-\\u001f\\u007f\\ud800-\\udfff]{1,450}$','u');
@@ -32,15 +32,33 @@ export const siteRegions = [
   {id:'oc',labelKey:'oceania',names:{en:'Oceania',zh:'大洋洲',es:'Oceanía'},lon:137,lat:-24},
 ];
 export const siteRegionIds = siteRegions.map(region=>region.id);
+// Sub-regions where network conditions differ enough inside one site region to be worth telling apart
+// (docs/global-design.zh-CN.md §3.3). Each belongs to one parent; a parent without sub-regions is not split. The site
+// regions stay what maps, totals and alerts use; sub-regions narrow a region page. "cn" is the same mainland China as
+// the reachability matrix (public/service-catalog.js reachRegions); Hong Kong, Macao and Taiwan are East Asia.
+export const subRegions = [
+  {id:'cn',parent:'asia',names:{en:'Mainland China',zh:'中国大陆',es:'China continental'}},
+  {id:'eastasia',parent:'asia',names:{en:'East Asia',zh:'东亚',es:'Asia oriental'}},
+  {id:'southasia',parent:'asia',names:{en:'South Asia',zh:'南亚',es:'Asia meridional'}},
+  {id:'seasia',parent:'asia',names:{en:'Southeast Asia',zh:'东南亚',es:'Sudeste asiático'}},
+  {id:'me',parent:'mea',names:{en:'Middle East',zh:'中东',es:'Oriente Medio'}},
+  {id:'africa',parent:'mea',names:{en:'Africa',zh:'非洲',es:'África'}},
+];
+export const subRegionIds = subRegions.map(entry=>entry.id);
+export const subRegionsOf = parent=>subRegions.filter(entry=>entry.parent===parent);
+export const subRegionParent = id=>subRegions.find(entry=>entry.id===id)?.parent ?? null;
 export function regionName(id,lang='en') {
   const region = siteRegions.find(entry=>entry.id===id);
-  return region ? region.names[baseLanguage(lang)] || region.names.en : id;
+  const entry = region || subRegions.find(sub=>sub.id===id);
+  return entry ? localName(entry.names,lang,id) : id;
 }
 
 // Interface languages. Each has public/i18n/<id>.json with the same keys as English, the default and fallback.
+// listSeparator and brackets are how the language joins names in running text and puts a note after one; they default
+// to ", " and " (…)".
 export const languages = [
   {id:'en',htmlLang:'en',ogLocale:'en_US',label:'English'},
-  {id:'zh',htmlLang:'zh-CN',ogLocale:'zh_CN',label:'简体中文'},
+  {id:'zh',htmlLang:'zh-CN',ogLocale:'zh_CN',label:'简体中文',listSeparator:'、',brackets:['（','）']},
   {id:'es',htmlLang:'es',ogLocale:'es_ES',label:'Español'},
 ];
 export const defaultLanguage = 'en';
@@ -51,7 +69,15 @@ export function baseLanguage(tag) {
   return languageIds.includes(base) ? base : null;
 }
 // How a list of names is joined in running text ("A, B" or "A、B").
-export const listSeparator = lang=>baseLanguage(lang)==='zh' ? '、' : ', ';
+export const listSeparator = lang=>languageOf(baseLanguage(lang)).listSeparator ?? ', ';
+// A name with a note after it: "Japan (JP)", "日本（JP）".
+export function withNote(name,note,lang) {
+  const [open,close] = languageOf(baseLanguage(lang)).brackets ?? [' (',')'];
+  return name + open + note + close;
+}
+// A name from a {language: name} map in the given language, falling back to English, then to `fallback`. Language is
+// data: code asks for "the name in this language", never "is this Chinese?".
+export const localName = (names,lang,fallback)=>names?.[baseLanguage(lang)] || names?.[defaultLanguage] || fallback;
 // A country or territory name for an ISO code in the given language, or '' for anything else.
 export function countryName(code,lang) {
   if (!/^[A-Z]{2}$/.test(code || '')) return '';

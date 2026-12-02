@@ -1,4 +1,4 @@
-import {baseLanguage,cloudName,listSeparator} from './registry.js';
+import {cloudName,listSeparator,localName} from './registry.js';
 import {route} from './routes.js';
 import {incidentPath} from './incident-path.js';
 import {t,formatTime,isFollowed,toggleFollow} from './shell.js';
@@ -73,8 +73,11 @@ function probeLine(probe) {
   else parts.push(t('probeFailedRun',{n:probe.fails,reason:probeReason(probe),
     time:formatTime(probe.since || probe.checkedAt,{timeStyle:'short'})}));
   if (probe.samples) parts.push(t('probeUptime',{n:probe.samples,pct:Math.round(probe.uptime*1000)/10}));
+  // Where the probe ran: one Cloudflare data centre, named by its airport code, so a failure reads as "from there".
+  if (probe.colo) parts.push(t('probeFromColo',{colo:probe.colo}));
   const detail = node('small',parts.join(' · '),'probe-detail');
-  detail.title = t('probeVantage')+' · '+formatTime(probe.checkedAt,{dateStyle:'medium',timeStyle:'short'});
+  detail.title = (probe.colo ? t('probeVantageColo',{colo:probe.colo}) : t('probeVantage'))+' · '+
+    formatTime(probe.checkedAt,{dateStyle:'medium',timeStyle:'short'});
   line.append(detail);
   return line;
 }
@@ -205,7 +208,7 @@ function buildCards(ids,heading='h2') {
       const bilingual=component.name.match(/^(.+?)\s*\(([^()]+)\)$/u);
       const localized=bilingual && /\p{Script=Han}/u.test(bilingual[1]) && /^[\p{Script=Latin}\d]/u.test(bilingual[2]) &&
         !/\p{Script=Han}/u.test(bilingual[2]);
-      const name=localized?bilingual[baseLanguage(document.documentElement.lang)==='zh'?1:2]:component.name;
+      const name=localized?localName({zh:bilingual[1],en:bilingual[2]},document.documentElement.lang):component.name;
       const label=providerText('span',name);
       if (localized) label.title=component.name;
       row.append(label,badge({availability:source.availability,state:component.status}));
@@ -255,8 +258,7 @@ const probeOf = id=>isProbeOnly(id) ? probeOnly?.get(id)?.probe : sources?.get(i
 const issue = id=>isProbeOnly(id) ? probeDown(probeOf(id)) : problem(sources?.get(id)) || probeDown(probeOf(id));
 const allIds = ()=>[...Object.keys(names),...Object.keys(probeOnlyCatalog)];
 const categoryOf = id=>isProbeOnly(id) ? 'probe' : serviceCatalog[id].category;
-const displayName = id=>isProbeOnly(id) ?
-  (baseLanguage(document.documentElement.lang)==='zh' ? probeOnlyCatalog[id].zh : '') || probeOnlyCatalog[id].name : names[id];
+const displayName = id=>isProbeOnly(id) ? localName(probeOnlyCatalog[id].names,document.documentElement.lang,probeOnlyCatalog[id].name) : names[id];
 const statusBadge = id=>isProbeOnly(id) ? probeBadge(probeOf(id)) :
   problem(sources?.get(id)) || !probeDown(probeOf(id)) ? badge(sources?.get(id)) : probeBadge(probeOf(id));
 // How bad a service looks right now, for putting problems first: official severity, then failing probes.
@@ -299,7 +301,7 @@ function directoryIds() {
     if (directory.mine && (isProbeOnly(id) || !isFollowed('ai:'+id))) return false;
     if (!query) return true;
     const entry = isProbeOnly(id) ? probeOnlyCatalog[id] : serviceCatalog[id];
-    return [id,entry.name,entry.zh,displayName(id),t('serviceGroup_'+categoryOf(id)),new URL(entry.url).hostname,
+    return [id,entry.name,...Object.values(entry.names || {}),displayName(id),t('serviceGroup_'+categoryOf(id)),new URL(entry.url).hostname,
       ...Object.values(reachTargets).filter(target=>target.service===id).map(target=>target.host)]
       .some(value=>value?.toLowerCase().includes(query));
   }).sort((a,b)=>severity(b)-severity(a) || order.indexOf(a)-order.indexOf(b));

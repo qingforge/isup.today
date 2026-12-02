@@ -222,3 +222,44 @@ test('the list loads the status summary and fetches details only when a service 
   await expect(page.locator('#ai-provider-npm .ai-component').first()).toBeVisible();
   expect(requests).toEqual(['?view=summary', '']);
 });
+
+test('a region page narrows to a sub-region, and search finds sub-regions', async ({page}) => {
+  await page.goto('/status/region/asia/cn');
+  await expect(page.locator('#regionTitle')).toHaveText('中国大陆');
+  const parts = page.locator('#regionSubTabs');
+  await expect(parts).toBeVisible();
+  await expect(parts.locator('[aria-current="page"]')).toHaveText('中国大陆');
+  await expect(page.locator('#regionFollow')).toBeHidden();
+  // Only mainland places are listed; Hong Kong and Tokyo belong to East Asia.
+  const places = page.locator('#regionLocations');
+  await expect(places).not.toContainText('Hong Kong');
+  await expect(places).not.toContainText('Tokyo');
+  await parts.getByRole('link', {name: '东亚'}).click();
+  await expect(page.locator('#regionTitle')).toHaveText('东亚');
+  await expect(places).not.toContainText('Beijing');
+  await parts.getByRole('link', {name: '整个区域'}).click();
+  await expect(page.locator('#regionTitle')).toHaveText('亚洲');
+  await expect(page.locator('#regionFollow')).toBeVisible();
+  // A region without sub-regions shows no second row.
+  await page.goto('/status/region/eu');
+  await expect(page.locator('#regionTitle')).toHaveText('欧洲');
+  await expect(page.locator('#regionSubTabs')).toBeHidden();
+  await page.keyboard.press('Control+k');
+  await page.fill('#paletteQuery', '东京');
+  await expect(page.locator('#paletteResults .palette-option', {hasText: '东亚'}).first()).toBeVisible();
+  await page.fill('#paletteQuery', 'ap-south-1');
+  await expect(page.locator('#paletteResults .palette-option', {hasText: '南亚'}).first()).toBeVisible();
+});
+
+test('a sub-region says how many of its region\'s incidents name no more specific place', async ({page}) => {
+  const event = (id, locations, regions = ['asia']) => ({id: 'gcp:' + id, provider: 'gcp', title: 'Issue ' + id,
+    startedAt: '2026-11-20T06:00:00.000Z', updatedAt: '2026-11-20T08:00:00.000Z', endedAt: '2026-11-20T08:00:00.000Z',
+    active: false, kind: 'incident', dateOnly: false, regions, global: false, unspecified: false, locations, services: []});
+  const json = {region: 'asia', providers: [{id: 'gcp', coverageStart: 0, sampledAt: Date.parse('2026-11-26T05:29:00Z'),
+    events: [event('tokyo', ['asia-northeast1']), event('vague', ['Asia Pacific'])]}]};
+  await mockApis(page, {'/api/region-history': {json}});
+  await page.goto('/status/region/asia/eastasia?lang=en');
+  await expect(page.locator('#regionTitle')).toHaveText('East Asia');
+  await expect(page.locator('#regionLocations')).toContainText('asia-northeast1');
+  await expect(page.locator('#regionHistoryNote')).toContainText('1 more incident in Asia in the last 30 days names no more specific place');
+});

@@ -1,5 +1,17 @@
 import js from '@eslint/js';
 import globals from 'globals';
+import {languageIds} from './public/registry.js';
+
+// Language is data, never a branch: code asks for "the string or name in this language" (translate(), localName(),
+// cloudName(), the registry's per-language fields) instead of testing for one language. These selectors catch
+// comparisons with, prefix checks for and properties named after a language code (docs/global-design.zh-CN.md, P1).
+const code = languageIds.join('|');
+const languageBranch = 'Write the language-specific part as data (i18n dictionaries, a names map, a field in public/registry.js) instead of testing for a language.';
+const languageRules = ['error',
+  {selector: `BinaryExpression[operator=/^[!=]==?$/] > Literal[value=/^(${code})(-.*)?$/]`, message: languageBranch},
+  {selector: `CallExpression[callee.property.name=/^(startsWith|includes)$/] > Literal.arguments[value=/^(${code})(-.*)?$/]`, message: languageBranch},
+  {selector: `MemberExpression[computed=false][property.name=/^(${code})$/]`, message: languageBranch},
+];
 
 // Correctness-focused rules. The code base uses a compact house style, so formatting is not enforced here.
 export default [
@@ -38,5 +50,9 @@ export default [
       'preserve-caught-error': 'off',
       'prefer-const': ['error', {destructuring: 'all'}],
     },
+  },
+  {
+    files: ['public/**/*.js', 'worker/**/*.mjs'],
+    rules: {'no-restricted-syntax': languageRules},
   },
 ];

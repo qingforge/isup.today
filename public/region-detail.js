@@ -1,8 +1,8 @@
-import {cloudName} from './registry.js';
+import {cloudName,regionName,subRegionParent,subRegionsOf} from './registry.js';
 import {incidentPath} from './incident-path.js';
 import {formatTime,isFollowed,t,timeZonePreference,toggleFollow} from './shell.js';
 import {route} from './routes.js';
-import {calendarDays,regionalEvent,regionalMetrics,regionIds} from './region-history.js';
+import {calendarDays,eventSubregions,regionalEvent,regionalMetrics,regionIds} from './region-history.js';
 import {vendors,watchRegions} from './watch-targets.js';
 import {vendorColors,regionColors} from './incident-trends.js';
 import {areas} from './region-classification.js';
@@ -10,6 +10,8 @@ import {areas} from './region-classification.js';
 const $=id=>document.getElementById(id);
 const day=86400000;
 let region;
+// A sub-region of `region` (public/registry.js subRegions) narrowing the page, or null for the whole region.
+let sub=null;
 let current=new Map();
 let archive=new Map();
 let state='waiting';
@@ -23,6 +25,7 @@ function node(tag,content,className) {
   return el;
 }
 function label(id) {
+  if (subRegionParent(id)) return regionName(id,document.documentElement.lang);
   return t(watchRegions[id]?.[0] || (id==='global'?'regionGlobalOnly':'regionUnspecified'));
 }
 function vendorName(id) {
@@ -149,7 +152,8 @@ function recentAndLocations(events,cutoff) {
   for (const event of latest) {
     for (const location of new Set(event.locations || [])) {
       if (!location || location.length>96 || /[[\]\r\n]/.test(location) || location===event.title) continue;
-      if (watchRegions[region] && !areas([location]).regions.includes(region)) continue;
+      const place=areas([location]);
+      if (sub ? !place.subregions.includes(sub) : watchRegions[region] && !place.regions.includes(region)) continue;
       places.set(location,(places.get(location) || 0)+1);
     }
   }
@@ -163,7 +167,7 @@ function recentAndLocations(events,cutoff) {
 function render() {
   if (!region) return;
   const title=$('regionTitle');
-  title.textContent=label(region);
+  title.textContent=label(sub || region);
   title.style.setProperty('--region-color',regionColors[region]);
   document.title=title.textContent+' · isup.today';
   const tabs=$('regionDetailTabs');
@@ -175,18 +179,36 @@ function render() {
     return link;
   }));
   if (focused) [...tabs.children].find(link=>link.hash===focused)?.focus({preventScroll:true});
+  // Sub-regions: the whole region first, then each part (mainland China, East Asia…).
+  const subTabs=$('regionSubTabs');
+  const parts=subRegionsOf(region);
+  subTabs.hidden=!parts.length;
+  const subFocused=subTabs.contains(document.activeElement)?document.activeElement.hash:null;
+  subTabs.replaceChildren(...[null,...parts.map(part=>part.id)].map(id=>{
+    const link=node('a',id?label(id):t('regionWhole'),'service-pill');
+    link.href='#region/'+region+(id?'/'+id:'');
+    if (sub===id) link.setAttribute('aria-current','page');
+    return link;
+  }));
+  if (subFocused) [...subTabs.children].find(link=>link.hash===subFocused)?.focus({preventScroll:true});
   const follow=$('regionFollow');
   const key='region:'+region;
   const starred=isFollowed(key);
-  follow.hidden=!watchRegions[region];
+  // Alerts follow whole regions, so a sub-region page offers no follow button rather than a misleading one.
+  follow.hidden=!watchRegions[region] || Boolean(sub);
   follow.textContent=(starred?'★ ':'☆ ')+t(starred?'following':'follow');
   follow.setAttribute('aria-pressed',String(starred));
   follow.onclick=()=>toggleFollow(key);
   $('regionEvents').href='#incidents?region='+region;
   const now=Date.now();
   const days=calendarDays(now,timeZonePreference()==='UTC');
+  let unplaced=0;
   const tracked=Object.keys(vendors).map(vendor=>{
-    const events=mergedEvents(vendor,now);
+    const all=mergedEvents(vendor,now);
+    const events=sub ? all.filter(event=>regionalEvent(event,sub)) : all;
+    // Events in the region that name no more specific place: left out of a sub-region, and said so.
+    if (sub) unplaced+=all.filter(event=>!event.global && !eventSubregions(event).length &&
+      Math.max(eventDate(event),event.lastKnownEnd || 0)>=days[0].start).length;
     const live=current.get(vendor);
     return {vendor,live,events,stats:regionalMetrics(events,archive.get(vendor),days,now)};
   });
@@ -203,8 +225,9 @@ function render() {
     section.append(node('strong',value),node('span',name));
     return section;
   }));
-  $('regionHistoryNote').textContent=t(state==='waiting'?'loading':state==='error'?'regionArchiveUnavailable':
-    tracked.every(row=>row.stats.availability!==null)?'regionWindowReady':'regionCoveragePending');
+  $('regionHistoryNote').textContent=[t(state==='waiting'?'loading':state==='error'?'regionArchiveUnavailable':
+    tracked.every(row=>row.stats.availability!==null)?'regionWindowReady':'regionCoveragePending'),
+  unplaced?t('regionSubUnplaced',{n:unplaced,region:label(region)}):''].filter(Boolean).join(' ');
   trendTable(tracked,days);
   recentAndLocations(events,days[0].start);
 }
@@ -230,9 +253,17 @@ async function refresh() {
   }
 }
 function navigate() {
-  const [page,slug]=route().parts;
+  const [page,slug,part]=route().parts;
   const next=page==='region'?(regionIds.includes(slug)?slug:'asia'):null;
+  const nextSub=next && subRegionParent(part)===next ? part : null;
+  if (next===region && nextSub!==sub) {
+    // Another part of the same region: the loaded history covers it.
+    sub=nextSub;
+    render();
+    return;
+  }
   if (next===region) return;
+  sub=nextSub;
   controller?.abort();
   controller=null;
   region=next;

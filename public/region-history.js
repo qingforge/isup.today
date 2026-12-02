@@ -1,7 +1,13 @@
-import {siteRegionIds} from './registry.js';
+import {siteRegionIds,subRegionParent} from './registry.js';
+import {areas} from './region-classification.js';
 const maxGap=45*60000;
 export const regionIds=[...siteRegionIds,'global','unspecified'];
+// An event's sub-regions. Events archived before sub-regions existed carry none, so they come from its locations.
+export const eventSubregions=event=>event.subregions ?? areas(event.locations || []).subregions;
+// Whether an event concerns a site region, a sub-region (public/registry.js subRegions), "global" or "unspecified".
+// Global events concern every region and sub-region.
 export function regionalEvent(event,id) {
+  if (subRegionParent(id)) return Boolean(event.global) || eventSubregions(event).includes(id);
   if (id==='global') return event.global;
   if (id==='unspecified') return event.unspecified && !event.global && !event.regions.length;
   return event.global || event.regions.includes(id);

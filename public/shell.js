@@ -2,7 +2,8 @@ import {route} from './routes.js';
 import {serviceProfiles} from './service-profiles.js';
 import {areas} from './region-classification.js';
 import {probeOnlyCatalog,serviceCatalog,serviceCategories,serviceHref} from './service-catalog.js';
-import {baseLanguage,cloudName,cloudProviders,defaultLanguage,languageIds,languageOf,languages,pickLanguage,siteRegionIds} from './registry.js';
+import {translate} from './translate.js';
+import {baseLanguage,cloudName,cloudProviders,defaultLanguage,languageIds,languageOf,languages,pickLanguage,regionName,siteRegionIds,subRegionParent,subRegions} from './registry.js';
 
 const $ = id => document.getElementById(id);
 const settingsKey = 'isup-settings';
@@ -21,9 +22,9 @@ function readFollowed(fallback=[]) {
   return new Set(Array.isArray(saved)?saved.filter(key=>typeof key==='string'):fallback);
 }
 let followed=readFollowed();
-// Languages come from public/registry.js. Only the active one blocks start-up; the others load when the browser is
-// idle (search matches names in every language, and switching language needs them). English, the default, also
-// fills in any key a translation lacks.
+// Languages come from public/registry.js. Only the active one is loaded: a visitor downloads one dictionary, however many
+// languages the site has. The others load when search first opens (it matches names in every language) or when the
+// visitor switches language. check:assets keeps every dictionary complete, so English is only a last-resort fallback.
 const dictionaries = new Map();
 const loadingDictionaries = new Map();
 function loadDictionary(lang) {
@@ -44,15 +45,17 @@ function preferredLanguage() {
   return pickLanguage(navigator.languages?.length ? navigator.languages : [navigator.language]);
 }
 await loadDictionary(preferredLanguage());
-const idle = window.requestIdleCallback || (callback => setTimeout(callback, 2500));
-idle(() => {
-  for (const id of languageIds) if (id !== preferredLanguage()) void loadDictionary(id).catch(() => {});
-});
+let allLanguages;
+// Search across every language; `then` re-renders whatever is open once the other dictionaries arrive.
+function loadAllDictionaries(then) {
+  allLanguages ??= Promise.allSettled(languageIds.map(loadDictionary));
+  if (languageIds.every(id => dictionaries.has(id))) return;
+  void allLanguages.then(then);
+}
 export function t(key, values = {}) {
-  const dictionary = dictionaries.get(baseLanguage(document.documentElement.lang)) || dictionaries.values().next().value;
-  const fallback = dictionaries.get(defaultLanguage) || {};
-  const template = (values.n === 1 && (dictionary[key + '_one'] || fallback[key + '_one'])) || dictionary[key] || fallback[key] || key;
-  return template.replace(/\{(\w+)\}/g, (match, name) => values[name] ?? match);
+  const lang = baseLanguage(document.documentElement.lang);
+  const dictionary = dictionaries.get(lang) || dictionaries.values().next().value;
+  return translate({dictionary, lang: lang || defaultLanguage, fallback: dictionaries.get(defaultLanguage), fallbackLang: defaultLanguage}, key, values);
 }
 export function timeZonePreference() {
   return settings.time === 'UTC' ? 'UTC' : undefined;
@@ -82,6 +85,17 @@ const regionAliases = {
   oc:'澳大利亚 澳洲 悉尼 墨尔本 新西兰 奥克兰',
 };
 const regions = siteRegionIds.map(id=>['navRegion_'+id,'#region/'+id,null,null,null,null,regionAliases[id]]);
+// Sub-regions are found by search (their names in every language, and the same kind of Chinese place names).
+const subRegionAliases = {
+  cn:'中国 北京 上海 广州 深圳 杭州 张家口 成都 乌兰察布 呼和浩特 青岛 河源 郑州',
+  eastasia:'香港 澳门 台湾 台北 日本 东京 大阪 韩国 首尔',
+  southasia:'印度 孟买 海得拉巴 新德里 金奈 巴基斯坦 孟加拉',
+  seasia:'新加坡 印尼 雅加达 泰国 曼谷 越南 马来西亚 吉隆坡 柔佛 菲律宾 马尼拉',
+  me:'阿联酋 迪拜 阿布扎比 巴林 卡塔尔 多哈 以色列 特拉维夫 沙特 利雅得',
+  africa:'南非 开普敦 约翰内斯堡 尼日利亚 拉各斯 肯尼亚 内罗毕 埃及 开罗',
+};
+const subRegionItems = subRegions.map(({id,parent,names})=>[()=>regionName(id,document.documentElement.lang),'#region/'+parent+'/'+id,
+  null,null,null,null,[...Object.values(names),subRegionAliases[id]].join(' ')]);
 const statusLinks = [['cloudHeading','#cloud'],['incidents','#incidents'],['maintNav','#maint'],
   ['servicesNav','#services'],['reachNav','#services?group=reach'],['observeNav','#observe'],['region','#region/asia']];
 // Every service page group, and every tracked service by name, so the menu and search cover all of them.
@@ -90,7 +104,7 @@ const statusServices = [
   ...Object.entries(serviceCatalog).map(([id,entry])=>[entry.name,serviceHref(id),'serviceGroup_'+entry.category,null,null,null,
     [id,new URL(entry.url).hostname,new URL(entry.probe).hostname].join(' ')]),
   ...Object.entries(probeOnlyCatalog).map(([id,entry])=>[entry.name,'#services?provider='+id,'serviceGroup_probe',null,null,null,
-    [id,entry.zh,new URL(entry.probe).hostname].filter(Boolean).join(' ')]),
+    [id,...Object.values(entry.names || {}),new URL(entry.probe).hostname].join(' ')]),
 ];
 const overview = ['checkOverview','#network'];
 const split = [['splitCountry','#split/country','navCountryHint'],['splitMajor','#split/major','navMajorHint'],['rules','#network/rules','navRulesHint']];
@@ -118,7 +132,7 @@ const megaMenus = {
 };
 const commands = [
   ['navPages',[...statusLinks.slice(0,-1),overview,...split,hosts,['watch','#watch'],['about','#about']]],
-  ['mine',mine],['navProviders',providers],['navStatusServices',statusServices],['region',regions],['navServices',services],
+  ['mine',mine],['navProviders',providers],['navStatusServices',statusServices],['region',[...regions,...subRegionItems]],['navServices',services],
   ['tools',tools.flatMap(([,items])=>items)],
   ['navActions',[['requestService',openServiceRequest],['navSwitchTheme',switchTheme],['navSwitchLanguage',switchLanguage]]],
 ];
@@ -323,9 +337,12 @@ function renderSearch() {
   searchItems = [];
   const sections = [];
   for (const [group, items] of groups) {
-    const placeRegions = group==='region' && query.length>=3 ? areas([query]).regions : [];
+    // A typed place or region code ("Tokyo", "ap-south-1") finds its region and sub-region.
+    const place = group==='region' && query.length>=3 ? areas([query]) : null;
+    const placeLinks = new Set(place ? [...place.regions.map(id=>'#region/'+id),
+      ...place.subregions.map(id=>'#region/'+subRegionParent(id)+'/'+id)] : []);
     const options = items.filter(item=>!query || item[5] || matches(item,query.toLowerCase(),group) ||
-      placeRegions.some(id=>item[1]==='#region/'+id));
+      placeLinks.has(item[1]));
     if (!options.length) continue;
     const section = document.createElement('div');
     section.setAttribute('role','group');
@@ -375,6 +392,7 @@ function openSearch() {
   $('paletteQuery').value = '';
   choice = 0;
   renderSearch();
+  loadAllDictionaries(() => { if ($('palette').open) renderSearch(); });
   $('palette').showModal();
   $('paletteQuery').focus();
 }
@@ -540,7 +558,10 @@ document.addEventListener('keydown', event=>{
     trigger.focus();
   }
 });
-$('serviceMenuSearch').oninput = renderMega;
+$('serviceMenuSearch').oninput = () => {
+  renderMega();
+  loadAllDictionaries(() => { if (shownMenu) renderMega(); });
+};
 for (const trigger of document.querySelectorAll('[data-request-service]')) trigger.onclick = openServiceRequest;
 $('paletteQuery').oninput = ()=>{choice=0;renderSearch();};
 $('paletteQuery').onkeydown = event=>{

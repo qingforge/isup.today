@@ -5,7 +5,7 @@ const paths = [
   [/^\/status\/services$/, 'services'],
   [/^\/status\/maintenance$/, 'maint'],
   [/^\/status\/incidents$/, 'incidents'],
-  [/^\/status\/region\/([a-z]+)$/, 'region/'],
+  [/^\/status\/region\/([a-z]+(?:\/[a-z]+)?)$/, 'region/'],
   [/^\/check\/split(?:\/(country|major))?$/, 'split/'],
   [/^\/check(?:\/(.*))?$/, 'network/'],
   [/^\/me(?:\/([a-z]+))?$/, 'mine/'],

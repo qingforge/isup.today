@@ -22,6 +22,10 @@
   ],
   // Private bucket holding the IP database (docs/ipdb-format.md). Built daily by .github/workflows/ipdb.yml.
   "r2_buckets": [{"binding":"IPDB","bucket_name":"isup-ipdb"}],
+  // One object per Cloudflare location hint runs the multi-region probe experiment (worker/vantage.mjs). SQLite-backed
+  // classes are the kind the Workers Free plan allows.
+  "durable_objects": {"bindings":[{"name":"VANTAGE","class_name":"VantageProbe"}]},
+  "migrations": [{"tag":"v1","new_sqlite_classes":["VantageProbe"]}],
   "queues": {
     "producers": [{"binding":"ALERT_QUEUE","queue":"isup-alert-deliveries"}],
     "consumers": [{"queue":"isup-alert-deliveries","max_batch_size":5,"max_batch_timeout":2,"max_retries":3}]

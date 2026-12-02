@@ -1,6 +1,6 @@
 export const candidates={
-  huawei:{name:'Huawei Cloud',zh:'华为云',url:'https://status.service.huaweicloud.com/intl/'},
-  volcengine:{name:'Volcengine',zh:'火山引擎',url:'https://www.volcengine.com/'},
+  huawei:{name:'Huawei Cloud',names:{zh:'华为云'},url:'https://status.service.huaweicloud.com/intl/'},
+  volcengine:{name:'Volcengine',names:{zh:'火山引擎'},url:'https://www.volcengine.com/'},
   oracle:{name:'Oracle Cloud',url:'https://ocistatus.oraclecloud.com/'},
   fastly:{name:'Fastly',url:'https://www.fastlystatus.com/'},
   vultr:{name:'Vultr',url:'https://status.vultr.com/'},

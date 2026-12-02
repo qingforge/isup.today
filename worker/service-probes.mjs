@@ -5,6 +5,10 @@
 // credentials". A 5xx, a timeout or a network error is a failure. One failure makes a service "suspect"; two in a
 // row make it "down". If more than half of a run fails at once, the problem is far more likely on our side, so that
 // run is marked inconclusive and changes no service's failure count.
+//
+// A scheduled run executes in whichever Cloudflare data centre the platform picks, so every conclusion here is "from
+// there". Responses from Cloudflare-fronted services name that data centre in their cf-ray header ("…-FRA"); each run
+// records it, so the site can say where its probes came from (docs/global-design.zh-CN.md, P0-4).
 import {probeTargets} from '../public/service-catalog.js';
 
 const timeout = 8000;
@@ -19,13 +23,22 @@ const parse = text=>{
   try { return JSON.parse(text) || []; } catch { return []; }
 };
 
+// The Cloudflare data centre (an IATA airport code) named by a response's cf-ray header, or null.
+export const rayColo = response=>/^[0-9a-f]+-([A-Z]{3})$/.exec(response?.headers?.get('cf-ray') || '')?.[1] ?? null;
+// The data centre most of a run's answers name, or null when none says.
+export function runColo(results) {
+  const counts = new Map();
+  for (const {colo} of results) if (colo) counts.set(colo,(counts.get(colo) || 0) + 1);
+  return [...counts].sort((a,b)=>b[1] - a[1])[0]?.[0] ?? null;
+}
+
 export async function probe(url,fetcher=fetch) {
   const started = Date.now();
   try {
     const response = await fetcher(url,{redirect:'manual',headers:{'User-Agent':userAgent,Accept:'*/*'},signal:AbortSignal.timeout(timeout)});
     const ms = Date.now() - started;
     try { await response.body?.cancel(); } catch { /* Nothing to release. */ }
-    return {ok:response.status < 500,status:response.status,ms};
+    return {ok:response.status < 500,status:response.status,ms,colo:rayColo(response)};
   } catch (error) {
     return {ok:false,status:null,ms:Date.now() - started,error:error?.name === 'TimeoutError' ? 'timeout' : 'network'};
   }
@@ -61,6 +74,7 @@ export async function runProbes(db,{budget=44,fetcher=fetch,targets=probeTargets
   const results = await pool(ids,id=>probe(targets[id],fetcher));
   const failed = results.filter(result=>!result.ok).length;
   const inconclusive = ids.length >= 6 && failed * 2 > ids.length;
+  const colo = runColo(results);
   const updated = new Map(previous);
   const statements = ids.map((id,index)=>{
     const result = results[index];
@@ -68,7 +82,8 @@ export async function runProbes(db,{budget=44,fetcher=fetch,targets=probeTargets
     const fails = result.ok ? 0 : inconclusive ? before?.fails ?? 0 : (before?.fails ?? 0) + 1;
     const since = result.ok ? null : fails && before?.fails ? before.since : fails ? now : null;
     const history = parse(before?.history);
-    if (!inconclusive) history.push([Math.round(now / 1000),result.ms,result.status ?? 0]);
+    // [unix seconds, milliseconds, HTTP status or 0, and the run's data centre when known]
+    if (!inconclusive) history.push([Math.round(now / 1000),result.ms,result.status ?? 0,...(colo ? [colo] : [])]);
     updated.set(id,{id,checked_at:now,ok:result.ok ? 1 : 0,status:result.status,ms:result.ms,error:result.error ?? null,fails,since,
       history:JSON.stringify(history.slice(-historyLength))});
     return db.prepare(`INSERT INTO service_probes(id,checked_at,ok,status,ms,error,fails,since,history) VALUES (?,?,?,?,?,?,?,?,?)
@@ -78,17 +93,19 @@ export async function runProbes(db,{budget=44,fetcher=fetch,targets=probeTargets
   });
   if (statements.length) await db.batch(statements);
   // Every target's row after this run, so alerting needs no second read.
-  return {probed:ids.length,failed,inconclusive,rows:[...updated.values()]};
+  return {probed:ids.length,failed,inconclusive,colo,rows:[...updated.values()]};
 }
 
 export function probeSummary(row,now=Date.now()) {
   const history = parse(row.history);
   const ok = history.filter(([,,status])=>status > 0 && status < 500).length;
+  const colo = history.findLast(entry=>entry[3])?.[3];
+  const colos = new Set(history.map(entry=>entry[3]).filter(Boolean)).size;
   const state = now - row.checked_at > staleAfter ? 'stale' : row.fails >= 2 ? 'down' : row.fails === 1 ? 'suspect' : 'up';
   return {
     state,checkedAt:new Date(row.checked_at).toISOString(),ok:Boolean(row.ok),status:row.status,ms:row.ms,
     ...(row.error ? {error:row.error} : {}),fails:row.fails,...(row.since ? {since:new Date(row.since).toISOString()} : {}),
-    samples:history.length,uptime:history.length ? ok / history.length : null,
+    samples:history.length,uptime:history.length ? ok / history.length : null,...(colo ? {colo,colos} : {}),
     ...(history.length ? {windowStart:new Date(history[0][0] * 1000).toISOString()} : {}),
   };
 }
