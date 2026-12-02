@@ -310,8 +310,10 @@ export function hetznerEvents(xml,now=Date.now()) {
   return events;
 }
 
+// A service whose official status is (part of) a cloud provider's feed: the events naming a matching product, or every
+// event when the service is the provider itself (match omitted).
 function cloudNotice(name,url,source,match) {
-  const forService=events=>events.filter(event=>event.services?.some(service=>match.test(service)));
+  const forService=events=>match ? events.filter(event=>event.services?.some(service=>match.test(service))) : events;
   return {name,url,source,forService,fromEvents(events) {
     const active = forService(events).filter(event=>event.active);
     const outage = active.find(event=>event.kind !== 'maintenance');
@@ -326,6 +328,9 @@ function cloudNotice(name,url,source,match) {
 const special = {
   google:url=>cloudNotice('Google AI / Vertex',url,'gcp',/vertex|gemini on agent platform|agent platform online inference/i),
   bedrock:url=>cloudNotice('Amazon Bedrock',url,'aws',/bedrock/i),
+  oracle:url=>cloudNotice('Oracle Cloud (OCI)',url,'oracle'),
+  huawei:url=>cloudNotice('Huawei Cloud',url,'huawei'),
+  vultr:url=>cloudNotice('Vultr',url,'vultr'),
   deepseek:url=>statusPage('DeepSeek',url,'https://deepseek.statuspage.io/'),
   together:url=>betterStack('Together AI',url),
   huggingface:url=>betterStack('Hugging Face',url),

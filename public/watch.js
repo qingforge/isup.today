@@ -1,5 +1,5 @@
 import {route} from './routes.js';
-import {baseLanguage,defaultLanguage} from './registry.js';
+import {baseLanguage,cloudName,defaultLanguage} from './registry.js';
 import {followedKeys,isFollowed,t,toggleFollow} from './shell.js';
 import {feedFilterLimit,feedTokenLimit,targetForKey,watchBadgeStyles,watchServices,watchState,watchTargets} from './watch-targets.js';
 import {mountWatchAlerts} from './watch-alerts.js';
@@ -35,7 +35,7 @@ function node(tag,content,className) {
 }
 function targetName(target) {
   if (target.type==='i') return cloud.find(source=>source.id===target.provider)?.incidents.find(event=>event.id===target.id)?.title || t('watchTypeIncident')+' · '+target.provider.toUpperCase();
-  if (['alibaba','tencent'].includes(target.id)) return t('aboutProvider_'+target.id);
+  if (target.type==='v') return cloudName(target.id,document.documentElement.lang);
   return target.label?t(target.label):target.name;
 }
 

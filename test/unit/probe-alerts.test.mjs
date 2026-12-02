@@ -16,7 +16,7 @@ test('the last episode needs two bad entries in a row and knows whether it is st
 });
 
 test('probe failures become one stable incident per episode on the service, and resolve on recovery', () => {
-  const down = probeAlertSource([probeRow('npm', [200, 503, 0]), probeRow('oracle', [503, 503]), probeRow('pypi', [200, 503])]);
+  const down = probeAlertSource([probeRow('npm', [200, 503, 0]), probeRow('volcengine', [503, 503]), probeRow('pypi', [200, 503])]);
   assert.equal(down.availability, 'fresh');
   assert.equal(down.incidents.length, 1, 'probe-only providers and single failures raise nothing');
   const [event] = down.incidents;

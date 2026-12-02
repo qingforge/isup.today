@@ -1,0 +1,930 @@
+{
+ "page": {
+  "id": "6j41kzyhcr9g",
+  "name": "Public Cloud",
+  "url": "https://public-cloud.status-ovhcloud.com",
+  "time_zone": "Etc/UTC",
+  "updated_at": "2026-12-02T04:49:06.759Z"
+ },
+ "incidents": [
+  {
+   "id": "jtbyct7znhgd",
+   "name": "[GRA][Data & Analytics] - Data Platform Incident Notification",
+   "status": "resolved",
+   "created_at": "2026-12-01T03:11:37.250Z",
+   "updated_at": "2026-12-01T12:28:49.571Z",
+   "monitoring_at": "2026-12-01T11:29:48.168Z",
+   "resolved_at": "2026-12-01T12:28:49.545Z",
+   "impact": "minor",
+   "shortlink": "https://stspg.io/tz565xdcx51b",
+   "started_at": "2026-12-01T03:11:37.243Z",
+   "page_id": "6j41kzyhcr9g",
+   "incident_updates": [
+    {
+     "id": "2nfrsy6pmqq2",
+     "status": "resolved",
+     "body": "We would like to inform you that the incident affecting our Data & Analytics offering in the GRA region has now been resolved.\n\nPlease find the details of this incident below :\n\n<b>Start time :</b> 01/12/2026 02:00 UTC\n<b>End time :</b> 01/12/2026 09:00 UTC\n<b>Impacted Service(s) :</b> Jobs and query execution experienced degraded performance, resulting in delays and possible failures.\n<b>Customers Impact :</b> Customers may have experienced delays and intermittent failures when running jobs and processing queries.\n<b>Root Cause :</b> This incident was caused by a software issue.\n\nWe thank you for your understanding and patience throughout this incident.",
+     "incident_id": "jtbyct7znhgd",
+     "created_at": "2026-12-01T12:28:49.545Z",
+     "updated_at": "2026-12-01T12:28:49.545Z",
+     "display_at": "2026-12-01T12:28:49.545Z",
+     "affected_components": [
+      {
+       "code": "1m0dyvn10ht4",
+       "name": "Data & Analytics || Data Platform",
+       "old_status": "operational",
+       "new_status": "operational"
+      }
+     ],
+     "deliver_notifications": true,
+     "custom_tweet": null,
+     "tweet_id": null
+    },
+    {
+     "id": "k3n1r5nk9rh5",
+     "status": "monitoring",
+     "body": "We would like to inform you that our service has been fully restored as of 01/12/2026 09:00 UTC. Monitoring is still in place to ensure long-term stability.\n\nPlease find the details of this incident below :\n\n<b>Start time :</b> 01/12/2026 02:00 UTC\n<b>Impacted Service(s) :</b> Jobs and query execution experienced degraded performance, resulting in delays and possible failures.\n<b>Customers Impact :</b> Customers may have experienced delays and intermittent failures when running jobs and processing queries.\n<b>Root Cause :</b> This incident was caused by a software issue.\n\nWe apologize for any inconvenience caused and appreciate your understanding.",
+     "incident_id": "jtbyct7znhgd",
+     "created_at": "2026-12-01T11:29:48.168Z",
+     "updated_at": "2026-12-01T11:29:48.168Z",
+     "display_at": "2026-12-01T11:29:48.168Z",
+     "affected_components": [
+      {
+       "code": "1m0dyvn10ht4",
+       "name": "Data & Analytics || Data Platform",
+       "old_status": "degraded_performance",
+       "new_status": "operational"
+      }
+     ],
+     "deliver_notifications": true,
+     "custom_tweet": null,
+     "tweet_id": null
+    }
+   ],
+   "components": [
+    {
+     "id": "1m0dyvn10ht4",
+     "name": "Data & Analytics || Data Platform",
+     "status": "operational",
+     "created_at": "2024-04-12T16:07:29.893Z",
+     "updated_at": "2026-12-01T11:29:48.100Z",
+     "position": 28,
+     "description": null,
+     "showcase": false,
+     "start_date": "2024-04-12",
+     "group_id": null,
+     "page_id": "6j41kzyhcr9g",
+     "group": false,
+     "only_show_if_degraded": false
+    }
+   ],
+   "reminder_intervals": null
+  },
+  {
+   "id": "4vb899fx7zpk",
+   "name": "[UK2][Storage] - Block Storage incident notification",
+   "status": "identified",
+   "created_at": "2026-12-01T11:32:07.454Z",
+   "updated_at": "2026-12-01T14:47:34.312Z",
+   "monitoring_at": null,
+   "resolved_at": null,
+   "impact": "minor",
+   "shortlink": "https://stspg.io/kgd7wqs6jcyl",
+   "started_at": "2026-12-01T11:32:07.445Z",
+   "page_id": "6j41kzyhcr9g",
+   "incident_updates": [
+    {
+     "id": "lvmbp8srx27f",
+     "status": "identified",
+     "body": "We have determined the origin of the issue affecting our Block Storage offering.\n\nHere are some supplementary details :\n\n<b>Start time :</b> 01/12/2026 09:00 UTC\n<b>Impacted Service(s) :</b> Some Block Storage volumes in the UK2 region are experiencing high latency.\n<b>Customers Impact :</b> Customers may experience degraded performance on their Block Storage volumes located in the specified region.\n<b>Root Cause :</b> A service disruption occurred due to an unexpected infrastructure malfunction.\n<b>Ongoing Actions :</b> The incident has been identified and our teams are mobilised to restore service as quickly as possible.\n\nWe will keep you updated on the progress and resolution.\n\nWe apologize for any inconvenience caused and appreciate your understanding.",
+     "incident_id": "4vb899fx7zpk",
+     "created_at": "2026-12-01T14:47:34.309Z",
+     "updated_at": "2026-12-01T14:47:34.309Z",
+     "display_at": "2026-12-01T14:47:34.309Z",
+     "affected_components": [
+      {
+       "code": "1kz3ghcht0cv",
+       "name": "Storage || Block storage - UK1",
+       "old_status": "degraded_performance",
+       "new_status": "degraded_performance"
+      }
+     ],
+     "deliver_notifications": true,
+     "custom_tweet": null,
+     "tweet_id": null
+    },
+    {
+     "id": "sjb6tt5ylp57",
+     "status": "investigating",
+     "body": "We are currently experiencing an incident affecting our Block Storage offering, which is causing temporary latency issues in the UK2 region.\n\nPlease find the details of this incident below :\n\n<b>Start time :</b> 01/12/2026 09:00 UTC\n<b>Impacted Service(s) :</b> Some Block Storage volumes in the UK2 region are experiencing high latency.\n<b>Customers Impact :</b> Customers may experience degraded performance on their Block Storage volumes located in the specified region.\n<b>Ongoing Actions :</b> Our teams are investigating to determine the origin of the incident to fix it.\n\nWe will keep you updated on the progress and resolution.\nWe apologize for any inconvenience caused and appreciate your understanding.",
+     "incident_id": "4vb899fx7zpk",
+     "created_at": "2026-12-01T11:32:07.572Z",
+     "updated_at": "2026-12-01T11:32:07.572Z",
+     "display_at": "2026-12-01T11:32:07.572Z",
+     "affected_components": [
+      {
+       "code": "1kz3ghcht0cv",
+       "name": "Storage || Block storage - UK1",
+       "old_status": "operational",
+       "new_status": "degraded_performance"
+      }
+     ],
+     "deliver_notifications": true,
+     "custom_tweet": null,
+     "tweet_id": null
+    }
+   ],
+   "components": [
+    {
+     "id": "1kz3ghcht0cv",
+     "name": "UK1",
+     "status": "degraded_performance",
+     "created_at": "2022-04-06T09:37:34.602Z",
+     "updated_at": "2026-12-01T11:32:07.499Z",
+     "position": 26,
+     "description": null,
+     "showcase": false,
+     "start_date": "2022-04-06",
+     "group_id": "t4jx55hmkzlx",
+     "page_id": "6j41kzyhcr9g",
+     "group": false,
+     "only_show_if_degraded": false
+    }
+   ],
+   "reminder_intervals": null
+  },
+  {
+   "id": "66hzkwrqzjr2",
+   "name": "[RBX][Containers & Orchestration] - Managed Kubernetes Service incident notification",
+   "status": "resolved",
+   "created_at": "2026-11-25T10:57:30.765Z",
+   "updated_at": "2026-11-30T09:20:25.620Z",
+   "monitoring_at": "2026-11-25T19:40:04.849Z",
+   "resolved_at": "2026-11-30T09:20:25.590Z",
+   "impact": "minor",
+   "shortlink": "https://stspg.io/mtrzgm8dsr6j",
+   "started_at": "2026-11-25T10:57:30.746Z",
+   "page_id": "6j41kzyhcr9g",
+   "incident_updates": [
+    {
+     "id": "11ccjq4c8sws",
+     "status": "resolved",
+     "body": "We would like to inform you that the incident affecting our Managed Kubernetes Service offering has now been resolved.\n\nPlease find the details of this incident below :\n\n<b>Start time :</b> 25/11/2026 10:30 UTC\n<b>End time :</b> 25/11/2026 11:53 UTC\n<b>Impacted Service(s) :</b> Some Managed Kubernetes Service clusters in the RBX region experienced connectivity issues.\n<b>Customers Impact :</b> Customers may have experienced instability on their nodes, impacting their workloads.\n<b>Root Cause :</b> A service disruption occurred due to an unexpected underlying infrastructure malfunction.\n\nWe thank you for your understanding and patience throughout this incident.",
+     "incident_id": "66hzkwrqzjr2",
+     "created_at": "2026-11-30T09:20:25.590Z",
+     "updated_at": "2026-11-30T09:20:25.590Z",
+     "display_at": "2026-11-30T09:20:25.590Z",
+     "affected_components": [
+      {
+       "code": "mx7g0r05db0c",
+       "name": "Containers & Orchestration || Managed Kubernetes Service - RBX",
+       "old_status": "operational",
+       "new_status": "operational"
+      }
+     ],
+     "deliver_notifications": true,
+     "custom_tweet": null,
+     "tweet_id": null
+    },
+    {
+     "id": "51mw9p1783k9",
+     "status": "monitoring",
+     "body": "We would like to inform you that our service has been fully restored as of 25/11/2026 11:53 UTC. Monitoring is still in place to ensure long-term stability.\n\nPlease find the details of this incident below :\n\n<b>Start time :</b> 25/11/2026 10:30 UTC\n<b>Impacted Service(s) :</b> Some Managed Kubernetes Service clusters in the RBX region experienced connectivity issues.\n<b>Customers Impact :</b> Customers may have experienced instability on their nodes, impacting their workloads.\n<b>Root Cause :</b> A service disruption occurred due to an unexpected underlying infrastructure malfunction.\n\nWe apologize for any inconvenience caused and appreciate your understanding.",
+     "incident_id": "66hzkwrqzjr2",
+     "created_at": "2026-11-25T19:40:04.849Z",
+     "updated_at": "2026-11-25T19:40:04.849Z",
+     "display_at": "2026-11-25T19:40:04.849Z",
+     "affected_components": [
+      {
+       "code": "mx7g0r05db0c",
+       "name": "Containers & Orchestration || Managed Kubernetes Service - RBX",
+       "old_status": "partial_outage",
+       "new_status": "operational"
+      }
+     ],
+     "deliver_notifications": true,
+     "custom_tweet": null,
+     "tweet_id": null
+    }
+   ],
+   "components": [
+    {
+     "id": "mx7g0r05db0c",
+     "name": "RBX",
+     "status": "operational",
+     "created_at": "2026-02-05T10:56:20.834Z",
+     "updated_at": "2026-11-25T19:40:04.791Z",
+     "position": 6,
+     "description": null,
+     "showcase": false,
+     "start_date": "2026-02-05",
+     "group_id": "wstnmn7ql79s",
+     "page_id": "6j41kzyhcr9g",
+     "group": false,
+     "only_show_if_degraded": false
+    }
+   ],
+   "reminder_intervals": null
+  },
+  {
+   "id": "0cdxfdqqcn05",
+   "name": "[US-EAST-VA/US-WEST-OR/BHS5][Containers & Orchestration] - Managed Kubernetes Service incident notification",
+   "status": "resolved",
+   "created_at": "2026-11-27T16:56:22.000Z",
+   "updated_at": "2026-11-27T18:32:12.477Z",
+   "monitoring_at": null,
+   "resolved_at": "2026-11-27T18:31:43.000Z",
+   "impact": "major",
+   "shortlink": "https://stspg.io/q7g8x2gxcxzr",
+   "started_at": "2026-11-27T16:56:22.000Z",
+   "page_id": "6j41kzyhcr9g",
+   "incident_updates": [
+    {
+     "id": "09s8c28t94mf",
+     "status": "resolved",
+     "body": "We would like to inform you that the incident affecting our Managed Kubernetes Service offering has now been resolved.\n\nPlease find the details of this incident below :\n\n<b>Start time :</b> 25/11/2026 15:00 UTC\n<b>End time :</b> 27/11/2026 18:00 UTC\n<b>Impacted Service(s) :</b> Nodes created or updated to 1.36 in the US-EAST-VA1, US-WEST-OR1 and BHS5 regions were temporarily not operational.\n<b>Customers Impact :</b> Customers were temporarily unable to use nodes newly created or updated in the specified regions.\n<b>Root Cause :</b> This incident was caused by a software issue.\n\nWe thank you for your understanding and patience throughout this incident.",
+     "incident_id": "0cdxfdqqcn05",
+     "created_at": "2026-11-27T18:31:43.959Z",
+     "updated_at": "2026-11-27T18:32:12.440Z",
+     "display_at": "2026-11-27T18:31:43.000Z",
+     "affected_components": [
+      {
+       "code": "y7fg5g64zq46",
+       "name": "Containers & Orchestration || Managed Kubernetes Service - BHS5",
+       "old_status": "partial_outage",
+       "new_status": "operational"
+      },
+      {
+       "code": "wv2rf0h84jnq",
+       "name": "Containers & Orchestration || Managed Kubernetes Service - US-EAST-VA",
+       "old_status": "partial_outage",
+       "new_status": "operational"
+      },
+      {
+       "code": "yqn3gnbvd5nk",
+       "name": "Containers & Orchestration || Managed Kubernetes Service - US-WEST-OR",
+       "old_status": "partial_outage",
+       "new_status": "operational"
+      }
+     ],
+     "deliver_notifications": true,
+     "custom_tweet": null,
+     "tweet_id": null
+    },
+    {
+     "id": "66r4wsdtw7qp",
+     "status": "identified",
+     "body": "Please find an update on this incident below:\n\n<b>Update:</b> The fix is now being deployed across the affected regions.\n<b>Ongoing Actions:</b> Our teams remain fully mobilised to restore service as quickly as possible.\n\nWe will keep you updated on the progress and resolution.\nWe apologize for any inconvenience caused and appreciate your understanding.",
+     "incident_id": "0cdxfdqqcn05",
+     "created_at": "2026-11-27T17:05:52.020Z",
+     "updated_at": "2026-11-27T17:06:29.631Z",
+     "display_at": "2026-11-27T17:05:52.000Z",
+     "affected_components": [
+      {
+       "code": "y7fg5g64zq46",
+       "name": "Containers & Orchestration || Managed Kubernetes Service - BHS5",
+       "old_status": "partial_outage",
+       "new_status": "partial_outage"
+      },
+      {
+       "code": "wv2rf0h84jnq",
+       "name": "Containers & Orchestration || Managed Kubernetes Service - US-EAST-VA",
+       "old_status": "partial_outage",
+       "new_status": "partial_outage"
+      },
+      {
+       "code": "yqn3gnbvd5nk",
+       "name": "Containers & Orchestration || Managed Kubernetes Service - US-WEST-OR",
+       "old_status": "partial_outage",
+       "new_status": "partial_outage"
+      }
+     ],
+     "deliver_notifications": true,
+     "custom_tweet": null,
+     "tweet_id": null
+    }
+   ],
+   "components": [
+    {
+     "id": "y7fg5g64zq46",
+     "name": "BHS5",
+     "status": "operational",
+     "created_at": "2022-04-06T09:34:24.031Z",
+     "updated_at": "2026-11-27T18:31:43.844Z",
+     "position": 2,
+     "description": null,
+     "showcase": false,
+     "start_date": "2022-04-06",
+     "group_id": "wstnmn7ql79s",
+     "page_id": "6j41kzyhcr9g",
+     "group": false,
+     "only_show_if_degraded": false
+    },
+    {
+     "id": "wv2rf0h84jnq",
+     "name": "US-EAST-VA",
+     "status": "operational",
+     "created_at": "2022-05-04T10:31:05.800Z",
+     "updated_at": "2026-11-27T18:31:43.874Z",
+     "position": 16,
+     "description": null,
+     "showcase": false,
+     "start_date": "2022-05-04",
+     "group_id": "wstnmn7ql79s",
+     "page_id": "6j41kzyhcr9g",
+     "group": false,
+     "only_show_if_degraded": false
+    },
+    {
+     "id": "yqn3gnbvd5nk",
+     "name": "US-WEST-OR",
+     "status": "operational",
+     "created_at": "2022-05-04T10:31:22.478Z",
+     "updated_at": "2026-11-27T18:31:43.898Z",
+     "position": 17,
+     "description": null,
+     "showcase": false,
+     "start_date": "2022-05-04",
+     "group_id": "wstnmn7ql79s",
+     "page_id": "6j41kzyhcr9g",
+     "group": false,
+     "only_show_if_degraded": false
+    }
+   ],
+   "reminder_intervals": "[]"
+  },
+  {
+   "id": "mptxm77fn2j4",
+   "name": "[EU-WEST-PAR][Containers & Orchestration] - Managed Kubernetes Service incident notification",
+   "status": "resolved",
+   "created_at": "2026-11-26T16:35:53.000Z",
+   "updated_at": "2026-11-27T10:57:29.858Z",
+   "monitoring_at": "2026-11-26T17:46:46.813Z",
+   "resolved_at": "2026-11-27T10:57:29.836Z",
+   "impact": "minor",
+   "shortlink": "https://stspg.io/f9vmqwsvpc4f",
+   "started_at": "2026-11-26T16:35:53.000Z",
+   "page_id": "6j41kzyhcr9g",
+   "incident_updates": [
+    {
+     "id": "w45rssrzkyd3",
+     "status": "resolved",
+     "body": "We are pleased to inform you that the incident affecting our ome Managed Kubernetes Service offering has been resolved.\n\n<b>Start time :</b> 24/11/2026 10:04 UTC\n<b>End time :</b> 27/11/2026 02:00 UTC\n<b>Root Cause :</b> A service disruption is occurring due to an unexpected underlying infrastructure malfunction.\n\nWe apologize for any inconvenience caused and appreciate your understanding.",
+     "incident_id": "mptxm77fn2j4",
+     "created_at": "2026-11-27T10:57:29.836Z",
+     "updated_at": "2026-11-27T10:57:29.836Z",
+     "display_at": "2026-11-27T10:57:29.836Z",
+     "affected_components": [
+      {
+       "code": "3jtzmnzpgjqh",
+       "name": "Containers & Orchestration || Managed Kubernetes Service - EU-WEST-PAR",
+       "old_status": "operational",
+       "new_status": "operational"
+      }
+     ],
+     "deliver_notifications": true,
+     "custom_tweet": null,
+     "tweet_id": null
+    },
+    {
+     "id": "wz32wwc91gk1",
+     "status": "monitoring",
+     "body": "We would like to inform you that our service has been fully restored as of 26/11/2026 17:13 UTC. Monitoring is still in place to ensure long-term stability.\n\nPlease find the details of this incident below :\n\n<b>Start time :</b> 24/11/2026 10:04 UTC\n<b>Impacted Service(s) :</b> Some Managed Kubernetes Service worker nodes were temporarily unavailable in the specified region. Ordering new Managed Kubernetes Service clusters could also take longer for some customers.\n<b>Customers Impact :</b> Some customers were temporarily unable to use some of their worker nodes and to order new Managed Kubernetes Service clusters in the specified region.\n<b>Root Cause :</b> A service disruption occurred due to an unexpected underlying infrastructure malfunction.\n\nWe apologize for any inconvenience caused and appreciate your understanding.",
+     "incident_id": "mptxm77fn2j4",
+     "created_at": "2026-11-26T17:46:46.813Z",
+     "updated_at": "2026-11-26T17:46:46.813Z",
+     "display_at": "2026-11-26T17:46:46.813Z",
+     "affected_components": [
+      {
+       "code": "3jtzmnzpgjqh",
+       "name": "Containers & Orchestration || Managed Kubernetes Service - EU-WEST-PAR",
+       "old_status": "partial_outage",
+       "new_status": "operational"
+      }
+     ],
+     "deliver_notifications": true,
+     "custom_tweet": null,
+     "tweet_id": null
+    }
+   ],
+   "components": [
+    {
+     "id": "3jtzmnzpgjqh",
+     "name": "EU-WEST-PAR",
+     "status": "operational",
+     "created_at": "2026-02-05T10:55:40.879Z",
+     "updated_at": "2026-11-26T17:46:46.743Z",
+     "position": 5,
+     "description": null,
+     "showcase": false,
+     "start_date": "2026-02-05",
+     "group_id": "wstnmn7ql79s",
+     "page_id": "6j41kzyhcr9g",
+     "group": false,
+     "only_show_if_degraded": false
+    }
+   ],
+   "reminder_intervals": "[]"
+  },
+  {
+   "id": "8cb7815sgnx3",
+   "name": "[EU-WEST-PAR/GRA][Storage] - Object Storage incident notification",
+   "status": "resolved",
+   "created_at": "2026-11-24T16:11:38.498Z",
+   "updated_at": "2026-11-26T15:35:21.536Z",
+   "monitoring_at": "2026-11-24T16:44:42.116Z",
+   "resolved_at": "2026-11-26T15:35:21.508Z",
+   "impact": "major",
+   "shortlink": "https://stspg.io/48r0jw0klyqv",
+   "started_at": "2026-11-24T16:11:38.394Z",
+   "page_id": "6j41kzyhcr9g",
+   "incident_updates": [
+    {
+     "id": "gl2gh7xglqgd",
+     "status": "resolved",
+     "body": "We would like to inform you that the incident affecting our Object Storage offering has now been resolved.\n\nPlease find the details of this incident below :\n\n<b>Start time :</b> 24/11/2026 15:20 UTC\n<b>End time :</b> 24/11/2026 16:26 UTC\n<b>Impacted Service(s) :</b> Some Object Storage S3 requests were temporarily failing in the specified regions.\n<b>Customers Impact :</b> Some customers may have experienced errors when accessing their data located in the specified regions.\n<b>Root Cause :</b> This incident was caused by a software issue.\n\nWe thank you for your understanding and patience throughout this incident.",
+     "incident_id": "8cb7815sgnx3",
+     "created_at": "2026-11-26T15:35:21.508Z",
+     "updated_at": "2026-11-26T15:35:21.508Z",
+     "display_at": "2026-11-26T15:35:21.508Z",
+     "affected_components": [
+      {
+       "code": "k86vmhcsnjtj",
+       "name": "Storage || Object storage - GRA",
+       "old_status": "operational",
+       "new_status": "operational"
+      },
+      {
+       "code": "rtf74dt95spd",
+       "name": "Storage || Object storage - EU-WEST-PAR-A",
+       "old_status": "operational",
+       "new_status": "operational"
+      },
+      {
+       "code": "7pn0z4rqrxvc",
+       "name": "Storage || Object storage - EU-WEST-PAR-B",
+       "old_status": "operational",
+       "new_status": "operational"
+      },
+      {
+       "code": "cf0zfm36rq3b",
+       "name": "Storage || Object storage - EU-WEST-PAR-C",
+       "old_status": "operational",
+       "new_status": "operational"
+      }
+     ],
+     "deliver_notifications": true,
+     "custom_tweet": null,
+     "tweet_id": null
+    },
+    {
+     "id": "290fmzptxjhl",
+     "status": "monitoring",
+     "body": "We would like to inform you that our service has been fully restored as of 24/11/2026 16:26 UTC. Monitoring is still in place to ensure long-term stability.\n\nPlease find the details of this incident below :\n\n<b>Start time :</b> 24/11/2026 15:20 UTC\n<b>Impacted Service(s) :</b> Some Object Storage S3 requests were temporarily failing in the specified regions.\n<b>Customers Impact :</b> Some customers may have experienced errors when accessing their data located in the specified regions.\n<b>Root Cause :</b> This incident was caused by a software issue.\n\nWe apologize for any inconvenience caused and appreciate your understanding.",
+     "incident_id": "8cb7815sgnx3",
+     "created_at": "2026-11-24T16:44:42.116Z",
+     "updated_at": "2026-11-24T16:44:42.116Z",
+     "display_at": "2026-11-24T16:44:42.116Z",
+     "affected_components": [
+      {
+       "code": "k86vmhcsnjtj",
+       "name": "Storage || Object storage - GRA",
+       "old_status": "partial_outage",
+       "new_status": "operational"
+      },
+      {
+       "code": "rtf74dt95spd",
+       "name": "Storage || Object storage - EU-WEST-PAR-A",
+       "old_status": "partial_outage",
+       "new_status": "operational"
+      },
+      {
+       "code": "7pn0z4rqrxvc",
+       "name": "Storage || Object storage - EU-WEST-PAR-B",
+       "old_status": "partial_outage",
+       "new_status": "operational"
+      },
+      {
+       "code": "cf0zfm36rq3b",
+       "name": "Storage || Object storage - EU-WEST-PAR-C",
+       "old_status": "partial_outage",
+       "new_status": "operational"
+      }
+     ],
+     "deliver_notifications": true,
+     "custom_tweet": null,
+     "tweet_id": null
+    }
+   ],
+   "components": [
+    {
+     "id": "k86vmhcsnjtj",
+     "name": "GRA",
+     "status": "operational",
+     "created_at": "2022-04-06T09:41:14.640Z",
+     "updated_at": "2026-11-24T16:44:41.954Z",
+     "position": 2,
+     "description": null,
+     "showcase": false,
+     "start_date": "2022-04-06",
+     "group_id": "yr9swqk9s0j8",
+     "page_id": "6j41kzyhcr9g",
+     "group": false,
+     "only_show_if_degraded": false
+    },
+    {
+     "id": "rtf74dt95spd",
+     "name": "EU-WEST-PAR-A",
+     "status": "operational",
+     "created_at": "2025-03-03T10:40:54.721Z",
+     "updated_at": "2026-11-24T16:44:41.983Z",
+     "position": 15,
+     "description": null,
+     "showcase": false,
+     "start_date": "2025-03-03",
+     "group_id": "yr9swqk9s0j8",
+     "page_id": "6j41kzyhcr9g",
+     "group": false,
+     "only_show_if_degraded": false
+    },
+    {
+     "id": "7pn0z4rqrxvc",
+     "name": "EU-WEST-PAR-B",
+     "status": "operational",
+     "created_at": "2025-03-03T10:42:10.401Z",
+     "updated_at": "2026-11-24T16:44:42.014Z",
+     "position": 16,
+     "description": null,
+     "showcase": false,
+     "start_date": "2025-03-03",
+     "group_id": "yr9swqk9s0j8",
+     "page_id": "6j41kzyhcr9g",
+     "group": false,
+     "only_show_if_degraded": false
+    },
+    {
+     "id": "cf0zfm36rq3b",
+     "name": "EU-WEST-PAR-C",
+     "status": "operational",
+     "created_at": "2025-03-03T10:43:51.614Z",
+     "updated_at": "2026-11-24T16:44:42.043Z",
+     "position": 17,
+     "description": null,
+     "showcase": false,
+     "start_date": "2025-03-03",
+     "group_id": "yr9swqk9s0j8",
+     "page_id": "6j41kzyhcr9g",
+     "group": false,
+     "only_show_if_degraded": false
+    }
+   ],
+   "reminder_intervals": null
+  },
+  {
+   "id": "2vgp6zg26yn1",
+   "name": "[EU-WEST-PAR-A][Network] - Load Balancer incident notification",
+   "status": "resolved",
+   "created_at": "2026-11-24T11:38:49.000Z",
+   "updated_at": "2026-11-24T18:40:31.758Z",
+   "monitoring_at": null,
+   "resolved_at": "2026-11-24T18:04:11.000Z",
+   "impact": "major",
+   "shortlink": "https://stspg.io/ldhlwcd3lq3r",
+   "started_at": "2026-11-24T11:38:49.000Z",
+   "page_id": "6j41kzyhcr9g",
+   "incident_updates": [
+    {
+     "id": "zqqd0m9zgj9w",
+     "status": "resolved",
+     "body": "We would like to inform you that the incident affecting our Public Cloud Load Balancer offering has now been resolved.\n\nPlease find the details of this incident below :\n\n<b>Start time :</b> 24/11/2026 10:04 UTC\n<b>End time :</b> 24/11/2026 18:28 UTC\n<b>Impacted Service(s) :</b> Public Cloud Load Balancer services were temporarily unavailable.\n<b>Customers Impact :</b> Customers may have experienced errors or temporary unavailability when accessing services behind their Load Balancer.\n<b>Root Cause :</b> A service disruption occurred due to an unexpected underlying infrastructure malfunction.\n\nOur teams are still closely monitoring the service to ensure long-term stability and to fix any remaining issues.\nWe thank you for your understanding and patience throughout this incident.",
+     "incident_id": "2vgp6zg26yn1",
+     "created_at": "2026-11-24T18:04:11.307Z",
+     "updated_at": "2026-11-24T18:40:31.753Z",
+     "display_at": "2026-11-24T18:04:11.000Z",
+     "affected_components": [
+      {
+       "code": "l7d2zmjnwp48",
+       "name": "Network || Load Balancer - EU-WEST-PAR-A",
+       "old_status": "partial_outage",
+       "new_status": "operational"
+      }
+     ],
+     "deliver_notifications": true,
+     "custom_tweet": null,
+     "tweet_id": null
+    },
+    {
+     "id": "qybwcwxyzjl0",
+     "status": "identified",
+     "body": "Please find an update of this incident below :\n\n<b>Update :</b> Investigations are still in progress. Public Cloud Load Balancer services are still temporarily unavailable.\n<b>Ongoing Actions :</b> Our teams remain fully mobilised to restore service as quickly as possible.\n\nWe will keep you updated on the progress and resolution.\nWe apologize for any inconvenience caused and appreciate your understanding.",
+     "incident_id": "2vgp6zg26yn1",
+     "created_at": "2026-11-24T17:09:01.354Z",
+     "updated_at": "2026-11-24T18:04:53.772Z",
+     "display_at": "2026-11-24T17:09:01.000Z",
+     "affected_components": [
+      {
+       "code": "l7d2zmjnwp48",
+       "name": "Network || Load Balancer - EU-WEST-PAR-A",
+       "old_status": "partial_outage",
+       "new_status": "partial_outage"
+      }
+     ],
+     "deliver_notifications": true,
+     "custom_tweet": null,
+     "tweet_id": null
+    }
+   ],
+   "components": [
+    {
+     "id": "l7d2zmjnwp48",
+     "name": "EU-WEST-PAR-A",
+     "status": "operational",
+     "created_at": "2025-03-03T10:10:25.751Z",
+     "updated_at": "2026-11-24T18:04:11.237Z",
+     "position": 20,
+     "description": null,
+     "showcase": false,
+     "start_date": "2025-03-03",
+     "group_id": "ydhs6hsr8s0s",
+     "page_id": "6j41kzyhcr9g",
+     "group": false,
+     "only_show_if_degraded": false
+    }
+   ],
+   "reminder_intervals": "[]"
+  },
+  {
+   "id": "z4phyxr1t3h1",
+   "name": "[EU-WEST-PAR-A][Storage] - Block storage incident notification",
+   "status": "resolved",
+   "created_at": "2026-11-24T14:01:30.000Z",
+   "updated_at": "2026-11-24T17:57:38.082Z",
+   "monitoring_at": "2026-11-24T14:01:30.000Z",
+   "resolved_at": "2026-11-24T17:57:27.387Z",
+   "impact": "none",
+   "shortlink": "https://stspg.io/77qb5w0z95bx",
+   "started_at": "2026-11-24T14:01:30.000Z",
+   "page_id": "6j41kzyhcr9g",
+   "incident_updates": [
+    {
+     "id": "ds9t4cfyy3xr",
+     "status": "resolved",
+     "body": "We would like to inform you that the incident affecting our Block Storage offering has now been resolved.\n\nPlease find the details of this incident below :\n\n<b>Start time :</b> 24/11/2026 12:30 UTC\n<b>End time :</b> 24/11/2026 12:48 UTC\n<b>Impacted Service(s) :</b> Some Block Storage volumes were temporarily unavailable in the EU-WEST-PAR-A zone.\n<b>Customers Impact :</b> Customers were temporarily unable to access their data located on their volumes.\n<b>Root Cause :</b> This incident was caused by a network equipment issue.\n\nWe thank you for your understanding and patience throughout this incident.",
+     "incident_id": "z4phyxr1t3h1",
+     "created_at": "2026-11-24T17:57:27.387Z",
+     "updated_at": "2026-11-24T17:57:27.387Z",
+     "display_at": "2026-11-24T17:57:27.387Z",
+     "affected_components": [
+      {
+       "code": "f6tylwwvmw4h",
+       "name": "Storage || Block storage - EU-WEST-PAR-A",
+       "old_status": "operational",
+       "new_status": "operational"
+      }
+     ],
+     "deliver_notifications": true,
+     "custom_tweet": null,
+     "tweet_id": null
+    },
+    {
+     "id": "zvfgb2xcnjj5",
+     "status": "monitoring",
+     "body": "Please find an update of this incident below :\n\n<b>Update :</b> The Block Storage service in the EU-WEST-PAR-A zone remains stable since its restoration on 24/11/2026 12:48 UTC.\n<b>Ongoing Actions :</b> Our teams continue to closely monitor the situation to ensure long-term stability.\n\nWe will keep you updated on the progress and resolution.\nWe apologize for any inconvenience caused and appreciate your understanding.",
+     "incident_id": "z4phyxr1t3h1",
+     "created_at": "2026-11-24T15:32:46.184Z",
+     "updated_at": "2026-11-24T15:32:46.184Z",
+     "display_at": "2026-11-24T15:32:46.184Z",
+     "affected_components": [
+      {
+       "code": "f6tylwwvmw4h",
+       "name": "Storage || Block storage - EU-WEST-PAR-A",
+       "old_status": "operational",
+       "new_status": "operational"
+      }
+     ],
+     "deliver_notifications": true,
+     "custom_tweet": null,
+     "tweet_id": null
+    }
+   ],
+   "components": [
+    {
+     "id": "f6tylwwvmw4h",
+     "name": "EU-WEST-PAR-A",
+     "status": "operational",
+     "created_at": "2025-03-03T10:40:02.636Z",
+     "updated_at": "2026-11-24T13:46:38.358Z",
+     "position": 10,
+     "description": null,
+     "showcase": false,
+     "start_date": "2025-03-03",
+     "group_id": "t4jx55hmkzlx",
+     "page_id": "6j41kzyhcr9g",
+     "group": false,
+     "only_show_if_degraded": false
+    }
+   ],
+   "reminder_intervals": "[]"
+  },
+  {
+   "id": "wdx4b5mpjvn2",
+   "name": "[EU-WEST-PAR-A][Public Cloud] - Compute Instance incident notification",
+   "status": "resolved",
+   "created_at": "2026-11-24T11:03:12.979Z",
+   "updated_at": "2026-11-24T17:54:52.412Z",
+   "monitoring_at": null,
+   "resolved_at": "2026-11-24T17:54:20.483Z",
+   "impact": "major",
+   "shortlink": "https://stspg.io/hjfl3mwph7x9",
+   "started_at": "2026-11-24T11:03:13.000Z",
+   "page_id": "6j41kzyhcr9g",
+   "incident_updates": [
+    {
+     "id": "qn6qd6ytbw5z",
+     "status": "resolved",
+     "body": "We would like to inform you that the incident affecting our Public Cloud offering in the EU-WEST-PAR-A zone has now been resolved.\n\nPlease find the details of this incident below :\n\n<b>Start time :</b> 24/11/2026 10:04 UTC\n<b>End time :</b> 24/11/2026 17:45 UTC\n<b>Impacted Service(s) :</b> All instances in the EU-WEST-PAR-A zone were unavailable.\n<b>Customers Impact :</b> Customers were temporarily unable to access their instances located on the specified zone.\n<b>Root Cause :</b> A service disruption occurred due to an unexpected underlying infrastructure malfunction.\n\nWe thank you for your understanding and patience throughout this incident.",
+     "incident_id": "wdx4b5mpjvn2",
+     "created_at": "2026-11-24T17:54:20.483Z",
+     "updated_at": "2026-11-24T17:54:20.483Z",
+     "display_at": "2026-11-24T17:54:20.483Z",
+     "affected_components": [
+      {
+       "code": "85pjhxyd3sgf",
+       "name": "Compute - Instance || EU-WEST-PAR - EU-WEST-PAR-A",
+       "old_status": "partial_outage",
+       "new_status": "operational"
+      },
+      {
+       "code": "khtr0zyp8d6c",
+       "name": "Compute - Instance || EU-WEST-PAR - EU-WEST-PAR-B",
+       "old_status": "operational",
+       "new_status": "operational"
+      },
+      {
+       "code": "835h28ffq32t",
+       "name": "Compute - Instance || EU-WEST-PAR - EU-WEST-PAR-C",
+       "old_status": "operational",
+       "new_status": "operational"
+      }
+     ],
+     "deliver_notifications": true,
+     "custom_tweet": null,
+     "tweet_id": null
+    },
+    {
+     "id": "90hsxrb2b3ps",
+     "status": "identified",
+     "body": "Please find an update of this incident below :\n\n<b>Update :</b> Some instances in the EU-WEST-PAR-A zone are progressively becoming operational again.\n<b>Ongoing Actions :</b> Our teams are mobilised to restore service as quickly as possible.\n\nWe will keep you updated on the progress and resolution.\nWe apologize for any inconvenience caused and appreciate your understanding.",
+     "incident_id": "wdx4b5mpjvn2",
+     "created_at": "2026-11-24T17:02:27.211Z",
+     "updated_at": "2026-11-24T17:04:30.486Z",
+     "display_at": "2026-11-24T17:02:27.000Z",
+     "affected_components": [
+      {
+       "code": "85pjhxyd3sgf",
+       "name": "Compute - Instance || EU-WEST-PAR - EU-WEST-PAR-A",
+       "old_status": "partial_outage",
+       "new_status": "partial_outage"
+      },
+      {
+       "code": "khtr0zyp8d6c",
+       "name": "Compute - Instance || EU-WEST-PAR - EU-WEST-PAR-B",
+       "old_status": "operational",
+       "new_status": "operational"
+      },
+      {
+       "code": "835h28ffq32t",
+       "name": "Compute - Instance || EU-WEST-PAR - EU-WEST-PAR-C",
+       "old_status": "operational",
+       "new_status": "operational"
+      }
+     ],
+     "deliver_notifications": true,
+     "custom_tweet": null,
+     "tweet_id": null
+    }
+   ],
+   "components": [
+    {
+     "id": "85pjhxyd3sgf",
+     "name": "EU-WEST-PAR-A",
+     "status": "operational",
+     "created_at": "2025-03-03T09:40:37.046Z",
+     "updated_at": "2026-11-24T17:54:20.419Z",
+     "position": 1,
+     "description": null,
+     "showcase": false,
+     "start_date": "2025-03-03",
+     "group_id": "9wh4y2kbfmf8",
+     "page_id": "6j41kzyhcr9g",
+     "group": false,
+     "only_show_if_degraded": false
+    },
+    {
+     "id": "khtr0zyp8d6c",
+     "name": "EU-WEST-PAR-B",
+     "status": "operational",
+     "created_at": "2025-03-03T09:41:04.082Z",
+     "updated_at": "2026-10-26T08:38:00.664Z",
+     "position": 2,
+     "description": null,
+     "showcase": false,
+     "start_date": "2025-03-03",
+     "group_id": "9wh4y2kbfmf8",
+     "page_id": "6j41kzyhcr9g",
+     "group": false,
+     "only_show_if_degraded": false
+    },
+    {
+     "id": "835h28ffq32t",
+     "name": "EU-WEST-PAR-C",
+     "status": "operational",
+     "created_at": "2025-03-03T09:41:27.356Z",
+     "updated_at": "2026-10-26T08:38:00.865Z",
+     "position": 3,
+     "description": null,
+     "showcase": false,
+     "start_date": "2025-03-03",
+     "group_id": "9wh4y2kbfmf8",
+     "page_id": "6j41kzyhcr9g",
+     "group": false,
+     "only_show_if_degraded": false
+    }
+   ],
+   "reminder_intervals": "[]"
+  },
+  {
+   "id": "qxh2jk27c2s2",
+   "name": "[EU-WEST-PAR][Containers & Orchestration] - Managed Kubernetes Service incident notification",
+   "status": "resolved",
+   "created_at": "2026-11-24T10:53:51.000Z",
+   "updated_at": "2026-11-24T17:50:00.412Z",
+   "monitoring_at": null,
+   "resolved_at": "2026-11-24T17:50:00.388Z",
+   "impact": "major",
+   "shortlink": "https://stspg.io/qm8cx6666xn6",
+   "started_at": "2026-11-24T10:53:51.000Z",
+   "page_id": "6j41kzyhcr9g",
+   "incident_updates": [
+    {
+     "id": "s8gzqkh16mfq",
+     "status": "resolved",
+     "body": "We would like to inform you that the incident affecting our Managed Kubernetes Service offering in the EU-WEST-PAR region has now been resolved.\n\nPlease find the details of this incident below :\n\n<b>Start time :</b> 24/11/2026 10:04 UTC\n<b>End time :</b> 24/11/2026 17:45 UTC\n<b>Impacted Service(s) :</b> Some Managed Kubernetes Service worker nodes were temporarily unavailable in the specified region. Also, new order for Managed Kubernetes Service clusters was temporarily unavailable.\n<b>Customers Impact :</b> Customers were temporarily unable to use their worker nodes and order new Managed Kubernetes Service clusters located in the specified region.\n<b>Root Cause :</b> A service disruption occurred due to an unexpected underlying infrastructure malfunction.\n\nWe thank you for your understanding and patience throughout this incident.",
+     "incident_id": "qxh2jk27c2s2",
+     "created_at": "2026-11-24T17:50:00.388Z",
+     "updated_at": "2026-11-24T17:50:00.388Z",
+     "display_at": "2026-11-24T17:50:00.388Z",
+     "affected_components": [
+      {
+       "code": "3jtzmnzpgjqh",
+       "name": "Containers & Orchestration || Managed Kubernetes Service - EU-WEST-PAR",
+       "old_status": "partial_outage",
+       "new_status": "operational"
+      }
+     ],
+     "deliver_notifications": true,
+     "custom_tweet": null,
+     "tweet_id": null
+    },
+    {
+     "id": "9k0swmqc1d2y",
+     "status": "identified",
+     "body": "Please find an update of this incident below :\n\n<b>Update :</b> Our teams are still working on this incident. Some Managed Kubernetes Service worker nodes remain temporarily unavailable, and new cluster orders in the EU-WEST-PAR region are still unavailable.\n<b>Ongoing Actions :</b> Our teams are mobilised to restore service as quickly as possible.\n\nWe will keep you updated on the progress and resolution.\nWe apologize for any inconvenience caused and appreciate your understanding.",
+     "incident_id": "qxh2jk27c2s2",
+     "created_at": "2026-11-24T17:07:16.785Z",
+     "updated_at": "2026-11-24T17:07:16.785Z",
+     "display_at": "2026-11-24T17:07:16.785Z",
+     "affected_components": [
+      {
+       "code": "3jtzmnzpgjqh",
+       "name": "Containers & Orchestration || Managed Kubernetes Service - EU-WEST-PAR",
+       "old_status": "partial_outage",
+       "new_status": "partial_outage"
+      }
+     ],
+     "deliver_notifications": true,
+     "custom_tweet": null,
+     "tweet_id": null
+    }
+   ],
+   "components": [
+    {
+     "id": "3jtzmnzpgjqh",
+     "name": "EU-WEST-PAR",
+     "status": "operational",
+     "created_at": "2026-02-05T10:55:40.879Z",
+     "updated_at": "2026-11-26T17:46:46.743Z",
+     "position": 5,
+     "description": null,
+     "showcase": false,
+     "start_date": "2026-02-05",
+     "group_id": "wstnmn7ql79s",
+     "page_id": "6j41kzyhcr9g",
+     "group": false,
+     "only_show_if_degraded": false
+    }
+   ],
+   "reminder_intervals": "[]"
+  }
+ ]
+}

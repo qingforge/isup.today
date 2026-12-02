@@ -1,4 +1,4 @@
-import {adapters} from './sources.mjs';
+import {adapterCosts,adapters} from './sources.mjs';
 import {asnInfo,registryQuery} from './registry.mjs';
 import {aiSources} from './ai-status.mjs';
 import {serviceStore,storedServices} from './service-store.mjs';
@@ -78,12 +78,18 @@ function incidentReaders(cache,origin,{db,budget,refreshAfter}={}) {
   let probes;
   const probeMap=()=>probes??=db?readProbes(db):Promise.resolve(new Map());
   // Official cloud status comes from the snapshots the */2 cron keeps in D1 (worker/cloud-store.mjs), one query for
-  // every provider. A provider with no snapshot yet (a new deployment or provider, local development) is fetched live.
+  // every provider. A provider with no snapshot yet (a new deployment or provider, local development) is fetched live,
+  // but only within a small budget per invocation; past it, it reads as unavailable until the cron's next run.
   let stored;
+  let liveBudget=12;
   const cloud=id=>{
     if (!reads.has(id)) reads.set(id,(async()=>{
       const snapshot=(await (stored??=readCloudSources(db))).get(id);
-      return snapshot ?? readSource(id,adapters[id],cache,origin);
+      if (snapshot) return snapshot;
+      const cost=adapterCosts[id]+2;
+      if (cost>liveBudget) return {id,fetchedAt:null,availability:'unavailable',incidents:[]};
+      liveBudget-=cost;
+      return readSource(id,adapters[id],cache,origin);
     })());
     return reads.get(id);
   };

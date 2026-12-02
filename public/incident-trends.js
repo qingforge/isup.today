@@ -1,8 +1,10 @@
 import {calendarDays} from './region-history.js';
-import {cloudProviders} from './registry.js';
+import {cloudProviders,providerColor} from './registry.js';
 import {formatTime,t,timeZonePreference} from './shell.js';
 
-export const vendorColors=Object.fromEntries(cloudProviders.map(provider=>[provider.id,provider.chartColor]));
+export const vendorColors=Object.fromEntries(cloudProviders.map(provider=>[provider.id,providerColor(provider.id)]));
+// Stacking order: providers with their own series slot, in slot order, then one shared "other" segment.
+const seriesOf=id=>cloudProviders.find(provider=>provider.id===id)?.series;
 export const regionColors={na:'#65a5ff',sa:'#2bc899',eu:'#a986f4',mea:'#f6c838',asia:'#ed75b8',oc:'#16c5dc',global:'#a4afbd',unspecified:'#718097'};
 
 export function eventTime(event) {
@@ -26,6 +28,8 @@ export function renderIncidentTrend(chart,caption,entries,providers) {
   const max=Math.max(1,...days.map(day=>day.total));
   const count=days.reduce((sum,day)=>sum+day.total,0);
   const ordered=providers.map(provider=>provider.id);
+  const own=ordered.filter(seriesOf).sort((a,b)=>seriesOf(a)-seriesOf(b));
+  const others=ordered.filter(id=>!seriesOf(id));
   const elements=days.map(day=>{
     const column=document.createElement('span');
     column.className='trend-column';
@@ -35,12 +39,14 @@ export function renderIncidentTrend(chart,caption,entries,providers) {
     column.setAttribute('role','img');
     column.setAttribute('aria-label',column.title);
     column.dataset.count=day.total;
-    for (const id of ordered) {
-      if (!day.counts.has(id)) continue;
+    const segments=[...own.map(id=>[id,day.counts.get(id) || 0,vendorColors[id]]),
+      ['other',others.reduce((sum,id)=>sum+(day.counts.get(id) || 0),0),'var(--series-other)']];
+    for (const [id,count,color] of segments) {
+      if (!count) continue;
       const segment=document.createElement('span');
       segment.dataset.vendor=id;
-      segment.style.backgroundColor=vendorColors[id];
-      segment.style.height=(day.counts.get(id)/max*100)+'%';
+      segment.style.backgroundColor=color;
+      segment.style.height=(count/max*100)+'%';
       segment.setAttribute('aria-hidden','true');
       column.append(segment);
     }

@@ -1,4 +1,5 @@
 import {areas} from './regions.mjs';
+import {countryName} from '../public/registry.js';
 
 const sources = {
   aws: 'https://health.aws.amazon.com/public/currentevents',
@@ -7,6 +8,12 @@ const sources = {
   cloudflare: 'https://www.cloudflarestatus.com/api/v2/incidents.json',
   alibaba: 'https://status.alibabacloud.com/api/status/',
   tencent: 'https://status.tencentcloud.com/v1/api/',
+  oracle: 'https://ocistatus.oraclecloud.com/api/v2/incident-summary.rss',
+  huawei: 'https://status.service.huaweicloud.com/intl/v1/shd/',
+  digitalocean: 'https://status.digitalocean.com/api/v2/',
+  linode: 'https://status.linode.com/api/v2/',
+  ovhcloud: 'https://public-cloud.status-ovhcloud.com/api/v2/',
+  vultr: 'https://status.vultr.com/status.json',
 };
 
 const dashboards = {
@@ -16,6 +23,12 @@ const dashboards = {
   cloudflare: 'https://www.cloudflarestatus.com/',
   alibaba: 'https://status.alibabacloud.com/',
   tencent: 'https://status.tencentcloud.com/history',
+  oracle: 'https://ocistatus.oraclecloud.com/',
+  huawei: 'https://status.service.huaweicloud.com/intl/',
+  digitalocean: 'https://status.digitalocean.com/',
+  linode: 'https://status.linode.com/',
+  ovhcloud: 'https://public-cloud.status-ovhcloud.com/',
+  vultr: 'https://status.vultr.com/',
 };
 
 function text(value) {
@@ -72,8 +85,11 @@ function event(provider, {id, title, started, updated, ended, active, location =
     url: link(provider, url),
   };
 }
+// Status requests say who they are: some status sites (Vultr's) refuse requests without a User-Agent, which a Worker's
+// fetch does not send by default.
+const userAgent = 'isup.today/1.0 status reader (+https://isup.today/about)';
 async function request(fetcher, url, timeout = 10000) {
-  const response = await fetcher(url, {signal: AbortSignal.timeout(timeout), redirect: 'manual'});
+  const response = await fetcher(url, {signal: AbortSignal.timeout(timeout), redirect: 'manual', headers: {'User-Agent': userAgent}});
   if (!response.ok) throw new Error('HTTP ' + response.status);
   return response;
 }
@@ -286,7 +302,165 @@ async function tencent(fetcher) {
   return [...normalized.values()];
 }
 
-export const adapters = {aws, azure, gcp, cloudflare, alibaba, tencent};
+// A provider's own place name or code with the country written out ("SFO3, United States"), so the region
+// classifier (public/region-classification.js), which knows countries, can place codes it has never seen.
+function placeIn(place, code) {
+  const country = countryName(code, 'en');
+  return country ? place + ', ' + country : place;
+}
+const finished = new Set(['resolved', 'postmortem', 'completed']);
+
+// Atlassian Statuspage providers whose components are data centres. place() turns a component name into a location
+// label, or null for a component that is a product; candidates() finds data-centre names in an incident title, used
+// when no component names one. serviceOf() gives the product inside a data-centre component name, if any.
+async function statuspage(provider, fetcher, {place, candidates, serviceOf = () => ''}) {
+  const [history, current] = await Promise.all([
+    json(fetcher, sources[provider] + 'incidents.json'),
+    json(fetcher, sources[provider] + 'incidents/unresolved.json'),
+  ]);
+  const all = new Map(items(history.incidents, provider + ' history').map(item => [item.id, item]));
+  for (const item of items(current.incidents, provider + ' current events')) all.set(item.id, item);
+  return [...all.values()].map(entry => {
+    const names = optionalItems(entry.components).map(component => String(component.name || '').trim()).filter(Boolean);
+    let locations = [...new Set(names.map(place).filter(Boolean))];
+    if (!locations.length) locations = [...new Set(candidates(text(entry.name)).map(place).filter(Boolean))];
+    return event(provider, {
+      id: entry.id, title: entry.name, started: entry.started_at || entry.created_at, updated: entry.updated_at,
+      ended: entry.resolved_at, active: !finished.has(entry.status), location: locations,
+      services: names.map(name => place(name) ? serviceOf(name) : name).filter(Boolean),
+      summary: optionalItems(entry.incident_updates)[0]?.body, url: entry.shortlink,
+      kind: entry.impact === 'maintenance' ? 'maintenance' : 'incident',
+    });
+  });
+}
+
+// DigitalOcean data centres: three letters and a number ("NYC3", "BLR1").
+const digitalOceanCountries = {NYC:'US', SFO:'US', ATL:'US', RIC:'US', AMS:'NL', SGP:'SG', LON:'GB', FRA:'DE', TOR:'CA', BLR:'IN', SYD:'AU'};
+function digitalOceanPlace(name) {
+  const code = /^([A-Z]{3})\d$/.exec(name)?.[1];
+  if (code) return digitalOceanCountries[code] ? placeIn(name, digitalOceanCountries[code]) : null;
+  const scope = areas([name]);
+  return scope.global || scope.regions.length ? name : null;
+}
+const digitalocean = fetcher => statuspage('digitalocean', fetcher, {
+  place: digitalOceanPlace, candidates: title => title.match(/\b[A-Z]{3}\d\b/g) || [],
+});
+
+// Akamai Cloud (Linode) regions: "US-East (Newark)", "ES-MAD (Madrid)", optionally followed by a product. Newer
+// regions start with a country code; the original ones with a direction that names one.
+const linodeLegacy = [['eu-west', 'GB'], ['eu-central', 'DE'], ['ap-south', 'SG'], ['ap-northeast', 'JP'], ['ap-west', 'IN'], ['ap-southeast', 'AU']];
+const linodeRegion = /^[A-Z]{2}(?:-[A-Za-z0-9]+)+\s*\([^)]+\)/;
+function linodePlace(name) {
+  const region = linodeRegion.exec(name)?.[0];
+  if (!region) return null;
+  const key = region.toLowerCase();
+  const country = linodeLegacy.find(([prefix]) => key.startsWith(prefix))?.[1] || region.slice(0, 2).toUpperCase();
+  return placeIn(region.replace(/\s+/g, ' '), country);
+}
+const linode = fetcher => statuspage('linode', fetcher, {
+  place: linodePlace, serviceOf: name => name.replace(linodeRegion, '').trim(),
+  candidates: title => title.match(/[A-Z]{2}(?:-[A-Za-z0-9]+)+\s*\([^)]+\)/g) || [],
+});
+
+// OVHcloud locations: site codes ("GRA", "BHS5", "SBG3") and region codes ("EU-WEST-PAR-A", "US-EAST-VA-1").
+const ovhCountries = [[/^(?:GRA|RBX|SBG|EU-WEST-PAR)/, 'FR'], [/^EU-SOUTH-MIL/, 'IT'], [/^WAW/, 'PL'], [/^(?:DE|LIM|EU-CENTRAL)/, 'DE'],
+  [/^(?:UK|ERI|EU-WEST-LON)/, 'GB'], [/^(?:BHS|CA-)/, 'CA'], [/^US-/, 'US'], [/^(?:SGP|AP-SOUTHEAST-SGP)/, 'SG'],
+  [/^(?:SYD|AP-SOUTHEAST-SYD)/, 'AU'], [/^(?:AP-SOUTH-MUM|YNM)/, 'IN']];
+function ovhPlace(name) {
+  if (/^[A-Z][A-Z0-9-]*$/.test(name)) {
+    const country = ovhCountries.find(([pattern]) => pattern.test(name))?.[1];
+    return country ? placeIn(name, country) : null;
+  }
+  return areas([name]).regions.length ? name : null;
+}
+const ovhcloud = fetcher => statuspage('ovhcloud', fetcher, {
+  // Titles start with the affected sites: "[US-EAST-VA/US-WEST-OR/BHS5][Containers & Orchestration] - …".
+  place: ovhPlace, candidates: title => /^\[([^\]]+)\]/.exec(title)?.[1].split(/\s*\/\s*/) || [],
+});
+
+// Oracle Cloud Infrastructure: the incident history feed. Titles read "Service | Region (City) | reference"; each item
+// holds its posts newest first, each starting with its status, and the start and end times. Oracle writes midnight as
+// "24:04", which is 00:04 of the same day.
+function oracleTime(value) {
+  const match = /^([A-Za-z]+ \d{1,2}, \d{4}) (\d{1,2}):(\d{2}) UTC$/.exec((value || '').trim());
+  if (!match) return null;
+  const hour = Number(match[2]) % 24;
+  return date(match[1] + ' ' + String(hour).padStart(2, '0') + ':' + match[3] + ' UTC');
+}
+const unescapeXml = value => value.replace(/&(lt|gt|quot|apos|amp);/g, (_, key) => ({lt:'<', gt:'>', quot:'"', apos:"'", amp:'&'})[key]);
+async function oracle(fetcher) {
+  const xml = await (await request(fetcher, sources.oracle)).text();
+  if (!/<rss\b/i.test(xml) || !/<\/rss>/i.test(xml)) throw new Error('Invalid Oracle Cloud RSS');
+  return [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].map(([, item]) => {
+    const [service = '', region = ''] = text(xmlValue(item, 'title')).split(/\s*\|\s*/);
+    const body = unescapeXml(xmlValue(item, 'description'));
+    const status = /<strong>([^<]+)<\/strong>/i.exec(body)?.[1].trim() || '';
+    const field = name => new RegExp('<b>' + name + '\\s*</b>\\s*:\\s*([^<]+)', 'i').exec(body)?.[1];
+    const latest = /<p>([\s\S]*?)<\/p>/i.exec(body)?.[1] || body;
+    const ended = field('End Time');
+    return event('oracle', {
+      id: xmlValue(item, 'guid'), title: xmlValue(item, 'title'),
+      started: oracleTime(field('Start Time')) || xmlValue(item, 'pubDate'), updated: xmlValue(item, 'pubDate'),
+      ended: oracleTime(ended), active: !/^(?:resolved|completed)$/i.test(status),
+      location: /^multiple regions$/i.test(region) ? [] : [region], services: /^multiple services$/i.test(service) ? [] : [service],
+      summary: latest.replace(/<small>[\s\S]*?<\/small>|<strong>[\s\S]*?<\/strong>\s*-?/gi, ''), url: xmlValue(item, 'link'),
+    });
+  });
+}
+
+// Huawei Cloud (international site) service health: unresolved events, and recently resolved ones. Resolved events
+// have no end time of their own; their last update is when they were closed. Text comes in English and Chinese.
+async function huawei(fetcher) {
+  const [current, past] = await Promise.all([
+    json(fetcher, sources.huawei + 'current-events'),
+    json(fetcher, sources.huawei + 'past-events'),
+  ]);
+  const read = (entry, active) => {
+    const progress = optionalItems(entry.event_progress).toSorted((a, b) => String(b.progress_occur_time).localeCompare(String(a.progress_occur_time)));
+    const regions = optionalItems(entry.event_ext_infos);
+    const title = entry.desc_en || entry.desc_zh;
+    return event('huawei', {
+      id: String(entry.event_id), title, started: entry.event_occur_time, updated: entry.last_update_time,
+      ended: active ? null : entry.last_update_time, active,
+      // Numbered regions ("LA-Sao Paulo1", "CN North-Beijing4") are places without their number.
+      location: regions.map(region => (region.region_en_name || region.region_code || '').replace(/(?<=[a-z])\d+$/i, '')),
+      services: regions.flatMap(region => optionalItems(region.impacted_services).map(service => service.service_en_name)),
+      summary: progress[0]?.progress_en || progress[0]?.progress_zh,
+      kind: /\b(?:maintenance|upgrade)\b/i.test(title) ? 'maintenance' : 'incident',
+    });
+  };
+  const all = new Map(items(past, 'Huawei Cloud past events').map(entry => [String(entry.event_id), read(entry, false)]));
+  for (const entry of items(current, 'Huawei Cloud current events')) all.set(String(entry.event_id), read(entry, true));
+  return [...all.values()];
+}
+
+// Vultr: alerts per data centre, each with its city and country. One alert can be listed under several data centres
+// (or under "global"), and more than once under one.
+async function vultr(fetcher) {
+  const data = await json(fetcher, sources.vultr);
+  if (!data?.regions || typeof data.regions !== 'object') throw new Error('Unexpected Vultr status');
+  const alerts = new Map();
+  for (const [code, region] of Object.entries(data.regions)) {
+    const place = code === 'global' ? 'global' : placeIn(text(region.location) || code, region.country);
+    for (const alert of [...optionalItems(region.alerts), ...(code === 'global' ? optionalItems(data.service_alerts) : [])]) {
+      if (!alert?.id) continue;
+      const known = alerts.get(alert.id) || {alert, places: new Set()};
+      known.places.add(place);
+      alerts.set(alert.id, known);
+    }
+  }
+  return [...alerts.values()].map(({alert, places}) => {
+    const entries = optionalItems(alert.entries).toSorted((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
+    return event('vultr', {
+      id: alert.id, title: alert.subject, started: alert.start_date, updated: alert.updated_at || entries[0]?.updated_at,
+      active: !finished.has(String(alert.status).toLowerCase()), location: [...places], summary: entries[0]?.message,
+      kind: /\bmaintenance\b/i.test(alert.subject || '') ? 'maintenance' : 'incident',
+    });
+  });
+}
+
+export const adapters = {aws, azure, gcp, cloudflare, alibaba, tencent, oracle, huawei, digitalocean, linode, ovhcloud, vultr};
 // The most subrequests each adapter can make in one refresh (worker/cloud-store.mjs budgets its cron run by these):
 // Alibaba may retry both reads on its mainland domain, and Tencent reads up to 12 regions with active events.
-export const adapterCosts = {aws:1, azure:2, gcp:1, cloudflare:3, alibaba:4, tencent:14};
+export const adapterCosts = {aws:1, azure:2, gcp:1, cloudflare:3, alibaba:4, tencent:14, oracle:1, huawei:2, digitalocean:2, linode:2,
+  ovhcloud:2, vultr:1};

@@ -129,7 +129,7 @@ function reachLines(id) {
   });
 }
 const providerName = id=>cloudName(id,document.documentElement.lang);
-const serviceName = id=>Object.hasOwn(probeOnlyCatalog,id) ? displayName(id) : names[id] || id;
+const serviceName = id=>displayName(id);
 const cardHref = id=>Object.hasOwn(probeOnlyCatalog,id) ? '#services?provider='+id : serviceHref(id);
 const evidenceKey = item=>item.evidence === 'mentioned' ? 'upstreamMentioned' : item.evidence === 'upstream' ? 'upstreamBlamed' :
   item.source === 'probe' ? 'upstreamConcurrentProbe' : 'upstreamConcurrentOfficial';
@@ -181,7 +181,7 @@ function upstreamLines(id) {
 }
 function buildCards(ids,heading='h2') {
   return ids.map(id=>{
-    const name = names[id];
+    const name = displayName(id);
     const source = sources?.get(id);
     const card = node('article',null,'reading ai-card');
     card.id = 'ai-provider-'+id;
@@ -258,7 +258,11 @@ const probeOf = id=>isProbeOnly(id) ? probeOnly?.get(id)?.probe : sources?.get(i
 const issue = id=>isProbeOnly(id) ? probeDown(probeOf(id)) : problem(sources?.get(id)) || probeDown(probeOf(id));
 const allIds = ()=>[...Object.keys(names),...Object.keys(probeOnlyCatalog)];
 const categoryOf = id=>isProbeOnly(id) ? 'probe' : serviceCatalog[id].category;
-const displayName = id=>isProbeOnly(id) ? localName(probeOnlyCatalog[id].names,document.documentElement.lang,probeOnlyCatalog[id].name) : names[id];
+// A service's name in the interface language, where the catalog has one (华为云), else its own name.
+const displayName = id=>{
+  const entry = isProbeOnly(id) ? probeOnlyCatalog[id] : serviceCatalog[id];
+  return localName(entry?.names,document.documentElement.lang,entry?.name || names[id] || id);
+};
 const statusBadge = id=>isProbeOnly(id) ? probeBadge(probeOf(id)) :
   problem(sources?.get(id)) || !probeDown(probeOf(id)) ? badge(sources?.get(id)) : probeBadge(probeOf(id));
 // How bad a service looks right now, for putting problems first: official severity, then failing probes.

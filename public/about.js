@@ -1,5 +1,6 @@
 import {assessmentDeductions} from './egress-assessment.js';
 import {formatTime,t} from './shell.js';
+import {cloudName} from './registry.js';
 
 const sourceRows = new Map();
 const byId=id=>document.getElementById(id);
@@ -63,7 +64,7 @@ export function renderAboutSources(providers,sources,loading) {
       sourceRows.set(provider.id,{name,time,state});
     }
     const {name,time,state}=sourceRows.get(provider.id);
-    name.textContent=['alibaba','tencent'].includes(provider.id)?t('aboutProvider_'+provider.id):provider.name;
+    name.textContent=cloudName(provider.id,document.documentElement.lang);
     const source=sources.get(provider.id);
     const status=source?.availability;
     const fetched=Date.parse(source?.fetchedAt);

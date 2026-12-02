@@ -1,11 +1,13 @@
 import {route} from './routes.js';
 import {regionalEvent,regionIds} from './region-history.js';
 import {t,formatTime,timeZonePreference} from './shell.js';
+import {cloudName} from './registry.js';
+// Providers that publish maintenance windows (worker/maintenance.mjs).
+const maintenanceProviders=new Set(['cloudflare','alibaba']);
 
 const $ = id=>document.getElementById(id);
 const dayMs = 86400000;
 const regions = {na:'northAmerica',sa:'southAmerica',eu:'europe',mea:'mea',asia:'asia',oc:'oceania',global:'worldwide',unspecified:'noLocation'};
-const providers={cloudflare:'Cloudflare',alibaba:'aboutProvider_alibaba'};
 let sources=new Map();
 let focusRequested;
 let request;
@@ -96,7 +98,7 @@ function eventStatus(event,now) {
   const formatter = new Intl.RelativeTimeFormat(document.documentElement.lang,{numeric:'always'});
   return mins<60 ? formatter.format(mins,'minute') : formatter.format(Math.ceil(mins/60),'hour');
 }
-function vendorName(id) { return t(providers[id]); }
+function vendorName(id) { return cloudName(id,document.documentElement.lang); }
 function vendorMark(event) {
   const label=node('strong',vendorName(event.provider),'maint-vendor');
   label.dataset.vendor=event.provider;
@@ -266,7 +268,7 @@ async function refresh() {
     const data=await response.json();
     if (!Array.isArray(data.sources) || !data.sources.length) throw Error('Invalid response');
     if (request!==controller || !navigator.onLine) return;
-    sources=new Map(data.sources.filter(source=>Object.hasOwn(providers,source.id) && Array.isArray(source.events))
+    sources=new Map(data.sources.filter(source=>maintenanceProviders.has(source.id) && Array.isArray(source.events))
       .map(source=>[source.id,source]));
   } catch {
     if (request===controller) retainSources();

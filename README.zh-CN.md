@@ -2,7 +2,7 @@
 
 # 📡 isup.today
 
-**今天云服务正常吗？六家云厂商的官方状态、在浏览器里完成的出口检测，再加一整套网络工具，全部跑在一个 Cloudflare Worker 上。**
+**今天云服务正常吗？十二家云厂商的官方状态、在浏览器里完成的出口检测，再加一整套网络工具，全部跑在一个 Cloudflare Worker 上。**
 
 [![CI](https://github.com/qingforge/isup-today/actions/workflows/ci.yml/badge.svg)](https://github.com/qingforge/isup-today/actions/workflows/ci.yml)
 [![Deploy](https://github.com/qingforge/isup-today/actions/workflows/deploy.yml/badge.svg)](https://github.com/qingforge/isup-today/actions/workflows/deploy.yml)
@@ -19,10 +19,10 @@
 
 | | |
 |---|---|
-| ☁️ **云服务状态** | AWS、Azure、Google Cloud、Cloudflare、阿里云、腾讯云的官方来源，配世界地图、区域详情和 30 天存档。 |
+| ☁️ **云服务状态** | AWS、Azure、Google Cloud、Cloudflare、阿里云、腾讯云、Oracle Cloud、华为云、DigitalOcean、Akamai Cloud（Linode）、OVHcloud 和 Vultr 的官方来源，配世界地图、区域详情和 30 天存档。 |
 | 🤖 **AI 服务** | Anthropic、OpenAI、Google AI / Vertex、DeepSeek、Amazon Bedrock、Mistral、Cohere、Groq、Perplexity、Together AI、Hugging Face 的官方状态与组件。 |
 | 🧱 **开发者与基础设施** | 另外 33 项服务，分六组：云主机与 GPU 算力（DigitalOcean、Linode、OVHcloud、Scaleway、Hetzner、IBM Cloud、CoreWeave、Nebius、Lambda）、代码托管与软件包（GitHub、GitLab、Bitbucket、npm、PyPI、Docker Hub）、部署平台与数据库（Vercel、Netlify、Render、Fly.io、Heroku、Supabase、MongoDB Atlas）、CDN、存储与证书（Akamai、Let's Encrypt、Wasabi、Cloudinary）、监控与可观测（Sentry、Grafana Cloud、New Relic）、通信与协作（Slack、Zoom、Discord、Twilio）。服务目录在 `public/service-catalog.js`。 |
-| 📡 **独立探测** | Worker 每两分钟从 Cloudflare 边缘请求一次每个服务的公开 API 端点：收到 500 以下的 HTTP 响应即视为可达，连续两次失败判定为不可达；如果一轮里大多数探测同时失败，则视为我方问题，不计入。卡片上显示延迟、最近 60 次探测的可达率，以及探测所在的 Cloudflare 数据中心（由响应的 `cf-ray` 得出），并标出官方尚未通报的故障。另有 9 家没有可读取官方状态的厂商（Oracle Cloud、华为云、火山引擎、百度智能云、金山云、Fastly、Vultr、Datadog、Stripe）只靠独立探测。 |
+| 📡 **独立探测** | Worker 每两分钟从 Cloudflare 边缘请求一次每个服务的公开 API 端点：收到 500 以下的 HTTP 响应即视为可达，连续两次失败判定为不可达；如果一轮里大多数探测同时失败，则视为我方问题，不计入。卡片上显示延迟、最近 60 次探测的可达率，以及探测所在的 Cloudflare 数据中心（由响应的 `cf-ray` 得出），并标出官方尚未通报的故障。另有 6 家没有可读取官方状态的厂商（火山引擎、百度智能云、金山云、Fastly、Datadog、Stripe）只靠独立探测。 |
 | 🌐 **各地区可达性** | Globalping 在北美、南美、欧洲、中东与非洲、亚洲、大洋洲和中国大陆各派 2 个探针，请求 11 个全球开发者常用地址：GitHub、raw.githubusercontent.com、npm、PyPI、Docker Hub、Hugging Face、OpenAI / Anthropic / Gemini API、GitLab 和 Vercel。每小时一次，配置 Globalping token 后每 30 分钟一次。服务页以“地址 × 地区”矩阵展示，单元格可查看每个探针的城市、网络和响应；卡片会概括哪些地区无法访问；如果某地区的可达探针全部返回 HTTP 403，会标注“可能受地区限制”。 |
 | 🔗 **可能的上游关联** | 当某个服务自己的通报点名了云厂商或其区域代码（如“AWS me-central-1”“us-central1”），且该厂商在那里有进行中的事件；或者服务的问题出现在云厂商事件开始前 30 分钟到开始后 2 小时之间，服务页、卡片和首页都会显示这条关联及其依据。不对“谁托管在哪里”做任何假设，时间上的重合也会明确标注。 |
 | ⭐ **我的技术栈** | 在卡片上关注服务，然后把服务页切换到“我关注的”，就只看自己的技术栈。关注的服务如果独立探测连续失败而官方未通报，在关注列表和徽章里会显示“探测不可达”。独立探测连续两次失败、或某个地址在某个地区连续两次测量都无法访问时，会通过所有已启用的渠道提醒关注者，恢复时也会再提醒一次。 |
@@ -52,6 +52,7 @@
 
 站点按 Workers 免费计划的限制运行：每次调用最多 50 个子请求（D1 语句和 Cache API 调用都算），D1 每日行数额度，以及 Globalping 匿名每小时 250 个点数。所有路径都控制在这些限制内，并且把容量做成了配置：
 
+- **官方来源由定时任务抓取，而不是由访客触发。** 十二家云厂商的来源已无法在一次请求的预算内抓完，所以由 `*/2` 定时任务轮转刷新到 D1，`/api/status` 一次查询读取全部（每个数据中心缓存 30 秒）。尚无快照的新厂商在每次请求的小额预算内实时抓取，直到下一次定时任务运行。
 - **读取量随数据中心增长，而不是随访客增长。** `/api/ai-status`、徽章、RSS、区域历史和独立观测，在每个数据中心每 30–60 秒只计算一次（`worker/edge-cache.mjs`）。服务目录和首页加载 `/api/ai-status?view=summary`（约为完整数据的三分之一）；组件列表和每个探针的明细在展开服务时才加载。
 - **写入是有预算的批次。** 服务状态存放在 D1，由每分钟的定时任务按"最久未更新优先"轮转刷新：偶数分钟刷新官方状态，奇数分钟做边缘探测，各地区可达性每小时一次（配置 `OBSERVE_TOKEN` 后每 30 分钟一次）。批次大小是环境变量：`SERVICE_REFRESH_BATCH`（默认 20，开启告警时 9）、`PROBE_BATCH`（44，开启告警时 38）、`REQUEST_REFRESH_BATCH`（8），按 50 个子请求的上限设定；升级到 Workers 付费计划（1000 个以上）后调大它们即可，代码不用改。
 - **新增内容只改数据。** 服务和探测目标在 `public/service-catalog.js`；云厂商、区域和界面语言在 `public/registry.js`（新增语言就是加一个 `public/i18n/<id>.json`，`npm run check:assets` 会对照英文检查缺失的键）。
@@ -140,8 +141,8 @@ npm run dev                # http://localhost:8787
 
 ## 📡 状态数据
 
-- **来源**：AWS Health 当前事件、Azure Status RSS 与事后复盘、Google Cloud Service Health、Cloudflare Status API、阿里云 Health Status、腾讯云 Health Dashboard。
-- **新鲜度**：页面可见时浏览器每分钟刷新。同一边缘缓存中每个来源的结果最多复用两分钟。刷新失败时最多保留 24 小时内最后一份成功数据，并标记为过期。
+- **来源**：AWS Health 当前事件、Azure Status RSS 与事后复盘、Google Cloud Service Health、Cloudflare Status API、阿里云 Health Status、腾讯云 Health Dashboard、OCI Status 事件历史、华为云服务健康看板、Vultr 状态数据，以及 DigitalOcean、Akamai（Linode）和 OVHcloud Public Cloud 的 Statuspage。这些来源中的数据中心代码（`SFO3`、`GRA`、`ES-MAD (Madrid)`）会先补全国家名，再归入区域。
+- **新鲜度**：`*/2` 定时任务按"最久未刷新优先"轮转刷新各来源（每次最多 7 家，以符合定时任务的子请求和 CPU 限制），每家每 2–4 分钟刷新一次，最后一份成功结果存于 D1（`cloud_sources`，`worker/cloud-store.mjs`），请求用一次查询读取全部来源。页面可见时浏览器每分钟刷新。超过 10 分钟的快照标记为过期，超过 24 小时视为不可用。
 - **地图**：只定位能识别区域的通报，其余留在全球事件中。各厂商的披露范围和延迟不同。
 - **维护**：Cloudflare 计划维护 API 与阿里云国际站公告 RSS。阿里云只纳入有明确起止时间和时区的维护窗口。可订阅 `/maintenance.ics`（可加 `?region=asia`）。
 - **存档**：每 15 分钟归档一次公开事件。区域页对重叠故障只计一次，只有 30 天存档和事件时长足够时才估算可用率。
@@ -152,7 +153,7 @@ npm run dev                # http://localhost:8787
 
 | 接口 | 返回 |
 |---|---|
-| `GET /api/status` | 六家云厂商的官方状态与事件 |
+| `GET /api/status` | 十二家云厂商的官方状态与事件 |
 | `GET /api/incidents?vendor=aws&vendor=gcp&region=asia` | 筛选后的事件和各来源状态，区域查询包含全球性事件。`region` 也可以是细分区域（`cn`、`eastasia`、`southasia`、`seasia`、`me`、`africa`） |
 | `GET /api/ai-status` | 服务目录中所有 AI、开发者与基础设施服务的官方状态与组件 |
 | `GET /api/maintenance` | 已公布的维护窗口 |

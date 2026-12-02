@@ -3,7 +3,7 @@ import {serviceProfiles} from './service-profiles.js';
 import {areas} from './region-classification.js';
 import {probeOnlyCatalog,serviceCatalog,serviceCategories,serviceHref} from './service-catalog.js';
 import {translate} from './translate.js';
-import {baseLanguage,cloudName,cloudProviders,defaultLanguage,languageIds,languageOf,languages,pickLanguage,regionName,siteRegionIds,subRegionParent,subRegions} from './registry.js';
+import {baseLanguage,cloudName,cloudProviders,defaultLanguage,languageIds,languageOf,languages,localName,pickLanguage,providerColor,regionName,siteRegionIds,subRegionParent,subRegions} from './registry.js';
 
 const $ = id => document.getElementById(id);
 const settingsKey = 'isup-settings';
@@ -70,11 +70,11 @@ const services = Object.entries(serviceProfiles).map(([id, profile]) =>
   [profile.name, '#network/' + id, 'navService_'+id, profile.category, null, null, profile.core.join(' · ')]);
 // Each cloud provider's colour, for every element marked data-vendor (sources, maintenance, cards).
 const vendorStyle = document.createElement('style');
-vendorStyle.textContent = cloudProviders.map(provider=>'[data-vendor="'+provider.id+'"]{--about-dot:'+provider.navColor+'}').join('');
+vendorStyle.textContent = cloudProviders.map(provider=>'[data-vendor="'+provider.id+'"]{--about-dot:'+providerColor(provider.id)+'}').join('');
 document.head.append(vendorStyle);
 // A label is an i18n key, or a function for names that come from the registry in the current language.
 const providers = cloudProviders.map(provider=>[()=>cloudName(provider.id,document.documentElement.lang,{short:true}),
-  '#incidents?vendor='+provider.id,null,null,provider.navColor,null,[provider.id,provider.name,...Object.values(provider.names || {})].join(' ')]);
+  '#incidents?vendor='+provider.id,null,null,providerColor(provider.id),null,[provider.id,provider.name,...Object.values(provider.names || {})].join(' ')]);
 // Place names people type in Chinese; English names and cloud region codes are matched by region-classification.js.
 const regionAliases = {
   na:'美国 美东 美西 加拿大 墨西哥 弗吉尼亚 俄勒冈 俄亥俄 加州 硅谷 纽约 芝加哥 达拉斯 西雅图 洛杉矶 多伦多 蒙特利尔',
@@ -101,8 +101,8 @@ const statusLinks = [['cloudHeading','#cloud'],['incidents','#incidents'],['main
 // Every service page group, and every tracked service by name, so the menu and search cover all of them.
 const serviceGroups = [...serviceCategories,'probe'].map(category=>['serviceGroup_'+category,'#services?category='+category]);
 const statusServices = [
-  ...Object.entries(serviceCatalog).map(([id,entry])=>[entry.name,serviceHref(id),'serviceGroup_'+entry.category,null,null,null,
-    [id,new URL(entry.url).hostname,new URL(entry.probe).hostname].join(' ')]),
+  ...Object.entries(serviceCatalog).map(([id,entry])=>[()=>localName(entry.names,document.documentElement.lang,entry.name),serviceHref(id),
+    'serviceGroup_'+entry.category,null,null,null,[id,entry.name,...Object.values(entry.names || {}),new URL(entry.url).hostname,new URL(entry.probe).hostname].join(' ')]),
   ...Object.entries(probeOnlyCatalog).map(([id,entry])=>[entry.name,'#services?provider='+id,'serviceGroup_probe',null,null,null,
     [id,...Object.values(entry.names || {}),new URL(entry.probe).hostname].join(' ')]),
 ];

@@ -2,15 +2,28 @@
 // reachability are grouped by, and the interface languages. Everything that lists one of them reads it from here, so
 // adding a provider (plus its adapter in worker/sources.mjs), a region or a language is one change, not twenty.
 
-// navColor dots the navigation and filters; chartColor draws trend charts, where the palette needs more contrast.
+// series is the provider's slot in the categorical chart palette (--series-1… in theme.css). Charts give at most eight
+// series their own hue, so providers without a slot share the neutral "other" colour; their names are always shown
+// beside it. The slots' order is the stacking order, chosen so neighbours stay distinct for colour-blind readers.
 export const cloudProviders = [
-  {id:'aws',short:'AWS',name:'AWS',navColor:'#f59e0b',chartColor:'#f6a51a',url:'https://health.aws.amazon.com/health/status'},
-  {id:'azure',short:'Azure',name:'Microsoft Azure',navColor:'#3b82f6',chartColor:'#4384f9',url:'https://azure.status.microsoft/en-us/status/'},
-  {id:'gcp',short:'GCP',name:'Google Cloud',navColor:'#22c55e',chartColor:'#20be63',url:'https://status.cloud.google.com/'},
-  {id:'cloudflare',short:'Cloudflare',name:'Cloudflare',navColor:'#f97316',chartColor:'#f87922',url:'https://www.cloudflarestatus.com/'},
-  {id:'alibaba',short:'Alibaba Cloud',name:'Alibaba Cloud',names:{zh:'阿里云'},navColor:'#a855f7',chartColor:'#a45af2',url:'https://status.alibabacloud.com/'},
-  {id:'tencent',short:'Tencent Cloud',name:'Tencent Cloud',names:{zh:'腾讯云'},navColor:'#06b6d4',chartColor:'#0db6d5',url:'https://status.tencentcloud.com/'},
+  {id:'aws',short:'AWS',name:'AWS',series:4,url:'https://health.aws.amazon.com/health/status'},
+  {id:'azure',short:'Azure',name:'Microsoft Azure',series:1,url:'https://azure.status.microsoft/en-us/status/'},
+  {id:'gcp',short:'GCP',name:'Google Cloud',series:6,url:'https://status.cloud.google.com/'},
+  {id:'cloudflare',short:'Cloudflare',name:'Cloudflare',series:2,url:'https://www.cloudflarestatus.com/'},
+  {id:'alibaba',short:'Alibaba Cloud',name:'Alibaba Cloud',names:{zh:'阿里云'},series:5,url:'https://status.alibabacloud.com/'},
+  {id:'tencent',short:'Tencent Cloud',name:'Tencent Cloud',names:{zh:'腾讯云'},series:3,url:'https://status.tencentcloud.com/'},
+  {id:'oracle',short:'Oracle Cloud',name:'Oracle Cloud Infrastructure',names:{zh:'甲骨文云'},url:'https://ocistatus.oraclecloud.com/'},
+  {id:'huawei',short:'Huawei Cloud',name:'Huawei Cloud',names:{zh:'华为云'},url:'https://status.service.huaweicloud.com/intl/'},
+  {id:'digitalocean',short:'DigitalOcean',name:'DigitalOcean',url:'https://status.digitalocean.com/'},
+  {id:'linode',short:'Akamai Cloud',name:'Akamai Cloud (Linode)',url:'https://status.linode.com/'},
+  {id:'ovhcloud',short:'OVHcloud',name:'OVHcloud',url:'https://public-cloud.status-ovhcloud.com/'},
+  {id:'vultr',short:'Vultr',name:'Vultr',url:'https://status.vultr.com/'},
 ];
+// A provider's colour as a CSS value; light and dark steps live in theme.css.
+export const providerColor = id=>{
+  const slot = cloudProviders.find(provider=>provider.id===id)?.series;
+  return slot ? 'var(--series-' + slot + ')' : 'var(--series-other)';
+};
 export const cloudIds = cloudProviders.map(provider=>provider.id);
 const cloudById = new Map(cloudProviders.map(provider=>[provider.id,provider]));
 // A provider's name in a language, falling back to its own name.
