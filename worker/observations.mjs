@@ -12,7 +12,8 @@ const targets=[
   {id:'tencent-cvm',provider:'tencent',host:'cvm.tencentcloudapi.com',service:/cloud virtual machine|\bcvm\b/i},
 ];
 const readTarget=({id,provider,host,region,zone})=>({id,provider,host,region:region || null,zone:zone || null});
-const enabled=env=>Boolean(env.OBSERVE_TOKEN) || env.OBSERVE_ALLOW_ANONYMOUS==='true';
+export const observationsEnabled=env=>Boolean(env.OBSERVE_TOKEN) || env.OBSERVE_ALLOW_ANONYMOUS==='true';
+const enabled=observationsEnabled;
 
 export function assessProbes(results) {
   const valid=Array.isArray(results)?results.filter(entry=>{

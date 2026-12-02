@@ -17,7 +17,8 @@ import {statusBadge,statusFeed} from './public-status.mjs';
 import {runGlobalping} from './globalping.mjs';
 import {portScan} from './port-scan.mjs';
 import {isSharePage,shareRequest} from './shares.mjs';
-import {observeResponse,recordObservations} from './observations.mjs';
+import {observationsEnabled,observeResponse,recordObservations} from './observations.mjs';
+import {cloudPayload,readCloudSources,refreshCloudSources} from './cloud-store.mjs';
 import {matchesRegion,refreshRegionHistory,regionHistoryResponse} from './region-history.mjs';
 import {siteHealth} from './site-health.mjs';
 import {serviceSuggestion} from './service-suggestions.mjs';
@@ -39,11 +40,6 @@ const retainSeconds = 24 * 60 * 60;
 const scheduledOrigin='https://isup.today';
 const incidentsHeaders={'Cache-Control':'public, max-age=30','X-Content-Type-Options':'nosniff'};
 
-function cloudPayload(events) {
-  const sorted = events.sort((a,b)=>Number(b.active)-Number(a.active) ||
-    (b.updatedAt || '').localeCompare(a.updatedAt || ''));
-  return {incidents:[...sorted.filter(event=>event.active),...sorted.filter(event=>!event.active).slice(0,30)]};
-}
 async function readSource(id, adapter, cache, origin, {namespace='status', age=freshMs, transform=cloudPayload, empty={incidents:[]}} = {}) {
   const key = new Request(new URL('/api/' + namespace + '-cache/v1/' + id, origin));
   let previous;
@@ -81,8 +77,14 @@ function incidentReaders(cache,origin,{db,budget,refreshAfter}={}) {
   const store=serviceStore(db,{budget,refreshAfter});
   let probes;
   const probeMap=()=>probes??=db?readProbes(db):Promise.resolve(new Map());
+  // Official cloud status comes from the snapshots the */2 cron keeps in D1 (worker/cloud-store.mjs), one query for
+  // every provider. A provider with no snapshot yet (a new deployment or provider, local development) is fetched live.
+  let stored;
   const cloud=id=>{
-    if (!reads.has(id)) reads.set(id,readSource(id,adapters[id],cache,origin));
+    if (!reads.has(id)) reads.set(id,(async()=>{
+      const snapshot=(await (stored??=readCloudSources(db))).get(id);
+      return snapshot ?? readSource(id,adapters[id],cache,origin);
+    })());
     return reads.get(id);
   };
   const aiIncidents=async id=>{
@@ -138,6 +140,27 @@ async function serviceMinute(env,scheduledTime) {
   }
   return refreshServices(env,scheduledTime);
 }
+// The */2 cron refreshes official cloud status (worker/cloud-store.mjs) and, when alerts are on, records alerts from the
+// providers it just refreshed. All of it shares one 50-subrequest invocation, so alerts and independent observations
+// each take their part of the budget first, and fewer providers are refreshed per run (each then every four to six
+// minutes instead of two to four).
+async function cloudMinute(env,scheduledTime) {
+  const db=env.OBSERVATIONS;
+  if (!db) return null;
+  const alerts=env.ALERT_EVENT_COLLECTION==='true';
+  const observing=recordObservations(env,scheduledTime);
+  const budget=44-(alerts?22:0)-(observationsEnabled(env)?12:0);
+  const result=await refreshCloudSources(db,{now:scheduledTime,budget,maxProviders:alerts?4:7});
+  if (alerts) {
+    // Providers not refreshed this run are matched against observations from their stored snapshots.
+    let stored;
+    const loadCloud=async id=>result.sources.get(id) ?? (await (stored??=readCloudSources(db,scheduledTime))).get(id);
+    const {aiIncidents}=incidentReaders(globalThis.caches?.default,scheduledOrigin,{db});
+    await recordAlertEvents(env,scheduledTime,loadCloud,aiIncidents,{cloudIds:result.refreshed,aiIds:[]}).finally(()=>enqueueAlerts(env));
+  }
+  await observing;
+  return result;
+}
 // Independent measurements feed the same alert pipeline as official incidents, under their own source keys.
 async function recordMeasurementAlerts(env,key,source,scheduledTime) {
   try {
@@ -183,19 +206,13 @@ export default {
   scheduled(controller,env,context) {
     if (controller.cron===serviceCron) context.waitUntil(serviceMinute(env,controller.scheduledTime));
     if (controller.cron==='*/15 * * * *') {
-      context.waitUntil(refreshRegionHistory(env.OBSERVATIONS,adapters));
+      context.waitUntil(refreshRegionHistory(env.OBSERVATIONS,()=>readCloudSources(env.OBSERVATIONS)));
       context.waitUntil(refreshIpLists(env));
     }
     // Geofeed sampling runs in its own invocation so the list refresh above cannot starve it of CPU time.
     if (controller.cron==='7-59/15 * * * *') context.waitUntil(consumeGeoQueue(env));
     if (controller.cron==='*/15 * * * *' && dispatchDue(controller.scheduledTime)) context.waitUntil(dispatchDailyBuild(env));
-    if (controller.cron==='*/2 * * * *') {
-      context.waitUntil(recordObservations(env,controller.scheduledTime));
-      if (env.ALERT_EVENT_COLLECTION==='true') {
-        const {cloud,aiIncidents}=incidentReaders(globalThis.caches?.default,scheduledOrigin,{db:env.OBSERVATIONS});
-        context.waitUntil(recordAlertEvents(env,controller.scheduledTime,cloud,aiIncidents,{aiIds:[]}).finally(()=>enqueueAlerts(env)));
-      }
-    }
+    if (controller.cron==='*/2 * * * *') context.waitUntil(cloudMinute(env,controller.scheduledTime));
   },
   queue(batch,env) {
     return consumeAlerts(batch,env);
@@ -290,11 +307,14 @@ export default {
       return saved(Response.json({services,probeOnly,reach,upstream},{headers:{'Cache-Control':'public, max-age=30','X-Content-Type-Options':'nosniff'}}));
       }});
     }
+    // Read once per data centre every 30 seconds: one D1 query for every provider's snapshot.
     async function cloudStatus() {
-      const providers = await Promise.all(Object.keys(adapters).map(cloud));
-      return Response.json({providers}, {
-        headers: {'Cache-Control': 'public, max-age=45', 'X-Content-Type-Options': 'nosniff'},
-      });
+      return edgeCached(new Request(url.origin+'/api/status'),context,{ttl:30000,compute:async ()=>{
+        const providers = await Promise.all(Object.keys(adapters).map(cloud));
+        return Response.json({providers}, {
+          headers: {'Cache-Control': 'public, max-age=45', 'X-Content-Type-Options': 'nosniff'},
+        });
+      }});
     }
   },
 };

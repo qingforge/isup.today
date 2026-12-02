@@ -287,3 +287,6 @@ async function tencent(fetcher) {
 }
 
 export const adapters = {aws, azure, gcp, cloudflare, alibaba, tencent};
+// The most subrequests each adapter can make in one refresh (worker/cloud-store.mjs budgets its cron run by these):
+// Alibaba may retry both reads on its mainland domain, and Tencent reads up to 12 regions with active events.
+export const adapterCosts = {aws:1, azure:2, gcp:1, cloudflare:3, alibaba:4, tencent:14};

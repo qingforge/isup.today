@@ -91,7 +91,8 @@ export async function recordAlertSource(db,key,source,sampledAt) {
 
 // clouds: compare the cloud providers and independent observations (the two-minute run).
 // aiIds: the services whose incidents were read fresh in this run (the service refresh run).
-export async function recordAlertEvents(env,sampledAt,loadCloud,loadAiIncidents,{clouds=true,aiIds}={}) {
+// cloudIds narrows the cloud providers checked (the */2 cron passes the ones it just refreshed).
+export async function recordAlertEvents(env,sampledAt,loadCloud,loadAiIncidents,{clouds=true,cloudIds=Object.keys(adapters),aiIds}={}) {
   const db=env.OBSERVATIONS;
   const sources=new Map();
   async function process(key,load) {
@@ -103,10 +104,11 @@ export async function recordAlertEvents(env,sampledAt,loadCloud,loadAiIncidents,
       console.warn('Alert source check failed',key,error.message);
     }
   }
-  if (clouds) await Promise.all(Object.keys(adapters).map(id=>process(id,()=>loadCloud(id))));
+  if (clouds) await Promise.all(cloudIds.map(id=>process(id,()=>loadCloud(id))));
   const officialAi=aiIds ?? Object.keys(aiSources).filter(id=>!aiSources[id].source);
   await Promise.all(officialAi.map(id=>process('ai:'+id,()=>loadAiIncidents(id))));
   if (!clouds) return;
-  await process('observe',()=>alertObservationSource(env,id=>sources.get(id)));
+  // Clues are matched against every provider, including ones this run did not check.
+  await process('observe',()=>alertObservationSource(env,id=>sources.get(id) ?? loadCloud(id)));
   await db.prepare('DELETE FROM alert_events WHERE recorded_at<?').bind(sampledAt-retention).run();
 }
