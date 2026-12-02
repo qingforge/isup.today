@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {availability,serviceStore,storedServices} from '../../worker/service-store.mjs';
+import {aiSources} from '../../worker/ai-status.mjs';
 
 // Enough of D1 for service_status, counting every statement and batch as one subrequest.
 function fakeD1(counter = {n: 0}, {table = true} = {}) {
@@ -101,7 +102,9 @@ test('a request for every service stays well inside the 50-subrequest limit', as
       {waitUntil: promise => waits.push(promise)});
     await Promise.all(waits);
     const body = await response.json();
-    assert.equal(body.services.length, storedServices.length + 2);
+    // Services read from a cloud provider's feed (Google AI, Bedrock, Oracle, Huawei, Vultr) are not stored separately.
+    assert.equal(body.services.length, Object.keys(aiSources).length);
+    assert.ok(storedServices.length < Object.keys(aiSources).length);
     assert.ok(counter.n < 50, `used ${counter.n} subrequests`);
   } finally {
     globalThis.fetch = originalFetch;

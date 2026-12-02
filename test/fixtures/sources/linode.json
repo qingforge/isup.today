@@ -1,0 +1,748 @@
+{
+ "page": {
+  "id": "8dn0wstr1chc",
+  "name": "Linode",
+  "url": "https://status.linode.com",
+  "time_zone": "Etc/UTC",
+  "updated_at": "2026-12-02T01:44:08.640Z"
+ },
+ "incidents": [
+  {
+   "id": "bq2s328yfgvl",
+   "name": "Service Issue - Object Storage - EU-central (Frankfurt)",
+   "status": "resolved",
+   "created_at": "2026-11-29T00:52:35.263Z",
+   "updated_at": "2026-12-01T12:39:31.858Z",
+   "monitoring_at": "2026-11-29T06:07:01.806Z",
+   "resolved_at": "2026-12-01T12:39:23.056Z",
+   "impact": "none",
+   "shortlink": "https://stspg.io/5lv9x1tn9t2b",
+   "started_at": "2026-11-29T00:52:35.250Z",
+   "page_id": "8dn0wstr1chc",
+   "incident_updates": [
+    {
+     "id": "s3fqnnqjk8tt",
+     "status": "resolved",
+     "body": "We haven\u2019t observed any additional issues with the Object Storage service, and will now consider this incident resolved. If you continue to experience problems, please <a href=\"https://cloud.linode.com/support/tickets\">open a Support ticket</a> for assistance.",
+     "incident_id": "bq2s328yfgvl",
+     "created_at": "2026-12-01T12:39:23.056Z",
+     "updated_at": "2026-12-01T12:39:29.375Z",
+     "display_at": "2026-12-01T12:39:23.056Z",
+     "affected_components": [
+      {
+       "code": "zm7300chzddp",
+       "name": "Object Storage - EU-Central (Frankfurt) Object Storage",
+       "old_status": "operational",
+       "new_status": "operational"
+      }
+     ],
+     "deliver_notifications": true,
+     "custom_tweet": null,
+     "tweet_id": 2127744390861058493
+    },
+    {
+     "id": "846c37rk0ntd",
+     "status": "monitoring",
+     "body": "We have implemented a fix and we can see that the Object Storage functionality has resumed and we are currently not seeing any timeouts or latency. We will continue to monitor the results.",
+     "incident_id": "bq2s328yfgvl",
+     "created_at": "2026-11-29T06:07:01.806Z",
+     "updated_at": "2026-11-29T06:07:02.505Z",
+     "display_at": "2026-11-29T06:07:01.806Z",
+     "affected_components": [
+      {
+       "code": "zm7300chzddp",
+       "name": "Object Storage - EU-Central (Frankfurt) Object Storage",
+       "old_status": "degraded_performance",
+       "new_status": "operational"
+      }
+     ],
+     "deliver_notifications": true,
+     "custom_tweet": null,
+     "tweet_id": 2126920853216764204
+    }
+   ],
+   "components": [
+    {
+     "id": "zm7300chzddp",
+     "name": "EU-Central (Frankfurt) Object Storage",
+     "status": "operational",
+     "created_at": "2020-02-28T16:29:36.062Z",
+     "updated_at": "2026-11-29T06:07:01.764Z",
+     "position": 5,
+     "description": null,
+     "showcase": false,
+     "start_date": null,
+     "group_id": "4bvp5l14grs6",
+     "page_id": "8dn0wstr1chc",
+     "group": false,
+     "only_show_if_degraded": false
+    }
+   ],
+   "reminder_intervals": null
+  },
+  {
+   "id": "qmwj3pny6r6t",
+   "name": "Connectivity Issue - US-East (Newark)",
+   "status": "resolved",
+   "created_at": "2026-11-25T03:40:27.884Z",
+   "updated_at": "2026-11-25T18:49:44.081Z",
+   "monitoring_at": null,
+   "resolved_at": "2026-11-25T18:49:43.354Z",
+   "impact": "minor",
+   "shortlink": "https://stspg.io/spwyr1807mtt",
+   "started_at": "2026-11-25T03:40:27.874Z",
+   "page_id": "8dn0wstr1chc",
+   "incident_updates": [
+    {
+     "id": "nby87f0xm059",
+     "status": "resolved",
+     "body": "We haven\u2019t observed any additional connectivity issues in our US-East (Newark) data center and will now consider this incident resolved. If you continue to experience problems, please <a href=\"https://cloud.linode.com/support/tickets\">open a Support ticket</a> for assistance.",
+     "incident_id": "qmwj3pny6r6t",
+     "created_at": "2026-11-25T18:49:43.354Z",
+     "updated_at": "2026-11-25T18:49:44.074Z",
+     "display_at": "2026-11-25T18:49:43.354Z",
+     "affected_components": [
+      {
+       "code": "v8zpnn61fcdm",
+       "name": "Regions - US-East (Newark)",
+       "old_status": "degraded_performance",
+       "new_status": "operational"
+      }
+     ],
+     "deliver_notifications": true,
+     "custom_tweet": null,
+     "tweet_id": 2125663239623340441
+    },
+    {
+     "id": "l37257bfhdvh",
+     "status": "investigating",
+     "body": "Our investigation has identified that the intermittent connectivity issues in the Newark data center are caused by recurring, high-volume traffic surges targeting specific workloads hosted in this data center. Our network operations team is actively applying mitigations to reduce impact and closely monitoring network stability as we work toward a full resolution. If you are experiencing issues and are unable to <a href=\"https://cloud.linode.com/support/tickets\">open a Support ticket</a>, please call us at 855-454-6633 (+1-609-380-7100 Intl.), or send an email to support@linode.com. Further updates will be posted as we make progress.",
+     "incident_id": "qmwj3pny6r6t",
+     "created_at": "2026-11-25T04:41:49.621Z",
+     "updated_at": "2026-11-25T04:41:50.092Z",
+     "display_at": "2026-11-25T04:41:49.621Z",
+     "affected_components": [
+      {
+       "code": "v8zpnn61fcdm",
+       "name": "Regions - US-East (Newark)",
+       "old_status": "degraded_performance",
+       "new_status": "degraded_performance"
+      }
+     ],
+     "deliver_notifications": true,
+     "custom_tweet": null,
+     "tweet_id": 2125449858769445303
+    }
+   ],
+   "components": [
+    {
+     "id": "v8zpnn61fcdm",
+     "name": "US-East (Newark)",
+     "status": "operational",
+     "created_at": "2014-03-13T15:47:50.476Z",
+     "updated_at": "2026-11-25T18:49:43.313Z",
+     "position": 1,
+     "description": null,
+     "showcase": false,
+     "start_date": null,
+     "group_id": "kb0cf2d0rryb",
+     "page_id": "8dn0wstr1chc",
+     "group": false,
+     "only_show_if_degraded": false
+    }
+   ],
+   "reminder_intervals": null
+  },
+  {
+   "id": "hgq6wzfbdr71",
+   "name": "Service Issue - Linode Kubernetes Engine",
+   "status": "resolved",
+   "created_at": "2026-11-20T08:27:59.645Z",
+   "updated_at": "2026-11-23T13:49:24.474Z",
+   "monitoring_at": "2026-11-20T10:12:13.312Z",
+   "resolved_at": "2026-11-23T13:49:17.728Z",
+   "impact": "minor",
+   "shortlink": "https://stspg.io/z5hhd4vz7jfv",
+   "started_at": "2026-11-20T08:27:59.635Z",
+   "page_id": "8dn0wstr1chc",
+   "incident_updates": [
+    {
+     "id": "ld372d2m1mb3",
+     "status": "resolved",
+     "body": "We haven\u2019t observed any additional issues with the LKE service, and will now consider this incident resolved. If you continue to experience problems, please <a href=\"https://cloud.linode.com/support/tickets\">open a Support ticket</a> for assistance.",
+     "incident_id": "hgq6wzfbdr71",
+     "created_at": "2026-11-23T13:49:17.728Z",
+     "updated_at": "2026-11-23T13:49:24.243Z",
+     "display_at": "2026-11-23T13:49:17.728Z",
+     "affected_components": [
+      {
+       "code": "43zk807gj6fx",
+       "name": "Regions - US-ORD (Chicago)",
+       "old_status": "operational",
+       "new_status": "operational"
+      },
+      {
+       "code": "5lw6b06mjfww",
+       "name": "Regions - US-SEA (Seattle)",
+       "old_status": "operational",
+       "new_status": "operational"
+      }
+     ],
+     "deliver_notifications": true,
+     "custom_tweet": null,
+     "tweet_id": 2124862882244624597
+    },
+    {
+     "id": "xddx3sqlx0fc",
+     "status": "monitoring",
+     "body": "At this time we have been able to correct the issues affecting the LKE service. We will be monitoring this to ensure that it remains stable. If you continue to experience problems, please <a href=\"https://cloud.linode.com/support/tickets\">open a Support ticket</a> for assistance.",
+     "incident_id": "hgq6wzfbdr71",
+     "created_at": "2026-11-20T10:12:13.312Z",
+     "updated_at": "2026-11-20T10:12:14.161Z",
+     "display_at": "2026-11-20T10:12:13.312Z",
+     "affected_components": [
+      {
+       "code": "43zk807gj6fx",
+       "name": "Regions - US-ORD (Chicago)",
+       "old_status": "degraded_performance",
+       "new_status": "operational"
+      },
+      {
+       "code": "5lw6b06mjfww",
+       "name": "Regions - US-SEA (Seattle)",
+       "old_status": "degraded_performance",
+       "new_status": "operational"
+      }
+     ],
+     "deliver_notifications": true,
+     "custom_tweet": null,
+     "tweet_id": 2123721067621654919
+    }
+   ],
+   "components": [
+    {
+     "id": "43zk807gj6fx",
+     "name": "US-ORD (Chicago)",
+     "status": "operational",
+     "created_at": "2023-07-05T17:56:28.135Z",
+     "updated_at": "2026-11-20T10:12:13.135Z",
+     "position": 6,
+     "description": null,
+     "showcase": false,
+     "start_date": "2023-07-05",
+     "group_id": "kb0cf2d0rryb",
+     "page_id": "8dn0wstr1chc",
+     "group": false,
+     "only_show_if_degraded": false
+    },
+    {
+     "id": "5lw6b06mjfww",
+     "name": "US-SEA (Seattle)",
+     "status": "operational",
+     "created_at": "2023-09-18T18:24:26.265Z",
+     "updated_at": "2026-11-20T10:12:13.201Z",
+     "position": 16,
+     "description": null,
+     "showcase": false,
+     "start_date": "2023-09-18",
+     "group_id": "kb0cf2d0rryb",
+     "page_id": "8dn0wstr1chc",
+     "group": false,
+     "only_show_if_degraded": false
+    }
+   ],
+   "reminder_intervals": null
+  },
+  {
+   "id": "gwb9gmg6wb26",
+   "name": "Service Issue - Cloud Manager and API",
+   "status": "resolved",
+   "created_at": "2026-11-17T22:24:19.601Z",
+   "updated_at": "2026-11-17T22:39:53.571Z",
+   "monitoring_at": null,
+   "resolved_at": "2026-11-17T22:39:52.500Z",
+   "impact": "minor",
+   "shortlink": "https://stspg.io/nj2x8w4h71ns",
+   "started_at": "2026-11-17T22:24:19.594Z",
+   "page_id": "8dn0wstr1chc",
+   "incident_updates": [
+    {
+     "id": "bwb2m16g5397",
+     "status": "resolved",
+     "body": "We haven't observed any additional issues with the Cloud Manager or API, and will now consider this incident resolved. If you continue to experience issues, please contact us at 855-454-6633 (+1-609-380-7100 Intl.), or send an email to support@linode.com for assistance.",
+     "incident_id": "gwb9gmg6wb26",
+     "created_at": "2026-11-17T22:39:52.500Z",
+     "updated_at": "2026-11-17T22:39:53.558Z",
+     "display_at": "2026-11-17T22:39:52.500Z",
+     "affected_components": [
+      {
+       "code": "61mfhwczrxzt",
+       "name": "Cloud Manager and API",
+       "old_status": "degraded_performance",
+       "new_status": "operational"
+      }
+     ],
+     "deliver_notifications": true,
+     "custom_tweet": null,
+     "tweet_id": 2122822057935421598
+    },
+    {
+     "id": "4cb2zl74dgdd",
+     "status": "investigating",
+     "body": "Our team is investigating a service issue that affects the Cloud Manager (https://cloud.linode.com/) and API. During that time, some users may experience issues when attempting to access these systems. We will share additional updates as we have more information.",
+     "incident_id": "gwb9gmg6wb26",
+     "created_at": "2026-11-17T22:24:19.708Z",
+     "updated_at": "2026-11-17T22:24:22.675Z",
+     "display_at": "2026-11-17T22:24:19.708Z",
+     "affected_components": [
+      {
+       "code": "61mfhwczrxzt",
+       "name": "Cloud Manager and API",
+       "old_status": "operational",
+       "new_status": "degraded_performance"
+      }
+     ],
+     "deliver_notifications": true,
+     "custom_tweet": null,
+     "tweet_id": 2122818152597946677
+    }
+   ],
+   "components": [
+    {
+     "id": "61mfhwczrxzt",
+     "name": "Cloud Manager and API",
+     "status": "operational",
+     "created_at": "2014-03-13T15:38:54.572Z",
+     "updated_at": "2026-11-17T22:39:52.369Z",
+     "position": 2,
+     "description": null,
+     "showcase": false,
+     "start_date": null,
+     "group_id": null,
+     "page_id": "8dn0wstr1chc",
+     "group": false,
+     "only_show_if_degraded": false
+    }
+   ],
+   "reminder_intervals": null
+  },
+  {
+   "id": "7fr6bqbwkjkn",
+   "name": "Connectivity Issue between ID-CGK (Jakarta) and SG-SIN-2 (Singapore 2)",
+   "status": "postmortem",
+   "created_at": "2026-10-25T13:54:31.881Z",
+   "updated_at": "2026-11-19T13:59:19.373Z",
+   "monitoring_at": "2026-10-25T16:12:03.804Z",
+   "resolved_at": "2026-11-16T18:00:10.701Z",
+   "impact": "minor",
+   "shortlink": "https://stspg.io/d4fdnv39hb27",
+   "started_at": "2026-10-25T13:54:31.868Z",
+   "page_id": "8dn0wstr1chc",
+   "incident_updates": [
+    {
+     "id": "v65vtlnjfy5w",
+     "status": "postmortem",
+     "body": "Starting around 07:00 UTC on October 24, 2026, an issue affecting connectivity between our ID-CGK \\(Jakarta\\) and SG-SIN-2 \\(Singapore 2\\) was identified. The investigation revealed that the issue was caused by an undersea cable cut affecting the international link capacity, which would have resulted in connection timeouts and/or errors for services deployed in these data centers.\n\nTo mitigate the immediate impact while the undersea cable was being repaired, we removed the affected links from production traffic and limited the link capacity; network stability was restored following these actions. The impact was fully mitigated at 17:50 UTC on November 13, 2026, once the undersea cable repairs were finished and all previous changes were reverted.\n\nWe apologize for the impact and thank you for your patience and continued support. If you have further questions, please contact us at 855-454-6633 \\(\\+1-609-380-7100 Intl.\\), or send an email to [support@linode.com](mailto:support@linode.com) for assistance.\n\nThis summary provides an overview of our current understanding of the incident given the information available. Our investigation is ongoing, and any information herein is subject to change.",
+     "incident_id": "7fr6bqbwkjkn",
+     "created_at": "2026-11-19T13:58:42.401Z",
+     "updated_at": "2026-11-19T13:59:19.364Z",
+     "display_at": null,
+     "affected_components": null,
+     "deliver_notifications": true,
+     "custom_tweet": "We published a postmortem on our October 25th incident: https://stspg.io/d4fdnv39hb27",
+     "tweet_id": null
+    },
+    {
+     "id": "7y3s7lv4g0xy",
+     "status": "resolved",
+     "body": "We haven\u2019t observed any additional connectivity issues in our ID-CGK (Jakarta) and SG-SIN-2 (Singapore 2) data centers, and will now consider this incident resolved. If you continue to experience problems, please <a href=\"https://cloud.linode.com/support/tickets\">open a Support ticket</a> for assistance.",
+     "incident_id": "7fr6bqbwkjkn",
+     "created_at": "2026-11-16T18:00:10.701Z",
+     "updated_at": "2026-11-16T18:00:13.867Z",
+     "display_at": "2026-11-16T18:00:10.701Z",
+     "affected_components": [
+      {
+       "code": "knknlr4ljq5l",
+       "name": "Regions - ID-CGK (Jakarta)",
+       "old_status": "operational",
+       "new_status": "operational"
+      },
+      {
+       "code": "wv0j73xx50p7",
+       "name": "Regions - SG-SIN-2 (Singapore 2)",
+       "old_status": "operational",
+       "new_status": "operational"
+      }
+     ],
+     "deliver_notifications": true,
+     "custom_tweet": null,
+     "tweet_id": 2122389290865111416
+    }
+   ],
+   "components": [
+    {
+     "id": "knknlr4ljq5l",
+     "name": "ID-CGK (Jakarta)",
+     "status": "operational",
+     "created_at": "2023-10-05T16:35:02.348Z",
+     "updated_at": "2026-10-28T05:30:24.060Z",
+     "position": 20,
+     "description": null,
+     "showcase": false,
+     "start_date": "2023-10-05",
+     "group_id": "kb0cf2d0rryb",
+     "page_id": "8dn0wstr1chc",
+     "group": false,
+     "only_show_if_degraded": false
+    },
+    {
+     "id": "wv0j73xx50p7",
+     "name": "SG-SIN-2 (Singapore 2)",
+     "status": "operational",
+     "created_at": "2024-09-30T13:31:51.572Z",
+     "updated_at": "2026-10-28T05:30:32.900Z",
+     "position": 29,
+     "description": null,
+     "showcase": false,
+     "start_date": "2024-09-30",
+     "group_id": "kb0cf2d0rryb",
+     "page_id": "8dn0wstr1chc",
+     "group": false,
+     "only_show_if_degraded": false
+    }
+   ],
+   "reminder_intervals": null
+  },
+  {
+   "id": "8dqqkh4d9y2c",
+   "name": "Customer Security Advisory: Critical F5/NGINX Out-of-Band Vulnerabilities",
+   "status": "resolved",
+   "created_at": "2026-10-22T20:08:41.911Z",
+   "updated_at": "2026-11-10T17:59:44.657Z",
+   "monitoring_at": null,
+   "resolved_at": "2026-11-10T17:59:44.024Z",
+   "impact": "none",
+   "shortlink": "https://stspg.io/5rycfjp1rrgf",
+   "started_at": "2026-10-22T20:08:41.906Z",
+   "page_id": "8dn0wstr1chc",
+   "incident_updates": [
+    {
+     "id": "t5mwsr5c3jpv",
+     "status": "resolved",
+     "body": "Akamai has completed its investigation of the recently published F5/NGINX vulnerabilities (CVE-2026-15176, CVE-2026-97205, and CVE-2026-93479). We have not identified any impact to Akamai\u2019s platform or infrastructure.\n\nIf you run a vulnerable version of NGINX Open Source or NGINX Plus on a Linode instance, follow F5/NGINX guidance and apply the available patches. No further updates are planned for this notice.",
+     "incident_id": "8dqqkh4d9y2c",
+     "created_at": "2026-11-10T17:59:44.024Z",
+     "updated_at": "2026-11-10T17:59:44.651Z",
+     "display_at": "2026-11-10T17:59:44.024Z",
+     "affected_components": [
+      {
+       "code": "f1kmkzl4m3pd",
+       "name": "Customer Service, Documentation and Community - Customer Security Advisory",
+       "old_status": "operational",
+       "new_status": "operational"
+      }
+     ],
+     "deliver_notifications": true,
+     "custom_tweet": null,
+     "tweet_id": 2120214841231392969
+    },
+    {
+     "id": "g3s3r5rm6zy9",
+     "status": "investigating",
+     "body": "Akamai is aware of the recently published F5/NGINX vulnerabilities (CVE-2026-15176, CVE-2026-97205, and CVE-2026-93479), and our teams are actively investigating their potential impact across our platform and infrastructure.\n\nF5 has released out-of-band security patches addressing three critical severity vulnerabilities in NGINX Open Source and NGINX Plus. These vulnerabilities may allow unauthenticated attackers to trigger heap buffer overflows, which could cause a denial of service or potential remote code execution if ASLR is bypassed.\n\nIf you are running a vulnerable version of NGINX Open Source or NGINX Plus on a Linode instance, we recommend following guidance from F5/NGINX and applying available patches.\n\nWe will provide updates as additional information becomes available.",
+     "incident_id": "8dqqkh4d9y2c",
+     "created_at": "2026-10-22T20:08:41.974Z",
+     "updated_at": "2026-10-22T20:08:42.542Z",
+     "display_at": "2026-10-22T20:08:41.974Z",
+     "affected_components": null,
+     "deliver_notifications": false,
+     "custom_tweet": null,
+     "tweet_id": 2113361926906667383
+    }
+   ],
+   "components": [
+    {
+     "id": "f1kmkzl4m3pd",
+     "name": "Customer Security Advisory",
+     "status": "operational",
+     "created_at": "2026-11-09T17:10:57.326Z",
+     "updated_at": "2026-11-09T17:10:57.326Z",
+     "position": 1,
+     "description": null,
+     "showcase": false,
+     "start_date": "2026-11-09",
+     "group_id": "zl4jhjcd20pv",
+     "page_id": "8dn0wstr1chc",
+     "group": false,
+     "only_show_if_degraded": false
+    }
+   ],
+   "reminder_intervals": null
+  },
+  {
+   "id": "nt58zhx3pmgm",
+   "name": "Customer Security Advisory: CVE-2026-98432",
+   "status": "resolved",
+   "created_at": "2026-10-30T18:10:58.824Z",
+   "updated_at": "2026-11-09T21:23:47.504Z",
+   "monitoring_at": null,
+   "resolved_at": "2026-11-09T21:23:46.887Z",
+   "impact": "none",
+   "shortlink": "https://stspg.io/9pzh45ps11bv",
+   "started_at": "2026-10-30T18:10:58.817Z",
+   "page_id": "8dn0wstr1chc",
+   "incident_updates": [
+    {
+     "id": "39p0mbfbs4k5",
+     "status": "resolved",
+     "body": "We continue to monitor our systems and track upstream OS providers\u2019 security releases; as of November 9, 2026, the majority of upstream vendors have provided updated kernel packages that include fixes for this vulnerability, and we recommend customers apply those updates to their Linodes. Customers using the Linode provided kernel are likewise advised to deploy the latest version as indicated on <a href=\"https://www.akamai.com/cloud/kernels\">our kernels page</a>. By applying IPv4 network rules to both public and VPC interfaces, we have already eliminated the immediate remote attack vector, addressing the root vulnerability rather than just the MPTCP exploit. We remain committed to improving our systems and reducing the risk of similar issues in the future.",
+     "incident_id": "nt58zhx3pmgm",
+     "created_at": "2026-11-09T21:23:46.887Z",
+     "updated_at": "2026-11-09T21:23:47.498Z",
+     "display_at": "2026-11-09T21:23:46.887Z",
+     "affected_components": [
+      {
+       "code": "f1kmkzl4m3pd",
+       "name": "Customer Service, Documentation and Community - Customer Security Advisory",
+       "old_status": "operational",
+       "new_status": "operational"
+      }
+     ],
+     "deliver_notifications": true,
+     "custom_tweet": null,
+     "tweet_id": 2119903803545956671
+    },
+    {
+     "id": "q6y631vcm84g",
+     "status": "investigating",
+     "body": "While we continue to deploy kernel patches across our infrastructure, we have also deployed network rules that drop IPv4 packets with optional headers on public and VPC interfaces.  This eliminates the immediate remote attack vector and protects our infrastructure as well as customer workloads without impacting performance or functionality, and notably is not limited to only focusing on the MPTCP exploit, but the underlying vulnerability.  We continue to track upstream OS provider security releases and will make updated distributions available to customers as they are released.  Customers using the Linode provided kernel are likewise advised to deploy the latest version when it becomes available as well.",
+     "incident_id": "nt58zhx3pmgm",
+     "created_at": "2026-11-02T10:55:43.094Z",
+     "updated_at": "2026-11-02T19:59:58.465Z",
+     "display_at": "2026-11-02T10:55:43.000Z",
+     "affected_components": null,
+     "deliver_notifications": false,
+     "custom_tweet": null,
+     "tweet_id": 2117209030804599197
+    }
+   ],
+   "components": [
+    {
+     "id": "f1kmkzl4m3pd",
+     "name": "Customer Security Advisory",
+     "status": "operational",
+     "created_at": "2026-11-09T17:10:57.326Z",
+     "updated_at": "2026-11-09T17:10:57.326Z",
+     "position": 1,
+     "description": null,
+     "showcase": false,
+     "start_date": "2026-11-09",
+     "group_id": "zl4jhjcd20pv",
+     "page_id": "8dn0wstr1chc",
+     "group": false,
+     "only_show_if_degraded": false
+    }
+   ],
+   "reminder_intervals": null
+  },
+  {
+   "id": "fc9c3k1n3ph1",
+   "name": "Customer Security Advisory: OpenSSH Password Authentication Bypass Vulnerability [CVE-2026-123158]",
+   "status": "resolved",
+   "created_at": "2026-11-05T17:40:53.276Z",
+   "updated_at": "2026-11-06T16:02:14.497Z",
+   "monitoring_at": null,
+   "resolved_at": "2026-11-05T17:40:53.341Z",
+   "impact": "none",
+   "shortlink": "https://stspg.io/j20lj2qgtmyl",
+   "started_at": "2026-11-05T17:40:53.270Z",
+   "page_id": "8dn0wstr1chc",
+   "incident_updates": [
+    {
+     "id": "h3ksl5353d7r",
+     "status": "resolved",
+     "body": "Akamai is aware of the <a href=\"https://sshhole.com\">password authentication bypass vulnerability</a> affecting certain Linux systems using <a href=\"https://www.openwall.com/lists/musl/2026/11/05/4\">musl libc</a> that was recently mitigated by an <a href=\"https://openssh.com/releasenotes.html#10.6p2\">urgent OpenSSH update</a>.  Since Alpine Linux is specifically called out as being affected, we wanted to assure customers that Linode\u2019s Alpine images are not affected by this vulnerability.  Linodes using password-less provisioning do not have password authentication enabled by default unless customers change this configuration option in sshd_config after launch, while linodes launched using a password do not have any unlocked user accounts with a password hash set to \u2018*\u2019.\n\nHowever, we would like to use this opportunity as a reminder for customers to consider disabling password authentication permanently in favor of more secure mechanisms such as SSH keys or SSH CA certificates.",
+     "incident_id": "fc9c3k1n3ph1",
+     "created_at": "2026-11-05T17:40:53.341Z",
+     "updated_at": "2026-11-05T17:40:54.058Z",
+     "display_at": "2026-11-05T17:40:53.341Z",
+     "affected_components": [
+      {
+       "code": "qx710vq78w73",
+       "name": "Linode.com",
+       "old_status": "operational",
+       "new_status": "operational"
+      }
+     ],
+     "deliver_notifications": true,
+     "custom_tweet": null,
+     "tweet_id": 2118398159768678474
+    }
+   ],
+   "components": [
+    {
+     "id": "qx710vq78w73",
+     "name": "Linode.com",
+     "status": "operational",
+     "created_at": "2018-09-12T17:50:34.088Z",
+     "updated_at": "2026-11-05T17:23:16.094Z",
+     "position": 1,
+     "description": null,
+     "showcase": false,
+     "start_date": null,
+     "group_id": null,
+     "page_id": "8dn0wstr1chc",
+     "group": false,
+     "only_show_if_degraded": false
+    }
+   ],
+   "reminder_intervals": null
+  },
+  {
+   "id": "nkj77pcz1csp",
+   "name": "Emerging Host Issue",
+   "status": "resolved",
+   "created_at": "2026-11-05T12:58:50.991Z",
+   "updated_at": "2026-11-05T17:23:19.258Z",
+   "monitoring_at": null,
+   "resolved_at": "2026-11-05T17:23:16.138Z",
+   "impact": "minor",
+   "shortlink": "https://stspg.io/g2k856f6xc7k",
+   "started_at": "2026-11-05T12:58:50.983Z",
+   "page_id": "8dn0wstr1chc",
+   "incident_updates": [
+    {
+     "id": "wrqjdtvq4h2y",
+     "status": "resolved",
+     "body": "We have implemented a fix, and after a period of monitoring, we can confirm that this incident is resolved as of 14:09 UTC on November 5, 2026. If you are still experiencing additional issues, please <a href=\"https://cloud.linode.com/support/tickets\">open a Support ticket</a> for assistance.",
+     "incident_id": "nkj77pcz1csp",
+     "created_at": "2026-11-05T17:23:16.138Z",
+     "updated_at": "2026-11-05T17:23:18.902Z",
+     "display_at": "2026-11-05T17:23:16.138Z",
+     "affected_components": [
+      {
+       "code": "qx710vq78w73",
+       "name": "Linode.com",
+       "old_status": "degraded_performance",
+       "new_status": "operational"
+      }
+     ],
+     "deliver_notifications": true,
+     "custom_tweet": null,
+     "tweet_id": 2118393733079310408
+    },
+    {
+     "id": "zgvhlpblcfhr",
+     "status": "identified",
+     "body": "The issue affecting Linode migrations and booting for some hosts across all regions has been identified and a fix is being implemented. We will continue to share updates as more information becomes available.",
+     "incident_id": "nkj77pcz1csp",
+     "created_at": "2026-11-05T14:03:13.324Z",
+     "updated_at": "2026-11-05T14:03:13.825Z",
+     "display_at": "2026-11-05T14:03:13.324Z",
+     "affected_components": [
+      {
+       "code": "qx710vq78w73",
+       "name": "Linode.com",
+       "old_status": "degraded_performance",
+       "new_status": "degraded_performance"
+      }
+     ],
+     "deliver_notifications": true,
+     "custom_tweet": null,
+     "tweet_id": 2118343381235679467
+    }
+   ],
+   "components": [
+    {
+     "id": "qx710vq78w73",
+     "name": "Linode.com",
+     "status": "operational",
+     "created_at": "2018-09-12T17:50:34.088Z",
+     "updated_at": "2026-11-05T17:23:16.094Z",
+     "position": 1,
+     "description": null,
+     "showcase": false,
+     "start_date": null,
+     "group_id": null,
+     "page_id": "8dn0wstr1chc",
+     "group": false,
+     "only_show_if_degraded": false
+    }
+   ],
+   "reminder_intervals": null
+  },
+  {
+   "id": "nkcp4cg2lcdr",
+   "name": "Connectivity Issue - FR-PAR-2 (Paris 2)",
+   "status": "resolved",
+   "created_at": "2026-11-02T18:03:40.827Z",
+   "updated_at": "2026-11-02T20:53:36.270Z",
+   "monitoring_at": null,
+   "resolved_at": "2026-11-02T20:53:28.808Z",
+   "impact": "minor",
+   "shortlink": "https://stspg.io/9whblgmkt6x6",
+   "started_at": "2026-11-02T18:03:40.817Z",
+   "page_id": "8dn0wstr1chc",
+   "incident_updates": [
+    {
+     "id": "xg1blf01mgmv",
+     "status": "resolved",
+     "body": "We haven\u2019t observed any additional connectivity issues in our FR-PAR-2 data center, and will now consider this incident resolved. If you continue to experience problems, please <a href=\"https://cloud.linode.com/support/tickets\">open a Support ticket</a> for assistance.",
+     "incident_id": "nkcp4cg2lcdr",
+     "created_at": "2026-11-02T20:53:28.808Z",
+     "updated_at": "2026-11-02T20:53:35.938Z",
+     "display_at": "2026-11-02T20:53:28.808Z",
+     "affected_components": [
+      {
+       "code": "gbwj4lm4196m",
+       "name": "Regions - FR-PAR-2 (Paris 2)",
+       "old_status": "degraded_performance",
+       "new_status": "operational"
+      }
+     ],
+     "deliver_notifications": true,
+     "custom_tweet": null,
+     "tweet_id": 2117359489766797453
+    },
+    {
+     "id": "mlcglsmbcd4c",
+     "status": "investigating",
+     "body": "We are continuing to investigate the issue.",
+     "incident_id": "nkcp4cg2lcdr",
+     "created_at": "2026-11-02T18:18:25.610Z",
+     "updated_at": "2026-11-02T18:18:26.100Z",
+     "display_at": "2026-11-02T18:18:25.610Z",
+     "affected_components": [
+      {
+       "code": "gbwj4lm4196m",
+       "name": "Regions - FR-PAR-2 (Paris 2)",
+       "old_status": "degraded_performance",
+       "new_status": "degraded_performance"
+      }
+     ],
+     "deliver_notifications": true,
+     "custom_tweet": null,
+     "tweet_id": 2117320442004545969
+    }
+   ],
+   "components": [
+    {
+     "id": "gbwj4lm4196m",
+     "name": "FR-PAR-2 (Paris 2)",
+     "status": "operational",
+     "created_at": "2026-01-06T15:34:24.715Z",
+     "updated_at": "2026-11-02T20:53:28.768Z",
+     "position": 42,
+     "description": null,
+     "showcase": false,
+     "start_date": "2026-01-06",
+     "group_id": "kb0cf2d0rryb",
+     "page_id": "8dn0wstr1chc",
+     "group": false,
+     "only_show_if_degraded": false
+    }
+   ],
+   "reminder_intervals": null
+  }
+ ]
+}

@@ -18,6 +18,12 @@ const providerNames = {
   cloudflare:/Cloudflare/i,
   alibaba:/Alibaba Cloud|\bAliyun\b|阿里云/i,
   tencent:/Tencent Cloud|腾讯云/i,
+  oracle:/Oracle Cloud|\bOCI\b/i,
+  huawei:/Huawei Cloud|华为云/i,
+  digitalocean:/DigitalOcean/i,
+  linode:/\bLinode\b|Akamai Cloud|Akamai Connected Cloud/i,
+  ovhcloud:/\bOVH(?:cloud)?\b/i,
+  vultr:/\bVultr\b/i,
 };
 const regionCodes = {
   aws:/\b(?:us|eu|ap|me|sa|ca|af|il|mx)-(?:north|south|east|west|central|northeast|southeast|northwest|southwest)-\d{1,2}\b/gi,

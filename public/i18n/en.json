@@ -312,8 +312,6 @@
   "aboutHealth_loaded": "Page assets loaded",
   "aboutHealth_unknown": "Remaining quota unknown",
   "aboutHealth_pending": "Pending integration",
-  "aboutProvider_alibaba": "Alibaba Cloud",
-  "aboutProvider_tencent": "Tencent Cloud",
   "footer": "Independent cloud status and network diagnostics",
   "directory": "Service directory",
   "leaks": "Leak checks",

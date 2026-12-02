@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {baseLanguage, cloudIds, countryName, listSeparator, localName, withNote, cloudIncidentPattern, cloudName, cloudProviders, defaultLanguage, languageIds, pickLanguage,
+import {baseLanguage, cloudIds, countryName, listSeparator, localName, withNote, cloudIncidentPattern, cloudName, cloudProviders, providerColor, defaultLanguage, languageIds, pickLanguage,
   regionName, siteRegionIds} from '../../public/registry.js';
 import {vendors, watchRegions} from '../../public/watch-targets.js';
 import {regionIds} from '../../public/region-history.js';
@@ -13,7 +13,18 @@ test('every cloud provider in the registry has an adapter, and every consumer li
   assert.deepEqual(Object.keys(vendors), cloudIds);
   for (const provider of cloudProviders) assert.match(provider.url, /^https:\/\//, provider.id);
   assert.ok(cloudIncidentPattern.test('aws:arn:aws:health:us-east-1::event/X'));
-  assert.ok(!cloudIncidentPattern.test('oracle:1'));
+  assert.ok(cloudIncidentPattern.test('oracle:ocid1.oraclecloudincident.oc1.phx.x'));
+  assert.ok(!cloudIncidentPattern.test('volcengine:1'), 'a provider without an adapter has no incident ids');
+});
+
+test('chart colours: at most eight own slots, each used once, the rest share "other"', () => {
+  const slots = cloudProviders.map(provider => provider.series).filter(Boolean);
+  assert.ok(slots.length <= 8);
+  assert.deepEqual([...slots].sort((a, b) => a - b), slots.map((_, index) => index + 1), 'slots 1…n, no gaps or repeats');
+  assert.equal(providerColor('aws'), 'var(--series-4)');
+  assert.equal(providerColor('vultr'), 'var(--series-other)');
+  const theme = readFileSync(new URL('../../public/theme.css', import.meta.url), 'utf8');
+  for (const slot of [...slots, 'other']) assert.equal(theme.split('--series-' + slot + ':').length - 1, 3, 'light, dark and system-dark step for ' + slot);
 });
 
 test('provider and region names come in each language with a fallback', () => {

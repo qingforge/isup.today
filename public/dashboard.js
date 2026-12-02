@@ -531,7 +531,10 @@ function renderRegionMatrix(entries) {
   const header=head.insertRow();
   header.append(node('th',t('region')));
   for (const provider of providers) {
-    const cell=node('th',providerName(provider));
+    // Twelve columns: short names (GCP, Azure), with the full name on hover and for screen readers.
+    const cell=node('th',cloudName(provider.id,document.documentElement.lang,{short:true}));
+    cell.title=providerName(provider);
+    cell.setAttribute('aria-label',providerName(provider));
     cell.scope='col';
     cell.dataset.vendor=provider.id;
     cell.style.setProperty('--facet-color',vendorColors[provider.id]);
@@ -881,12 +884,12 @@ async function refresh() {
       const response = await fetch('/api/status', {cache:'no-store',signal});
       if (!response.ok) throw new Error('HTTP ' + response.status);
       const payload = await response.json();
-      if (!Array.isArray(payload.providers) || payload.providers.length !== providers.length ||
-          !providers.every(provider => payload.providers.some(source => source.id === provider.id &&
-            ['fresh', 'stale', 'unavailable'].includes(source.availability) && Array.isArray(source.incidents)))) {
-        throw new Error('Invalid status payload');
-      }
-      received=payload.providers;
+      // Each provider is checked on its own: one this page does not know (a newer deployment) is ignored, and one
+      // missing from the answer (an older one) reads as unavailable below, instead of discarding the whole answer.
+      if (!Array.isArray(payload.providers)) throw new Error('Invalid status payload');
+      received=payload.providers.filter(source=>providers.some(provider=>provider.id===source?.id) &&
+        ['fresh', 'stale', 'unavailable'].includes(source.availability) && Array.isArray(source.incidents));
+      if (!received.length) throw new Error('Invalid status payload');
     } catch { /* Reuse the most recent observations below. */ }
   }
   if (statusRequest!==request) return;

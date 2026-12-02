@@ -9,18 +9,20 @@ export function archiveTime(event) {
   return Math.max(...[event.endedAt,event.updatedAt,event.startedAt].map(value=>Date.parse(value) || 0));
 }
 export const matchesRegion=(event,region)=>region==='all' || regionalEvent(event,region);
-export async function refreshRegionHistory(db,adapters,fetcher=fetch) {
-  await Promise.all(Object.entries(adapters).map(async ([provider,adapter])=>{
+// Archives every provider's current snapshot (worker/cloud-store.mjs) as of when it was fetched. Only current snapshots
+// are archived: a stale one adds nothing new, and its age must not count as coverage.
+export async function refreshRegionHistory(db,loadSources) {
+  const sources=await loadSources();
+  await Promise.all([...sources.values()].filter(source=>source.availability==='fresh').map(async source=>{
     try {
-      await archiveVendor(db,provider,await adapter(fetcher),Date.now());
+      await archiveVendor(db,source.id,source.incidents,Date.parse(source.fetchedAt));
     } catch (error) {
-      console.warn('Regional archive source failed',provider,error.message);
+      console.warn('Regional archive source failed',source.id,error.message);
     }
   }));
   const cutoff=Date.now()-retention;
   await db.prepare('DELETE FROM status_history_events WHERE event_time<? AND sampled_at<?').bind(cutoff,cutoff).run();
 }
-
 export async function archiveVendor(db,vendor,events,sampledAt) {
   const retained=events.map(event=>({event,time:archiveTime(event)}))
     .filter(({event,time})=>event.active || time>=sampledAt-retention);

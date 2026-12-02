@@ -312,8 +312,6 @@
   "aboutHealth_loaded": "页面资源已加载",
   "aboutHealth_unknown": "剩余额度未知",
   "aboutHealth_pending": "尚未接入",
-  "aboutProvider_alibaba": "阿里云",
-  "aboutProvider_tencent": "腾讯云",
   "footer": "独立公共工具 · 云服务状态与网络诊断",
   "directory": "服务目录",
   "leaks": "泄露检测",

@@ -144,7 +144,8 @@ test('opening a row shows its probes, reachability and upstream links', async ({
   await page.goto('/#services?provider=huawei');
   await expect(page.locator('#ai-provider-huawei h3')).toHaveText('华为云');
   await expect(page.locator('#ai-provider-huawei .probe-detail')).toContainText('最近一次失败：超时');
-  await expect(page.locator('#service-row-huawei .dir-official')).toHaveText('无官方状态');
+  // Huawei Cloud's official status now comes from its cloud feed, not "no official status".
+  await expect(page.locator('#service-row-huawei .dir-official')).not.toHaveText('无官方状态');
   await page.goto('/#services?provider=mongodb');
   await expect(page.locator('#ai-provider-mongodb .upstream-line')).toContainText('可能相关：AWS · me-central-1');
   await page.goto('/#services?provider=slack');
@@ -183,7 +184,9 @@ test('the status menu and search cover every service group and service', async (
   }
   await page.keyboard.press('Control+k');
   await page.fill('#paletteQuery', '华为');
-  await expect(page.locator('#paletteResults .palette-option').first()).toHaveAttribute('href', '#services?provider=huawei');
+  // Huawei Cloud is both a cloud provider (its incidents) and a service (its status card).
+  await expect(page.locator('#paletteResults .palette-option[href="#incidents?vendor=huawei"]')).toBeVisible();
+  await expect(page.locator('#paletteResults .palette-option[href="#services?provider=huawei"]')).toBeVisible();
 });
 
 test('the directory can show just the followed services', async ({page}) => {

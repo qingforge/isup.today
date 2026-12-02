@@ -312,8 +312,6 @@
   "aboutHealth_loaded": "Recursos de la página cargados",
   "aboutHealth_unknown": "Cuota restante desconocida",
   "aboutHealth_pending": "Integración pendiente",
-  "aboutProvider_alibaba": "Alibaba Cloud",
-  "aboutProvider_tencent": "Tencent Cloud",
   "footer": "Estado independiente de la nube y diagnóstico de red",
   "directory": "Directorio de servicios",
   "leaks": "Comprobación de fugas",

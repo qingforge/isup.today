@@ -2,7 +2,7 @@
 
 # 📡 isup.today
 
-**Is the cloud up today? Official status from six cloud providers, browser-side egress checks, and a full network toolbox, all on one Cloudflare Worker.**
+**Is the cloud up today? Official status from twelve cloud providers, browser-side egress checks, and a full network toolbox, all on one Cloudflare Worker.**
 
 [![CI](https://github.com/qingforge/isup-today/actions/workflows/ci.yml/badge.svg)](https://github.com/qingforge/isup-today/actions/workflows/ci.yml)
 [![Deploy](https://github.com/qingforge/isup-today/actions/workflows/deploy.yml/badge.svg)](https://github.com/qingforge/isup-today/actions/workflows/deploy.yml)
@@ -19,10 +19,10 @@
 
 | | |
 |---|---|
-| ☁️ **Cloud status** | AWS, Azure, Google Cloud, Cloudflare, Alibaba Cloud and Tencent Cloud, from their official feeds, on a world map with regional drill-down and a 30-day archive. |
+| ☁️ **Cloud status** | AWS, Azure, Google Cloud, Cloudflare, Alibaba Cloud, Tencent Cloud, Oracle Cloud, Huawei Cloud, DigitalOcean, Akamai Cloud (Linode), OVHcloud and Vultr, from their official feeds, on a world map with regional drill-down and a 30-day archive. |
 | 🤖 **AI services** | Official status and components for Anthropic, OpenAI, Google AI / Vertex, DeepSeek, Amazon Bedrock, Mistral, Cohere, Groq, Perplexity, Together AI and Hugging Face. |
 | 🧱 **Developer & infrastructure** | 33 more services in six groups: compute and GPU clouds (DigitalOcean, Linode, OVHcloud, Scaleway, Hetzner, IBM Cloud, CoreWeave, Nebius, Lambda), code and packages (GitHub, GitLab, Bitbucket, npm, PyPI, Docker Hub), deployment and databases (Vercel, Netlify, Render, Fly.io, Heroku, Supabase, MongoDB Atlas), CDN, storage and certificates (Akamai, Let's Encrypt, Wasabi, Cloudinary), observability (Sentry, Grafana Cloud, New Relic) and communication (Slack, Zoom, Discord, Twilio). The list lives in `public/service-catalog.js`. |
-| 📡 **Independent probes** | Every other minute the Worker requests a public API endpoint of each service from Cloudflare's edge: any answer below HTTP 500 is reachable, two failures in a row are unreachable, and a run where most probes fail is treated as our own problem. Cards show latency and reachability over the last 60 checks and the Cloudflare data centre the probes ran from (named by the answers' `cf-ray`), and flag outages the official page has not reported. Nine providers without readable official status (Oracle Cloud, Huawei Cloud, Volcengine, Baidu AI Cloud, Kingsoft Cloud, Fastly, Vultr, Datadog, Stripe) are tracked by probes alone. |
+| 📡 **Independent probes** | Every other minute the Worker requests a public API endpoint of each service from Cloudflare's edge: any answer below HTTP 500 is reachable, two failures in a row are unreachable, and a run where most probes fail is treated as our own problem. Cards show latency and reachability over the last 60 checks and the Cloudflare data centre the probes ran from (named by the answers' `cf-ray`), and flag outages the official page has not reported. Six providers without readable official status (Volcengine, Baidu AI Cloud, Kingsoft Cloud, Fastly, Datadog, Stripe) are tracked by probes alone. |
 | 🌐 **Reachability by region** | Globalping probes in North America, South America, Europe, the Middle East & Africa, Asia, Oceania and mainland China (two per region) request 11 hosts developers everywhere depend on: GitHub, raw.githubusercontent.com, npm, PyPI, Docker Hub, Hugging Face, the OpenAI, Anthropic and Gemini APIs, GitLab and Vercel. Hourly, or every 30 minutes with a Globalping token. The services page shows a host-by-region matrix with each probe's city, network and answer; cards summarise which regions cannot reach their hosts, and answers that are all HTTP 403 are flagged as likely regional refusals. |
 | 🔗 **Possible upstream links** | When a tracked service's own notice names a cloud provider or one of its region codes ("AWS me-central-1", "us-central1") and that provider has an incident there, or when a service's problem begins between 30 minutes before and 2 hours after a provider incident, the services page, the cards and the home page show the link and its evidence. Nothing is assumed about who hosts what, and a coincidence in time is labelled as such. |
 | ⭐ **My stack** | Follow services on their cards, then switch the services page to "Followed" for just your stack. A followed service whose probes fail while its official page is silent reads as "Unreachable (probe)" in Watch and in badges. Followers are alerted through every channel when probes fail twice in a row or a host has been unreachable from a region for two measurements in a row, and again when it recovers. |
@@ -52,6 +52,7 @@
 
 The site runs on Workers Free limits: 50 subrequests per invocation (D1 statements and Cache API calls included), D1's daily row quota and Globalping's anonymous 250 credits an hour. The design keeps every path inside them, and turns capacity into configuration:
 
+- **Official feeds are fetched by a cron, not by visitors.** Twelve providers' feeds no longer fit one request's budget, so the `*/2` cron refreshes them in rotation into D1, and `/api/status` reads all of them with one query (cached per data centre for 30 s). A new provider without a snapshot is fetched live within a small per-request budget until the cron's next run.
 - **Reads follow data centres, not visitors.** `/api/ai-status`, badges, feeds, region history and observations are computed once per data centre per 30–60 s (`worker/edge-cache.mjs`). The directory and home page load `/api/ai-status?view=summary` (a third of the size); component lists and per-probe details load when a service is opened.
 - **Writes are budgeted batches.** Service status lives in D1 and is refreshed by an every-minute cron in rotation, oldest first: official pages on even minutes, edge probes on odd ones, regional reachability hourly (every 30 minutes with `OBSERVE_TOKEN`). Batch sizes are variables — `SERVICE_REFRESH_BATCH` (default 20, or 9 with alerts), `PROBE_BATCH` (44, or 38 with alerts) and `REQUEST_REFRESH_BATCH` (8) — sized for 50 subrequests; on Workers Paid (1,000+) raise them and nothing else changes.
 - **Adding things is data.** Services and probe targets live in `public/service-catalog.js`; cloud providers, regions and interface languages in `public/registry.js` (a new language is a `public/i18n/<id>.json`, checked against English by `npm run check:assets`).
@@ -140,8 +141,8 @@ Hosting `public/` alone still gives you the egress checks; cloud status needs th
 
 ## 📡 Status data
 
-- **Sources:** AWS Health current events, Azure Status RSS and post-incident reviews, Google Cloud Service Health, the Cloudflare Status API, Alibaba Cloud Health Status and the Tencent Cloud Health Dashboard.
-- **Freshness:** browsers refresh every minute while visible. Each source is reused for up to two minutes per edge cache. If a refresh fails, the last good copy is kept for up to 24 hours and marked stale.
+- **Sources:** AWS Health current events, Azure Status RSS and post-incident reviews, Google Cloud Service Health, the Cloudflare Status API, Alibaba Cloud Health Status, the Tencent Cloud Health Dashboard, the OCI Status incident history, Huawei Cloud Service Health, Vultr's status feed, and the DigitalOcean, Akamai (Linode) and OVHcloud Public Cloud Statuspages. Data-centre codes in these feeds (`SFO3`, `GRA`, `ES-MAD (Madrid)`) are written out with their country before regions are assigned.
+- **Freshness:** the `*/2` cron refreshes the feeds in rotation (stalest first, at most seven per run to stay within the cron's subrequest and CPU limits), so each provider is refreshed every two to four minutes, and keeps each provider's last good result in D1 (`cloud_sources`, `worker/cloud-store.mjs`). Requests read those snapshots with one query. Browsers refresh every minute while visible. A snapshot older than 10 minutes is marked stale; after 24 hours the source reads as unavailable.
 - **Map:** only incidents with an identifiable region are placed; the rest stay under global events. Disclosure scope and delay vary by provider.
 - **Maintenance:** Cloudflare's scheduled-maintenance API and Alibaba Cloud's international announcements RSS. Alibaba windows are included only with explicit start, end and time zone. Subscribe via `/maintenance.ics` (optionally `?region=asia`).
 - **Archive:** public incidents are archived every 15 minutes. Region pages count overlapping outages once and only estimate availability when the 30-day archive and incident durations allow it.
@@ -152,7 +153,7 @@ Hosting `public/` alone still gives you the egress checks; cloud status needs th
 
 | Endpoint | Returns |
 |---|---|
-| `GET /api/status` | Official status and incidents from the six cloud providers |
+| `GET /api/status` | Official status and incidents from the twelve cloud providers |
 | `GET /api/incidents?vendor=aws&vendor=gcp&region=asia` | Filtered incidents plus each source's state; global incidents are included in regional queries. `region` also takes a sub-region (`cn`, `eastasia`, `southasia`, `seasia`, `me`, `africa`) |
 | `GET /api/ai-status` | Official status and components of every AI, developer and infrastructure service in the catalog |
 | `GET /api/maintenance` | Published maintenance windows |
