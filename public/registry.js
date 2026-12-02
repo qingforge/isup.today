@@ -32,9 +32,25 @@ export const siteRegions = [
   {id:'oc',labelKey:'oceania',names:{en:'Oceania',zh:'大洋洲',es:'Oceanía'},lon:137,lat:-24},
 ];
 export const siteRegionIds = siteRegions.map(region=>region.id);
+// Sub-regions where network conditions differ enough inside one site region to be worth telling apart
+// (docs/global-design.zh-CN.md §3.3). Each belongs to one parent; a parent without sub-regions is not split. The site
+// regions stay what maps, totals and alerts use; sub-regions narrow a region page. "cn" is the same mainland China as
+// the reachability matrix (public/service-catalog.js reachRegions); Hong Kong, Macao and Taiwan are East Asia.
+export const subRegions = [
+  {id:'cn',parent:'asia',names:{en:'Mainland China',zh:'中国大陆',es:'China continental'}},
+  {id:'eastasia',parent:'asia',names:{en:'East Asia',zh:'东亚',es:'Asia oriental'}},
+  {id:'southasia',parent:'asia',names:{en:'South Asia',zh:'南亚',es:'Asia meridional'}},
+  {id:'seasia',parent:'asia',names:{en:'Southeast Asia',zh:'东南亚',es:'Sudeste asiático'}},
+  {id:'me',parent:'mea',names:{en:'Middle East',zh:'中东',es:'Oriente Medio'}},
+  {id:'africa',parent:'mea',names:{en:'Africa',zh:'非洲',es:'África'}},
+];
+export const subRegionIds = subRegions.map(entry=>entry.id);
+export const subRegionsOf = parent=>subRegions.filter(entry=>entry.parent===parent);
+export const subRegionParent = id=>subRegions.find(entry=>entry.id===id)?.parent ?? null;
 export function regionName(id,lang='en') {
   const region = siteRegions.find(entry=>entry.id===id);
-  return region ? localName(region.names,lang,id) : id;
+  const entry = region || subRegions.find(sub=>sub.id===id);
+  return entry ? localName(entry.names,lang,id) : id;
 }
 
 // Interface languages. Each has public/i18n/<id>.json with the same keys as English, the default and fallback.
