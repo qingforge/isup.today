@@ -1,13 +1,13 @@
 import {serviceProfiles} from './service-profiles.js';
 import {serviceHref,serviceNames} from './service-catalog.js';
-import {cloudIncidentPattern,cloudProviders,siteRegions} from './registry.js';
+import {cloudIncidentPattern,cloudProviders,defaultLanguage,localName,siteRegions} from './registry.js';
 
 export const feedTokenLimit=32;
 export const feedFilterLimit=3000;
 export const watchBadgeStyles=new Set(['flat','rounded','dot']);
 
 export const vendors = Object.fromEntries(cloudProviders.map(provider=>[provider.id,provider.name]));
-export const watchRegions = Object.fromEntries(siteRegions.map(region=>[region.id,[region.labelKey,region.names.en,region.names.zh]]));
+export const watchRegions = Object.fromEntries(siteRegions.map(region=>[region.id,[region.labelKey,localName(region.names,defaultLanguage)]]));
 export const watchAi = serviceNames;
 export {serviceHref};
 export const watchServices=Object.fromEntries(Object.entries(serviceProfiles).flatMap(([id,{name,provider}])=>provider?[[id,[name,provider]]]:[]));

@@ -136,7 +136,7 @@ function updateBadge() {
   const href=new URL('/'+target.href,location.origin);
   const url=new URL('/badge/'+target.type+'/'+encodeURIComponent(target.id)+'.svg',location.origin);
   url.searchParams.set('style',style);
-  url.searchParams.set('lang',document.documentElement.lang.startsWith('zh')?'zh':'en');
+  url.searchParams.set('lang',baseLanguage(document.documentElement.lang) || defaultLanguage);
   preview.alt=title+' · '+targetStatus(target).textContent;
   const imageUrl=new URL(url);
   imageUrl.searchParams.set('preview',String(Math.floor(Date.now()/60000)));

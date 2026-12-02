@@ -1,6 +1,7 @@
 import {candidates,voterFormat} from './provider-candidates.js';
 import {route} from './routes.js';
 import {t} from './shell.js';
+import {localName} from './registry.js';
 
 const legacyVoterKey='isup-provider-voter-v1';
 const panel=document.getElementById('cloudCandidates');
@@ -27,10 +28,9 @@ function releaseLegacyIdentity() {
 function render() {
   feedback.hidden=!feedbackKey;
   feedback.textContent=feedbackKey?t(feedbackKey):'';
-  const chinese=document.documentElement.lang.startsWith('zh');
   for (const [id,{title,button,count}] of cards) {
     const item=candidates[id];
-    const label=chinese && item.zh || item.name;
+    const label=localName(item.names,document.documentElement.lang,item.name);
     const voted=selected.has(id);
     title.textContent=label;
     count.textContent=Number.isInteger(totals?.[id])?t('cloudVoteCount',{n:totals[id]}):'—';

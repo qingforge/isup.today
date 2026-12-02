@@ -4,7 +4,7 @@
 // - legacy incident permalinks ("/incidents/vendor:id") redirect to the colon-free form.
 import {serviceProfiles} from '../public/service-profiles.js';
 import {regionIds} from '../public/region-history.js';
-import {baseLanguage,defaultLanguage,languageIds,languageOf,languages,siteRegions} from '../public/registry.js';
+import {baseLanguage,defaultLanguage,languageIds,languageOf,languages,localName,siteRegions} from '../public/registry.js';
 import {incidentIdFromPath,incidentPath} from '../public/incident-path.js';
 import {message} from './messages.mjs';
 
@@ -74,8 +74,8 @@ const regionNames = {...Object.fromEntries(siteRegions.map(region=>[region.id,re
   global: {zh: '全球', en: 'Global', es: 'Global'}, unspecified: {zh: '未注明区域', en: 'Unspecified region', es: 'Región no especificada'}};
 
 // The base page's metadata with a title per language ({zh, en, es}); a language without one keeps the English title.
-const named = (base, names) => Object.fromEntries(Object.entries(base).map(([lang, entry]) => [lang, {...entry, title: names[lang] || names.en}]));
-const suffixed = (names, suffixes) => Object.fromEntries(Object.keys(suffixes).map(lang => [lang, (names[lang] || names.en) + suffixes[lang]]));
+const named = (base, names) => Object.fromEntries(Object.entries(base).map(([lang, entry]) => [lang, {...entry, title: localName(names, lang)}]));
+const suffixed = (names, suffixes) => Object.fromEntries(Object.keys(suffixes).map(lang => [lang, localName(names, lang) + suffixes[lang]]));
 
 // Returns {key, meta, indexable} for a known page route, or null.
 export function pageRoute(pathname) {
@@ -202,7 +202,7 @@ export async function pageResponse(request, env, {loadCloud} = {}) {
   }
   const page = pageRoute(url.pathname);
   const lang = pageLanguage(url, request.headers.get('Accept-Language') || '');
-  let {title, description} = (page?.meta ?? meta.notfound)[lang] ?? (page?.meta ?? meta.notfound).en;
+  let {title, description} = (page?.meta ?? meta.notfound)[lang] ?? (page?.meta ?? meta.notfound)[defaultLanguage];
   if (page?.incident) {
     const event = await incidentTitle(page.incident, loadCloud);
     if (event?.title) {

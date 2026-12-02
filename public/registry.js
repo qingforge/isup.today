@@ -17,7 +17,7 @@ const cloudById = new Map(cloudProviders.map(provider=>[provider.id,provider]));
 export function cloudName(id,lang='en',{short=false}={}) {
   const provider = cloudById.get(id);
   if (!provider) return id;
-  return provider.names?.[baseLanguage(lang)] || (short ? provider.short : provider.name);
+  return localName(provider.names,lang,short ? provider.short : provider.name);
 }
 // "aws:<event id>": the provider prefix every cloud incident id starts with.
 export const cloudIncidentPattern = new RegExp('^(' + cloudIds.join('|') + '):[^\\u0000-\\u001f\\u007f\\ud800-\\udfff]{1,450}$','u');
@@ -34,13 +34,15 @@ export const siteRegions = [
 export const siteRegionIds = siteRegions.map(region=>region.id);
 export function regionName(id,lang='en') {
   const region = siteRegions.find(entry=>entry.id===id);
-  return region ? region.names[baseLanguage(lang)] || region.names.en : id;
+  return region ? localName(region.names,lang,id) : id;
 }
 
 // Interface languages. Each has public/i18n/<id>.json with the same keys as English, the default and fallback.
+// listSeparator and brackets are how the language joins names in running text and puts a note after one; they default
+// to ", " and " (…)".
 export const languages = [
   {id:'en',htmlLang:'en',ogLocale:'en_US',label:'English'},
-  {id:'zh',htmlLang:'zh-CN',ogLocale:'zh_CN',label:'简体中文'},
+  {id:'zh',htmlLang:'zh-CN',ogLocale:'zh_CN',label:'简体中文',listSeparator:'、',brackets:['（','）']},
   {id:'es',htmlLang:'es',ogLocale:'es_ES',label:'Español'},
 ];
 export const defaultLanguage = 'en';
@@ -51,7 +53,15 @@ export function baseLanguage(tag) {
   return languageIds.includes(base) ? base : null;
 }
 // How a list of names is joined in running text ("A, B" or "A、B").
-export const listSeparator = lang=>baseLanguage(lang)==='zh' ? '、' : ', ';
+export const listSeparator = lang=>languageOf(baseLanguage(lang)).listSeparator ?? ', ';
+// A name with a note after it: "Japan (JP)", "日本（JP）".
+export function withNote(name,note,lang) {
+  const [open,close] = languageOf(baseLanguage(lang)).brackets ?? [' (',')'];
+  return name + open + note + close;
+}
+// A name from a {language: name} map in the given language, falling back to English, then to `fallback`. Language is
+// data: code asks for "the name in this language", never "is this Chinese?".
+export const localName = (names,lang,fallback)=>names?.[baseLanguage(lang)] || names?.[defaultLanguage] || fallback;
 // A country or territory name for an ISO code in the given language, or '' for anything else.
 export function countryName(code,lang) {
   if (!/^[A-Z]{2}$/.test(code || '')) return '';

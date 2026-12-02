@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {baseLanguage, cloudIds, countryName, listSeparator, cloudIncidentPattern, cloudName, cloudProviders, defaultLanguage, languageIds, pickLanguage,
+import {baseLanguage, cloudIds, countryName, listSeparator, localName, withNote, cloudIncidentPattern, cloudName, cloudProviders, defaultLanguage, languageIds, pickLanguage,
   regionName, siteRegionIds} from '../../public/registry.js';
 import {vendors, watchRegions} from '../../public/watch-targets.js';
 import {regionIds} from '../../public/region-history.js';
@@ -33,7 +33,7 @@ test('one name per region and language everywhere', () => {
     for (const id of siteRegionIds) assert.equal(dictionary['navRegion_' + id], regionName(id, lang), lang + ' ' + id);
     assert.equal(dictionary.mea, regionName('mea', lang), lang);
   }
-  for (const id of siteRegionIds) assert.equal(watchRegions[id][2], regionName(id, 'zh'), id);
+  for (const id of siteRegionIds) assert.equal(watchRegions[id][1], regionName(id, 'en'), id);
 });
 
 test('languages are picked from browser preferences, defaulting to English', () => {
@@ -71,4 +71,14 @@ test('lists and country names follow the interface language, not just English or
   assert.equal(countryName('DE', 'zh-CN'), '德国');
   assert.equal(countryName('DE', 'en'), 'Germany');
   assert.equal(countryName('global', 'en'), '');
+});
+
+test('names, lists and notes follow each language as data', () => {
+  const names = {en: 'Huawei Cloud', zh: '华为云'};
+  assert.equal(localName(names, 'zh-TW'), '华为云');
+  assert.equal(localName(names, 'es'), 'Huawei Cloud', 'a language without its own name gets English');
+  assert.equal(localName({zh: '火山引擎'}, 'es', 'Volcengine'), 'Volcengine');
+  assert.equal(localName(undefined, 'en', 'x'), 'x');
+  assert.deepEqual(['en', 'zh', 'es'].map(listSeparator), [', ', '、', ', ']);
+  assert.deepEqual(['en', 'zh', 'es'].map(lang => withNote('Japan', 'JP', lang)), ['Japan (JP)', 'Japan（JP）', 'Japan (JP)']);
 });

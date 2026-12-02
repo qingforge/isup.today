@@ -1,13 +1,12 @@
-import {cloudProviders} from '../public/registry.js';
-import {eventMatches,feedFilterLimit,feedTokenLimit,targetForToken,vendors,watchBadgeStyles,watchRegions,watchState} from '../public/watch-targets.js';
+import {baseLanguage,cloudName,defaultLanguage,regionName} from '../public/registry.js';
+import {message} from './messages.mjs';
+import {eventMatches,feedFilterLimit,feedTokenLimit,targetForToken,vendors,watchBadgeStyles,watchState} from '../public/watch-targets.js';
 import {matchesServiceIncident,serviceProfiles} from '../public/service-profiles.js';
 
 const clean = value=>String(value ?? '').replace(/[^\u0009\u000a\u000d\u0020-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/gu,'');
 const escapeXML = value=>clean(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'})[char]);
 const responseHeaders={'Cache-Control':'public, max-age=60','X-Content-Type-Options':'nosniff'};
-const vendorNamesZh=Object.fromEntries(cloudProviders.filter(provider=>provider.names?.zh).map(provider=>[provider.id,provider.names.zh]));
-const label = (target,zh)=>target.type==='r'?watchRegions[target.id][zh?2:1]:
-  zh && target.type==='v' && vendorNamesZh[target.id] || target.name;
+const label = (target,lang)=>target.type==='r' ? regionName(target.id,lang) : target.type==='v' ? cloudName(target.id,lang) : target.name;
 const cloudIds = targets=>new Set(targets.flatMap(target=>target.type==='r' ? Object.keys(vendors) : target.ai ? [] : [target.provider || target.id]));
 
 export async function statusFeed(url,cloud,aiIncidents) {
@@ -62,14 +61,11 @@ export async function statusFeed(url,cloud,aiIncidents) {
   return new Response(xml,{headers:{...responseHeaders,'Content-Type':'application/rss+xml; charset=utf-8'}});
 }
 
-const details = {
-  normal:['Normal','正常','#10604a'], noReports:['No incidents reported','无公开事件','#10604a'],
-  resolved:['Resolved','已恢复','#10604a'], active:['{n} ongoing','{n} 起进行中','#ac303a'],
-  minor:['Degraded','轻微故障','#7b5200'], major:['Disruption','服务中断','#ac303a'], critical:['Major outage','严重故障','#ac303a'],
-  reported:['Incident reported','有故障通报','#7b5200'],
-  maintenance:['Maintenance','维护中','#705300'], stale:['Stale source','来源过期','#705300'],
-  incomplete:['Partial coverage','覆盖不完整','#41495c'], unavailable:['Unavailable','来源不可用','#41495c'],
-  unreachable:['Unreachable (probe)','探测不可达','#ac303a'],
+// Each state's colour; its words are the interface's watchState_<code> strings, in the badge's language.
+const colors = {
+  normal:'#10604a', noReports:'#10604a', resolved:'#10604a', active:'#ac303a',
+  minor:'#7b5200', major:'#ac303a', critical:'#ac303a', reported:'#7b5200',
+  maintenance:'#705300', stale:'#705300', incomplete:'#41495c', unavailable:'#41495c', unreachable:'#ac303a',
 };
 
 export async function statusBadge(url,cloud,ai) {
@@ -81,12 +77,12 @@ export async function statusBadge(url,cloud,ai) {
   const [cloudSources,aiSources]=await Promise.all([
     Promise.all([...cloudIds([target])].map(cloud)),target.ai?[await ai(target.ai)]:[],
   ]);
-  const zh=url.searchParams.get('lang')==='zh';
+  const lang=baseLanguage(url.searchParams.get('lang')) || defaultLanguage;
   const {code,count}=watchState(target,cloudSources,aiSources);
-  const actual=target.type==='i'?cloudSources[0]?.incidents.find(event=>event.id===target.id)?.title:label(target,zh);
-  const name=Array.from(actual || (zh?'事件':'Incident')).slice(0,35).join('');
-  const [english,chinese,color]=details[code];
-  const value=(zh?chinese:english).replace('{n}',count);
+  const actual=target.type==='i'?cloudSources[0]?.incidents.find(event=>event.id===target.id)?.title:label(target,lang);
+  const name=Array.from(actual || message(lang,'watchTypeIncident')).slice(0,35).join('');
+  const color=colors[code];
+  const value=message(lang,'watchState_'+code,{n:count});
   const measure=text=>Array.from(text).reduce((length,char)=>length+(char.codePointAt(0)>255?12:7),0)+16;
   const left=measure(name), right=measure(value)+(style==='dot'?10:0), width=left+right, radius=style==='flat'?2:11;
   const dot=style==='dot'?'<circle cx="'+(left+10)+'" cy="11" r="3" fill="'+color+'"/>':'';

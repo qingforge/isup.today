@@ -22,9 +22,9 @@ function readFollowed(fallback=[]) {
   return new Set(Array.isArray(saved)?saved.filter(key=>typeof key==='string'):fallback);
 }
 let followed=readFollowed();
-// Languages come from public/registry.js. Only the active one blocks start-up; the others load when the browser is
-// idle (search matches names in every language, and switching language needs them). English, the default, also
-// fills in any key a translation lacks.
+// Languages come from public/registry.js. Only the active one is loaded: a visitor downloads one dictionary, however many
+// languages the site has. The others load when search first opens (it matches names in every language) or when the
+// visitor switches language. check:assets keeps every dictionary complete, so English is only a last-resort fallback.
 const dictionaries = new Map();
 const loadingDictionaries = new Map();
 function loadDictionary(lang) {
@@ -45,10 +45,13 @@ function preferredLanguage() {
   return pickLanguage(navigator.languages?.length ? navigator.languages : [navigator.language]);
 }
 await loadDictionary(preferredLanguage());
-const idle = window.requestIdleCallback || (callback => setTimeout(callback, 2500));
-idle(() => {
-  for (const id of languageIds) if (id !== preferredLanguage()) void loadDictionary(id).catch(() => {});
-});
+let allLanguages;
+// Search across every language; `then` re-renders whatever is open once the other dictionaries arrive.
+function loadAllDictionaries(then) {
+  allLanguages ??= Promise.allSettled(languageIds.map(loadDictionary));
+  if (languageIds.every(id => dictionaries.has(id))) return;
+  void allLanguages.then(then);
+}
 export function t(key, values = {}) {
   const lang = baseLanguage(document.documentElement.lang);
   const dictionary = dictionaries.get(lang) || dictionaries.values().next().value;
@@ -90,7 +93,7 @@ const statusServices = [
   ...Object.entries(serviceCatalog).map(([id,entry])=>[entry.name,serviceHref(id),'serviceGroup_'+entry.category,null,null,null,
     [id,new URL(entry.url).hostname,new URL(entry.probe).hostname].join(' ')]),
   ...Object.entries(probeOnlyCatalog).map(([id,entry])=>[entry.name,'#services?provider='+id,'serviceGroup_probe',null,null,null,
-    [id,entry.zh,new URL(entry.probe).hostname].filter(Boolean).join(' ')]),
+    [id,...Object.values(entry.names || {}),new URL(entry.probe).hostname].join(' ')]),
 ];
 const overview = ['checkOverview','#network'];
 const split = [['splitCountry','#split/country','navCountryHint'],['splitMajor','#split/major','navMajorHint'],['rules','#network/rules','navRulesHint']];
@@ -375,6 +378,7 @@ function openSearch() {
   $('paletteQuery').value = '';
   choice = 0;
   renderSearch();
+  loadAllDictionaries(() => { if ($('palette').open) renderSearch(); });
   $('palette').showModal();
   $('paletteQuery').focus();
 }
@@ -540,7 +544,10 @@ document.addEventListener('keydown', event=>{
     trigger.focus();
   }
 });
-$('serviceMenuSearch').oninput = renderMega;
+$('serviceMenuSearch').oninput = () => {
+  renderMega();
+  loadAllDictionaries(() => { if (shownMenu) renderMega(); });
+};
 for (const trigger of document.querySelectorAll('[data-request-service]')) trigger.onclick = openServiceRequest;
 $('paletteQuery').oninput = ()=>{choice=0;renderSearch();};
 $('paletteQuery').onkeydown = event=>{

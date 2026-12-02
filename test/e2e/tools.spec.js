@@ -168,3 +168,20 @@ test('the IP tool measures the location and accepts a correction', async ({page}
   await expect(page.locator('.ip-verify small')).toContainText('已收到');
   expect(report).toEqual({cc: 'nl', city: 'Amsterdam'});
 });
+
+test('a visitor downloads one dictionary, and search still matches every language', async ({page}) => {
+  const dictionaries = [];
+  page.on('request', request => {
+    const match = /\/i18n\/([\w-]+)\.json$/.exec(new URL(request.url()).pathname);
+    if (match) dictionaries.push(match[1]);
+  });
+  await page.goto('/?lang=en');
+  await expect(page.locator('#subNav a').first()).toBeVisible();
+  expect([...new Set(dictionaries)]).toEqual(['en']);
+  await page.keyboard.press('Control+k');
+  await expect(page.locator('#palette')).toBeVisible();
+  // A Chinese label finds the English entry once the other dictionaries arrive.
+  await page.fill('#paletteQuery', '欧洲');
+  await expect(page.locator('#paletteResults .palette-option', {hasText: 'Europe'}).first()).toBeVisible();
+  expect([...new Set(dictionaries)].sort()).toEqual(['en', 'es', 'zh']);
+});

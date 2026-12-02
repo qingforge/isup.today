@@ -1,4 +1,4 @@
-const shellCache = 'isup-shell-738c6839854b';
+const shellCache = 'isup-shell-2374e693e588';
 const statusCache = 'isup-public-status-v1';
 const statusPath = '/api/status';
 const shell = [
@@ -13,7 +13,6 @@ const shell = [
   '/provider-candidates.js', '/provider-votes.js',
   '/speed.js', '/speed-measure.js', '/device-info.js', '/probes.js', '/dns-compare.js', '/port-groups.js', '/scan-results.js',
   '/rule-export.js', '/incident-path.js', '/incident-tiers.js', '/egress-pools.js', '/network-profile.js', '/network-verdict.js', '/toolbox.js', '/probe-results.js', '/http-results.js', '/http-target.js', '/registry-results.js', '/ip-ownership.js','/ip-facts.js', '/ip-address.js', '/ip-lists.js', '/egress-assessment.js', '/discovery.js',
-  '/i18n/en.json', '/i18n/zh.json', '/i18n/es.json',
   '/data/apple-relay.json', '/data/region-heuristics.json',
   '/media/app-192.png', '/media/app-512.png', '/media/activity.svg', '/media/alibaba.svg',
   '/media/aws.svg', '/media/azure.svg', '/media/claude.svg', '/media/cloud.svg',
@@ -36,9 +35,13 @@ self.addEventListener('activate',event=>{
   })());
 });
 
-async function fromNetwork(request,cacheName,path) {
+async function fromNetwork(request,cacheName,path,{keep=false}={}) {
   try {
     const response=await fetch(request);
+    if (keep && response.ok) {
+      const copy=response.clone();
+      void caches.open(cacheName).then(cache=>cache.put(path,copy)).catch(()=>{});
+    }
     if (response.ok || response.status<500) return response;
     const cache=await caches.open(cacheName);
     return await cache.match(path) || response;
@@ -58,6 +61,9 @@ self.addEventListener('fetch',event=>{
     event.respondWith(fromNetwork(request,shellCache,'/'));
   } else if (shellPaths.has(url.pathname)) {
     event.respondWith(fromNetwork(request,shellCache,url.pathname));
+  } else if (/^\/i18n\/[\w-]+\.json$/.test(url.pathname)) {
+    // Dictionaries are not precached (a visitor needs one language, not all); each is kept once used, for offline.
+    event.respondWith(fromNetwork(request,shellCache,url.pathname,{keep:true}));
   }
 });
 
