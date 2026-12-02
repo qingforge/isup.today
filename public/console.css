@@ -968,6 +968,7 @@ kbd { background:var(--soft); border-radius:4px; color:var(--muted); padding:0 4
 .region-detail-tabs { display:flex; flex-wrap:wrap; height:auto; width:fit-content; max-width:100%; gap:3px; padding:5px; margin:12px 0 20px; border:1px solid var(--line); background:var(--panel); border-radius:12px; }
 .region-detail-tabs a { white-space:nowrap; border:0; background:transparent; }
 .region-detail-tabs a[aria-current] { background:var(--soft); color:var(--ink); }
+.region-sub-tabs { margin-top:-12px; font-size:.9em; }
 .region-summary { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin:0 0 16px; }
 .region-summary > div { display:grid; padding:10px 12px; border:1px solid var(--line); border-radius:12px; background:var(--panel); }
 .region-summary strong { color:var(--accent); font-size:1.45rem; }

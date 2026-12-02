@@ -3,7 +3,7 @@ import {serviceProfiles} from './service-profiles.js';
 import {areas} from './region-classification.js';
 import {probeOnlyCatalog,serviceCatalog,serviceCategories,serviceHref} from './service-catalog.js';
 import {translate} from './translate.js';
-import {baseLanguage,cloudName,cloudProviders,defaultLanguage,languageIds,languageOf,languages,pickLanguage,siteRegionIds} from './registry.js';
+import {baseLanguage,cloudName,cloudProviders,defaultLanguage,languageIds,languageOf,languages,pickLanguage,regionName,siteRegionIds,subRegionParent,subRegions} from './registry.js';
 
 const $ = id => document.getElementById(id);
 const settingsKey = 'isup-settings';
@@ -85,6 +85,17 @@ const regionAliases = {
   oc:'澳大利亚 澳洲 悉尼 墨尔本 新西兰 奥克兰',
 };
 const regions = siteRegionIds.map(id=>['navRegion_'+id,'#region/'+id,null,null,null,null,regionAliases[id]]);
+// Sub-regions are found by search (their names in every language, and the same kind of Chinese place names).
+const subRegionAliases = {
+  cn:'中国 北京 上海 广州 深圳 杭州 张家口 成都 乌兰察布 呼和浩特 青岛 河源 郑州',
+  eastasia:'香港 澳门 台湾 台北 日本 东京 大阪 韩国 首尔',
+  southasia:'印度 孟买 海得拉巴 新德里 金奈 巴基斯坦 孟加拉',
+  seasia:'新加坡 印尼 雅加达 泰国 曼谷 越南 马来西亚 吉隆坡 柔佛 菲律宾 马尼拉',
+  me:'阿联酋 迪拜 阿布扎比 巴林 卡塔尔 多哈 以色列 特拉维夫 沙特 利雅得',
+  africa:'南非 开普敦 约翰内斯堡 尼日利亚 拉各斯 肯尼亚 内罗毕 埃及 开罗',
+};
+const subRegionItems = subRegions.map(({id,parent,names})=>[()=>regionName(id,document.documentElement.lang),'#region/'+parent+'/'+id,
+  null,null,null,null,[...Object.values(names),subRegionAliases[id]].join(' ')]);
 const statusLinks = [['cloudHeading','#cloud'],['incidents','#incidents'],['maintNav','#maint'],
   ['servicesNav','#services'],['reachNav','#services?group=reach'],['observeNav','#observe'],['region','#region/asia']];
 // Every service page group, and every tracked service by name, so the menu and search cover all of them.
@@ -121,7 +132,7 @@ const megaMenus = {
 };
 const commands = [
   ['navPages',[...statusLinks.slice(0,-1),overview,...split,hosts,['watch','#watch'],['about','#about']]],
-  ['mine',mine],['navProviders',providers],['navStatusServices',statusServices],['region',regions],['navServices',services],
+  ['mine',mine],['navProviders',providers],['navStatusServices',statusServices],['region',[...regions,...subRegionItems]],['navServices',services],
   ['tools',tools.flatMap(([,items])=>items)],
   ['navActions',[['requestService',openServiceRequest],['navSwitchTheme',switchTheme],['navSwitchLanguage',switchLanguage]]],
 ];
@@ -326,9 +337,12 @@ function renderSearch() {
   searchItems = [];
   const sections = [];
   for (const [group, items] of groups) {
-    const placeRegions = group==='region' && query.length>=3 ? areas([query]).regions : [];
+    // A typed place or region code ("Tokyo", "ap-south-1") finds its region and sub-region.
+    const place = group==='region' && query.length>=3 ? areas([query]) : null;
+    const placeLinks = new Set(place ? [...place.regions.map(id=>'#region/'+id),
+      ...place.subregions.map(id=>'#region/'+subRegionParent(id)+'/'+id)] : []);
     const options = items.filter(item=>!query || item[5] || matches(item,query.toLowerCase(),group) ||
-      placeRegions.some(id=>item[1]==='#region/'+id));
+      placeLinks.has(item[1]));
     if (!options.length) continue;
     const section = document.createElement('div');
     section.setAttribute('role','group');

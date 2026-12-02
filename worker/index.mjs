@@ -27,6 +27,7 @@ import {probeAlertSource,regionAlertSource} from './probe-alerts.mjs';
 import {alertSubscription,telegramUpdate} from './alert-subscriptions.mjs';
 import {consumeAlerts,enqueueAlerts} from './alert-delivery.mjs';
 import {regionIds} from '../public/region-history.js';
+import {subRegionIds} from '../public/registry.js';
 import {apiNotFound,pageResponse,robots,sitemap} from './pages.mjs';
 import {geofeedLookup} from './geofeed.mjs';
 import {asnLookup,currentGeo,ipBulk,ipLookup,manifestSummary,prefixLookup} from './ipdb.mjs';
@@ -167,7 +168,7 @@ async function publicIncidents(params,loadCloud) {
   const regions=params.getAll('region').filter(Boolean);
   const [region]=regions;
   if (vendors.some(id=>!Object.hasOwn(adapters,id)) || regions.length>1 ||
-      region && !regionIds.includes(region)) {
+      region && !regionIds.includes(region) && !subRegionIds.includes(region)) {
     return Response.json({error:'Invalid vendor or region'},{status:400,headers:{'Cache-Control':'no-store'}});
   }
   const ids=vendors.length ? vendors : Object.keys(adapters);

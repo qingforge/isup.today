@@ -1,4 +1,5 @@
 import {summarize} from '../../worker/status-summary.mjs';
+import {matchesRegion} from '../../worker/region-history.mjs';
 import {readFileSync} from 'node:fs';
 
 const fixture = name => JSON.parse(readFileSync(new URL(`../fixtures/${name}.json`, import.meta.url), 'utf8'));
@@ -12,7 +13,13 @@ const routes = {
   '/api/observe': () => fixture('observe'),
   '/api/provider-votes': () => fixture('provider-votes'),
   '/api/health': () => fixture('health'),
-  '/api/region-history': () => fixture('region-history'),
+  // The fixture holds every region's archive ("all"); like production, answer for the region asked for.
+  '/api/region-history': url => {
+    const region = url.searchParams.get('region') || 'all';
+    const archive = fixture('region-history');
+    return {...archive, region, providers: archive.providers.map(source => ({...source,
+      events: source.events.filter(event => matchesRegion(event, region))}))};
+  },
 };
 
 /**
@@ -27,7 +34,7 @@ export async function mockApis(page, overrides = {}) {
     const override = overrides[path] || {};
     if (override.delay) await new Promise(resolve => setTimeout(resolve, override.delay));
     if (override.status) return route.fulfill({status: override.status, json: {}});
-    const json = override.json ?? routes[path]();
+    const json = override.json ?? routes[path](url);
     // Like production, the summary view leaves out components and per-probe results.
     return route.fulfill({json: path === '/api/ai-status' && url.searchParams.get('view') === 'summary' ? summarize(json) : json});
   });

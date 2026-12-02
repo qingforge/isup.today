@@ -39,7 +39,7 @@
 |---|---|
 | [`/`](https://isup.today/) | 🌍 Global status: acute outages, long-running incidents, map, AI status, maintenance |
 | [`/status/incidents`](https://isup.today/status/incidents) | 📋 Incident browser with filters by time, provider and region |
-| [`/status/region/asia`](https://isup.today/status/region/asia) | 🧭 Regional history and estimated availability |
+| [`/status/region/asia`](https://isup.today/status/region/asia) | 🧭 Regional history and estimated availability. Asia and the Middle East & Africa split further: [`/status/region/asia/cn`](https://isup.today/status/region/asia/cn) (mainland China), `eastasia`, `southasia`, `seasia`, `mea/me`, `mea/africa` |
 | [`/status/ai`](https://isup.today/status/ai) · [`/status/maintenance`](https://isup.today/status/maintenance) | 🤖 AI service status · 🛠️ 7-day maintenance calendar (`/maintenance.ics`) |
 | [`/status/services`](https://isup.today/status/services) | 🧱 Service status directory: every service in one list, problems first, with search, category filters, "problems only" and "followed" (`/status/ai` opens it filtered to AI) |
 | [`/check`](https://isup.today/check) · [`/check/claude`](https://isup.today/check/claude) | 🛰️ Egress IP checks for all services or one service |
@@ -153,7 +153,7 @@ Hosting `public/` alone still gives you the egress checks; cloud status needs th
 | Endpoint | Returns |
 |---|---|
 | `GET /api/status` | Official status and incidents from the six cloud providers |
-| `GET /api/incidents?vendor=aws&vendor=gcp&region=asia` | Filtered incidents plus each source's state; global incidents are included in regional queries |
+| `GET /api/incidents?vendor=aws&vendor=gcp&region=asia` | Filtered incidents plus each source's state; global incidents are included in regional queries. `region` also takes a sub-region (`cn`, `eastasia`, `southasia`, `seasia`, `me`, `africa`) |
 | `GET /api/ai-status` | Official status and components of every AI, developer and infrastructure service in the catalog |
 | `GET /api/maintenance` | Published maintenance windows |
 | `GET /api/region-history?region=asia` | Per-provider 30-day regional history |

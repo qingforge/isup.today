@@ -55,3 +55,13 @@ test('real Asian and Middle Eastern incident locations from production snapshots
   assert.ok(split.length > 50, 'the snapshots hold enough labels to judge');
   assert.ok(missing.length / split.length < 0.05, 'without a sub-region: ' + missing.join(' | '));
 });
+
+test('incident filters accept sub-regions, for new events and for archived ones without the field', async () => {
+  const {matchesRegion} = await import('../../worker/region-history.mjs');
+  const current = {regions: ['asia'], subregions: ['cn'], global: false, locations: ['cn-hangzhou']};
+  const archived = {regions: ['asia'], global: false, locations: ['China (Hong Kong)']};
+  const everywhere = {regions: [], global: true, locations: []};
+  assert.deepEqual(['cn', 'eastasia', 'asia', 'me'].map(id => matchesRegion(current, id)), [true, false, true, false]);
+  assert.deepEqual(['cn', 'eastasia'].map(id => matchesRegion(archived, id)), [false, true]);
+  assert.ok(matchesRegion(everywhere, 'africa'), 'global events concern every sub-region');
+});

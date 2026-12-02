@@ -39,7 +39,7 @@
 |---|---|
 | [`/`](https://isup.today/?lang=zh) | 🌍 全球状态：急性故障、长期事件、地图、AI 状态、维护 |
 | [`/status/incidents`](https://isup.today/status/incidents?lang=zh) | 📋 事件浏览，可按时间、厂商、区域筛选 |
-| [`/status/region/asia`](https://isup.today/status/region/asia?lang=zh) | 🧭 区域历史与估算可用率 |
+| [`/status/region/asia`](https://isup.today/status/region/asia?lang=zh) | 🧭 区域历史与估算可用率。亚洲、中东与非洲再细分：[`/status/region/asia/cn`](https://isup.today/status/region/asia/cn?lang=zh)（中国大陆）、`eastasia`、`southasia`、`seasia`、`mea/me`、`mea/africa` |
 | [`/status/ai`](https://isup.today/status/ai?lang=zh) · [`/status/maintenance`](https://isup.today/status/maintenance?lang=zh) | 🤖 AI 服务状态 · 🛠️ 未来 7 天维护日历（`/maintenance.ics`） |
 | [`/status/services`](https://isup.today/status/services?lang=zh) | 🧱 服务状态目录：所有服务一个列表，异常置顶，可搜索、按类别筛选、只看异常或只看关注（`/status/ai` 打开即筛选为 AI） |
 | [`/check`](https://isup.today/check?lang=zh) · [`/check/claude`](https://isup.today/check/claude?lang=zh) | 🛰️ 全部服务或单项服务的出口 IP 检测 |
@@ -153,7 +153,7 @@ npm run dev                # http://localhost:8787
 | 接口 | 返回 |
 |---|---|
 | `GET /api/status` | 六家云厂商的官方状态与事件 |
-| `GET /api/incidents?vendor=aws&vendor=gcp&region=asia` | 筛选后的事件和各来源状态，区域查询包含全球性事件 |
+| `GET /api/incidents?vendor=aws&vendor=gcp&region=asia` | 筛选后的事件和各来源状态，区域查询包含全球性事件。`region` 也可以是细分区域（`cn`、`eastasia`、`southasia`、`seasia`、`me`、`africa`） |
 | `GET /api/ai-status` | 服务目录中所有 AI、开发者与基础设施服务的官方状态与组件 |
 | `GET /api/maintenance` | 已公布的维护窗口 |
 | `GET /api/region-history?region=asia` | 各厂商在该区域近 30 天的历史 |

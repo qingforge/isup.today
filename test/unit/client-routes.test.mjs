@@ -17,6 +17,8 @@ test('path and hash routes map to views', () => {
   assert.deepEqual(at('/tools/ping').parts, ['tools', 'gping']);
   assert.deepEqual(at('/#tools/ping').parts, ['tools', 'gping']);
   assert.deepEqual(at('/me/leak').parts, ['mine', 'leak']);
+  assert.deepEqual(at('/status/region/asia/cn').parts, ['region', 'asia', 'cn']);
+  assert.deepEqual(at('/#region/mea/africa').parts, ['region', 'mea', 'africa']);
 });
 
 test('incident permalinks select the event', () => {

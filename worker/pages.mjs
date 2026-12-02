@@ -4,7 +4,7 @@
 // - legacy incident permalinks ("/incidents/vendor:id") redirect to the colon-free form.
 import {serviceProfiles} from '../public/service-profiles.js';
 import {regionIds} from '../public/region-history.js';
-import {baseLanguage,defaultLanguage,languageIds,languageOf,languages,localName,siteRegions} from '../public/registry.js';
+import {baseLanguage,defaultLanguage,languageIds,languageOf,languages,localName,siteRegions,subRegionParent,subRegions} from '../public/registry.js';
 import {incidentIdFromPath,incidentPath} from '../public/incident-path.js';
 import {message} from './messages.mjs';
 
@@ -70,7 +70,7 @@ const toolNamesEn = {ip: 'IP ownership', dns: 'DNS lookup', gdns: 'Global DNS', 
 const mineNames = {exit: {zh: '本机出口', en: 'My egress', es: 'Mi salida'}, speed: {zh: '测速', en: 'Speed test', es: 'Test de velocidad'},
   leak: {zh: '泄露检测', en: 'Leak test', es: 'Prueba de fugas'}, device: {zh: '设备信息', en: 'Device details', es: 'Datos del dispositivo'},
   dir: {zh: '主机与目录', en: 'Hosts & directory', es: 'Hosts y directorio'}};
-const regionNames = {...Object.fromEntries(siteRegions.map(region=>[region.id,region.names])),
+const regionNames = {...Object.fromEntries([...siteRegions, ...subRegions].map(region=>[region.id,region.names])),
   global: {zh: '全球', en: 'Global', es: 'Global'}, unspecified: {zh: '未注明区域', en: 'Unspecified region', es: 'Región no especificada'}};
 
 // The base page's metadata with a title per language ({zh, en, es}); a language without one keeps the English title.
@@ -86,9 +86,9 @@ export function pageRoute(pathname) {
   if (path === '/status/services') return {key: 'services', meta: meta.services, indexable: true};
   if (path === '/status/maintenance') return {key: 'maint', meta: meta.maint, indexable: true};
   if (path === '/status/incidents') return {key: 'incidents', meta: meta.incidents, indexable: true};
-  let match = /^\/status\/region\/([a-z]+)$/.exec(path);
-  if (match && regionIds.includes(match[1])) {
-    const names = suffixed(regionNames[match[1]], {zh: ' · 区域状态', en: ' · Regional status', es: ' · Estado regional'});
+  let match = /^\/status\/region\/([a-z]+)(?:\/([a-z]+))?$/.exec(path);
+  if (match && regionIds.includes(match[1]) && (!match[2] || subRegionParent(match[2]) === match[1])) {
+    const names = suffixed(regionNames[match[2] || match[1]], {zh: ' · 区域状态', en: ' · Regional status', es: ' · Estado regional'});
     return {key: 'region', meta: named(meta.region, names), indexable: true};
   }
   if (path === '/check') return {key: 'network', meta: meta.network, indexable: true};
@@ -121,6 +121,7 @@ export function pageRoute(pathname) {
 export const sitemapPaths = [
   '/', '/status/incidents', '/status/maintenance', '/status/ai', '/status/services', '/status/observe',
   ...regionIds.filter(id => id !== 'unspecified').map(id => '/status/region/' + id),
+  ...subRegions.map(({id, parent}) => '/status/region/' + parent + '/' + id),
   '/check', '/check/split/country', '/check/split/major', ...Object.keys(serviceProfiles).map(id => '/check/' + id), '/check/rules',
   '/me', '/me/leak', '/me/speed', '/me/device',
   ...Object.keys(toolNames).filter(id => id !== 'ping').map(id => '/tools/' + id),
