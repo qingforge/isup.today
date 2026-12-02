@@ -11,7 +11,9 @@ export default defineConfig({
   fullyParallel: true,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['github'], ['list']] : 'list',
-  use: {baseURL, locale: 'zh-CN', trace: 'off'},
+  // Status APIs come from fixtures through page.route, which does not see requests a service worker makes; once the
+  // site's worker took control mid-test, a page could read the live local server instead of its fixture.
+  use: {baseURL, locale: 'zh-CN', trace: 'off', serviceWorkers: 'block'},
   projects: [
     {name: 'desktop', use: {viewport: {width: 1440, height: 900}}},
     {name: 'mobile', use: {...devices['iPhone 13'], browserName: 'chromium'}},
