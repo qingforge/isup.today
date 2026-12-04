@@ -9,7 +9,6 @@ const routes = {
   'https://ocistatus.oraclecloud.com/api/v2/incident-summary.rss': () => fixture('oracle.rss'),
   'https://status.service.huaweicloud.com/intl/v1/shd/past-events': () => fixture('huawei-past.json'),
   'https://status.service.huaweicloud.com/intl/v1/shd/current-events': () => '[]',
-  'https://status.vultr.com/status.json': () => fixture('vultr.json'),
 };
 for (const [id, host] of [['digitalocean', 'https://status.digitalocean.com'], ['linode', 'https://status.linode.com'], ['ovhcloud', 'https://public-cloud.status-ovhcloud.com']]) {
   routes[host + '/api/v2/incidents.json'] = () => fixture(id + '.json');
@@ -49,15 +48,6 @@ test('Huawei Cloud: regions without their number, services, and resolved events 
   assert.deepEqual(event.regions.sort(), ['asia', 'eu', 'sa']);
   assert.equal(event.unspecified, false);
   assert.ok(event.services.includes('Elastic Cloud Server'));
-});
-
-test('Vultr: one event per alert, placed in every data centre that lists it', async () => {
-  const events = await adapters.vultr(fetcher);
-  assert.equal(events.length, 2, 'an alert repeated under one data centre is one event');
-  const global = byTitle(events, 'Maintenance Window');
-  assert.deepEqual([global.kind, global.global], ['maintenance', true]);
-  const seattle = byTitle(events, 'NVMe');
-  assert.deepEqual([seattle.locations, seattle.regions], [['Seattle, United States'], ['na']]);
 });
 
 test('DigitalOcean, Akamai (Linode) and OVHcloud: data-centre components become places, products stay services', async () => {

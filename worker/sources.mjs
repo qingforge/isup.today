@@ -13,7 +13,6 @@ const sources = {
   digitalocean: 'https://status.digitalocean.com/api/v2/',
   linode: 'https://status.linode.com/api/v2/',
   ovhcloud: 'https://public-cloud.status-ovhcloud.com/api/v2/',
-  vultr: 'https://status.vultr.com/status.json',
 };
 
 const dashboards = {
@@ -28,7 +27,6 @@ const dashboards = {
   digitalocean: 'https://status.digitalocean.com/',
   linode: 'https://status.linode.com/',
   ovhcloud: 'https://public-cloud.status-ovhcloud.com/',
-  vultr: 'https://status.vultr.com/',
 };
 
 function text(value) {
@@ -85,7 +83,7 @@ function event(provider, {id, title, started, updated, ended, active, location =
     url: link(provider, url),
   };
 }
-// Status requests say who they are: some status sites (Vultr's) refuse requests without a User-Agent, which a Worker's
+// Status requests say who they are: some status sites refuse requests without a User-Agent, which a Worker's
 // fetch does not send by default.
 const userAgent = 'isup.today/1.0 status reader (+https://isup.today/about)';
 async function request(fetcher, url, timeout = 10000) {
@@ -434,33 +432,8 @@ async function huawei(fetcher) {
   return [...all.values()];
 }
 
-// Vultr: alerts per data centre, each with its city and country. One alert can be listed under several data centres
-// (or under "global"), and more than once under one.
-async function vultr(fetcher) {
-  const data = await json(fetcher, sources.vultr);
-  if (!data?.regions || typeof data.regions !== 'object') throw new Error('Unexpected Vultr status');
-  const alerts = new Map();
-  for (const [code, region] of Object.entries(data.regions)) {
-    const place = code === 'global' ? 'global' : placeIn(text(region.location) || code, region.country);
-    for (const alert of [...optionalItems(region.alerts), ...(code === 'global' ? optionalItems(data.service_alerts) : [])]) {
-      if (!alert?.id) continue;
-      const known = alerts.get(alert.id) || {alert, places: new Set()};
-      known.places.add(place);
-      alerts.set(alert.id, known);
-    }
-  }
-  return [...alerts.values()].map(({alert, places}) => {
-    const entries = optionalItems(alert.entries).toSorted((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
-    return event('vultr', {
-      id: alert.id, title: alert.subject, started: alert.start_date, updated: alert.updated_at || entries[0]?.updated_at,
-      active: !finished.has(String(alert.status).toLowerCase()), location: [...places], summary: entries[0]?.message,
-      kind: /\bmaintenance\b/i.test(alert.subject || '') ? 'maintenance' : 'incident',
-    });
-  });
-}
-
-export const adapters = {aws, azure, gcp, cloudflare, alibaba, tencent, oracle, huawei, digitalocean, linode, ovhcloud, vultr};
+export const adapters = {aws, azure, gcp, cloudflare, alibaba, tencent, oracle, huawei, digitalocean, linode, ovhcloud};
 // The most subrequests each adapter can make in one refresh (worker/cloud-store.mjs budgets its cron run by these):
 // Alibaba may retry both reads on its mainland domain, and Tencent reads up to 12 regions with active events.
 export const adapterCosts = {aws:1, azure:2, gcp:1, cloudflare:3, alibaba:4, tencent:14, oracle:1, huawei:2, digitalocean:2, linode:2,
-  ovhcloud:2, vultr:1};
+  ovhcloud:2};

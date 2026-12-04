@@ -22,7 +22,7 @@ test('chart colours: at most eight own slots, each used once, the rest share "ot
   assert.ok(slots.length <= 8);
   assert.deepEqual([...slots].sort((a, b) => a - b), slots.map((_, index) => index + 1), 'slots 1…n, no gaps or repeats');
   assert.equal(providerColor('aws'), 'var(--series-4)');
-  assert.equal(providerColor('vultr'), 'var(--series-other)');
+  assert.equal(providerColor('ovhcloud'), 'var(--series-other)');
   const theme = readFileSync(new URL('../../public/theme.css', import.meta.url), 'utf8');
   for (const slot of [...slots, 'other']) assert.equal(theme.split('--series-' + slot + ':').length - 1, 3, 'light, dark and system-dark step for ' + slot);
 });

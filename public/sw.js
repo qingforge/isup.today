@@ -1,4 +1,4 @@
-const shellCache = 'isup-shell-7142c479b3a7';
+const shellCache = 'isup-shell-adbd1c59f1da';
 const statusCache = 'isup-public-status-v1';
 const statusPath = '/api/status';
 const shell = [

@@ -102,7 +102,7 @@ test('a request for every service stays well inside the 50-subrequest limit', as
       {waitUntil: promise => waits.push(promise)});
     await Promise.all(waits);
     const body = await response.json();
-    // Services read from a cloud provider's feed (Google AI, Bedrock, Oracle, Huawei, Vultr) are not stored separately.
+    // Services read from a cloud provider's feed (Google AI, Bedrock, Oracle, Huawei) are not stored separately.
     assert.equal(body.services.length, Object.keys(aiSources).length);
     assert.ok(storedServices.length < Object.keys(aiSources).length);
     assert.ok(counter.n < 50, `used ${counter.n} subrequests`);

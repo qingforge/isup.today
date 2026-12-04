@@ -17,7 +17,6 @@ export const cloudProviders = [
   {id:'digitalocean',short:'DigitalOcean',name:'DigitalOcean',url:'https://status.digitalocean.com/'},
   {id:'linode',short:'Akamai Cloud',name:'Akamai Cloud (Linode)',url:'https://status.linode.com/'},
   {id:'ovhcloud',short:'OVHcloud',name:'OVHcloud',url:'https://public-cloud.status-ovhcloud.com/'},
-  {id:'vultr',short:'Vultr',name:'Vultr',url:'https://status.vultr.com/'},
 ];
 // A provider's colour as a CSS value; light and dark steps live in theme.css.
 export const providerColor = id=>{
