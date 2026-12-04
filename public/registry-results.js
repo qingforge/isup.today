@@ -274,12 +274,32 @@ function addressCount(prefix) {
   const bits=(ip.includes(':')?128:32)-Number(length);
   return ip.includes(':')?0:2**Math.max(0,bits);
 }
+// IPv4 space the AS announces: the union of its prefixes, so a more-specific inside a covering prefix counts once.
+function announcedV4(prefixes) {
+  const ranges=prefixes.map(prefix=>{
+    const [ip,length]=prefix.split('/');
+    const octets=ip.split('.').map(Number);
+    const bits=Number(length);
+    if (octets.length!==4 || octets.some(octet=>!Number.isInteger(octet) || octet<0 || octet>255) || !(bits>=0 && bits<=32)) return null;
+    const start=octets.reduce((total,octet)=>total*256+octet,0);
+    const size=2**(32-bits);
+    return [start-start%size,start-start%size+size];
+  }).filter(Boolean).sort((a,b)=>a[0]-b[0]);
+  let total=0,end=-1;
+  for (const [from,to] of ranges) {
+    if (to<=end) continue;
+    total+=to-Math.max(from,end);
+    end=to;
+  }
+  return total;
+}
 export function summarizeAsn(data) {
   const cities=new Map();
-  let v4=0,v6=0,addresses=0;
+  let v4=0,v6=0;
+  const v4Prefixes=[];
   for (const item of array(data?.located_resources)) {
     if (typeof item?.resource!=='string') continue;
-    if (item.resource.includes(':')) v6++; else v4++;
+    if (item.resource.includes(':')) v6++; else { v4++; v4Prefixes.push(item.resource); }
     for (const location of array(item.locations)) {
       if (!Number.isFinite(location?.latitude) || !Number.isFinite(location?.longitude)) continue;
       // Unplaced prefixes come back as country "?" at 0,0.
@@ -291,10 +311,9 @@ export function summarizeAsn(data) {
       const share=Number.isFinite(location.covered_percentage)?location.covered_percentage/100:1;
       const counted=addressCount(item.resource)*share;
       city.addresses+=counted;
-      addresses+=counted;
     }
   }
-  return {v4,v6,addresses:Math.round(addresses),cities:[...cities.values()].sort((a,b)=>b.prefixes.length-a.prefixes.length || b.addresses-a.addresses)};
+  return {v4,v6,addresses:announcedV4(v4Prefixes),cities:[...cities.values()].sort((a,b)=>b.prefixes.length-a.prefixes.length || b.addresses-a.addresses)};
 }
 export function asnDistributionResult({target,payload,elapsed}) {
   const summary=node('span',null,'probe-result-label');
