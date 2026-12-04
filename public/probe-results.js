@@ -225,6 +225,32 @@ function edgeOf(headers) {
   const server=get('server');
   return server?{cdn:'',code:'',header:'server',server}:null;
 }
+// A line from each probe to where the address it reached sits. The database places anycast addresses as anycast,
+// so only unicast addresses get lines.
+function linkProbes(figure,pairs) {
+  const addresses=[...new Set(pairs.map(({ip})=>ip).filter(ip=>ip && publicAddress(ip)))];
+  if (!addresses.length) return;
+  void lookupHops(addresses).then(records=>{
+    const located=new Map(addresses.map((ip,index)=>[ip,records[index]]));
+    const svg=figure.querySelector('svg');
+    let drawn=0;
+    for (const {probe,ip} of pairs) {
+      const geo=located.get(ip)?.geo;
+      if (!geo || geo.level==='anycast' || !Number.isFinite(geo.lat) || !Number.isFinite(geo.lon) || !Number.isFinite(probe?.latitude)) continue;
+      const [x1,y1]=project(probe.longitude,probe.latitude), [x2,y2]=project(geo.lon,geo.lat);
+      svg.insertBefore(svgNode('path',{d:`M${x1},${y1}L${x2},${y2}`,class:'probe-route-line'}),svg.querySelector('g'));
+      if (!svg.querySelector(`circle.probe-target[data-ip="${CSS.escape(ip)}"]`)) {
+        const dot=svgNode('circle',{cx:x2,cy:y2,r:3.2,class:'probe-target','data-ip':ip});
+        const title=svgNode('title',{});
+        title.textContent=ip+' · '+hopPlace(located.get(ip));
+        dot.append(title);
+        svg.insertBefore(dot,svg.querySelector('g'));
+      }
+      drawn++;
+    }
+    if (drawn) figure.dataset.linked=String(drawn);
+  });
+}
 function edges(results) {
   const rows=results.map(({probe,result})=>({probe,result,edge:edgeOf(result.headers)}));
   const providers=[...new Set(rows.map(row=>row.edge?.cdn).filter(Boolean))];
@@ -233,18 +259,7 @@ function edges(results) {
   heading.append(node('h3',providers.length?t('cdnDetected',{cdn:providers.join(' · '),n:codes.size}):t('cdnNone')),
     node('span',providers.length?t('cdnFromHeaders'):t('cdnUnknown'),'service-status '+(providers.length?'operational':'unknown')));
   const figure=map(results,result=>Number.isInteger(result.statusCode)?webTotal(result):null,4);
-  const addresses=[...new Set(rows.map(({result})=>result.resolvedAddress).filter(ip=>ip && publicAddress(ip)))];
-  // Where each edge address sits (the database places anycast addresses as anycast, so only unicast edges get lines).
-  if (addresses.length) void lookupHops(addresses).then(records=>{
-    const located=new Map(addresses.map((ip,index)=>[ip,records[index]]));
-    const svg=figure.querySelector('svg');
-    for (const {probe,result} of rows) {
-      const geo=located.get(result.resolvedAddress)?.geo;
-      if (!geo || geo.level==='anycast' || !Number.isFinite(geo.lat) || !Number.isFinite(probe?.latitude)) continue;
-      const [x1,y1]=project(probe.longitude,probe.latitude), [x2,y2]=project(geo.lon,geo.lat);
-      svg.insertBefore(svgNode('path',{d:`M${x1},${y1}L${x2},${y2}`,class:'probe-route-line'}),svg.querySelector('g'));
-    }
-  });
+  linkProbes(figure,rows.map(({probe,result})=>({probe,ip:result.resolvedAddress})));
   const body=rows.map(({probe,result,edge})=>{
     const node_=node('span',edge?.code || (edge?.server ? edge.server : '—'),'mono');
     const source=edge?.header?node('small',edge.cdn?edge.cdn+' · '+edge.header:edge.header):null;
@@ -303,7 +318,9 @@ function dns(results) {
       records.map(answer=>Number.isInteger(answer.ttl) && answer.ttl>=0?answer.ttl+' s':'—').join('\n') || '—',
       ms(result.timings?.total),state];
   });
-  return [heading,coverage,map(results,result=>dnsReplied(result)?result.timings?.total:null),resolvedNodes(answers),
+  const figure=map(results,result=>dnsReplied(result)?result.timings?.total:null);
+  linkProbes(figure,answers.map(({probe,records})=>({probe,ip:records[0]?.value?.trim()})));
+  return [heading,coverage,figure,resolvedNodes(answers),
     table(['probeLocation','probeResolver','probeDnsAddresses','probeDnsTtl','probeLatency','probeResponse'],rows,'probe-dns-table'),
     node('p',t('probeDnsCaveat'),'tool-result-note')];
 }
@@ -574,7 +591,7 @@ function paths(results,kind,data) {
   });
 }
 function tcp(results,port) {
-  return results.map(({probe,result},index)=>{
+  const sections=results.map(({probe,result},index)=>{
     const state=probeReplied('port',result)?'probeTcpOpen':
       /connection refused/i.test(result.rawOutput || '')?'probeTcpRefused':'probeTcpUnknown';
     const section=node('section',null,'tcp-result');
@@ -595,6 +612,20 @@ function tcp(results,port) {
     ]),node('p',t('probeTcpPerspective'),'tool-result-note'),raw(result,'tcp-'+index));
     return section;
   });
+  if (results.length<2) return sections;
+  // Several regions: how many connected and where, before each probe's detail.
+  const open=results.filter(({result})=>probeReplied('port',result));
+  const latency=({result})=>number(result.stats?.avg);
+  const timed=open.filter(entry=>latency(entry)!==null).sort((a,b)=>latency(a)-latency(b));
+  const summary=metrics([
+    [t('probeTcpOpenCount'),open.length+' / '+results.length,open.length===results.length?'good':'caution'],
+    [t('probeFastest'),timed[0]?place(timed[0].probe)+' · '+ms(latency(timed[0])):'—','good'],
+    [t('probeSlowest'),timed.length>1?place(timed.at(-1).probe)+' · '+ms(latency(timed.at(-1))):'—','caution'],
+  ]);
+  const figure=map(results,result=>probeReplied('port',result)?result.stats?.avg:null);
+  const grid=node('div',null,'tcp-result-grid');
+  grid.append(...sections);
+  return [summary,figure,grid,node('p',t('probeTcpPerspective'),'tool-result-note')];
 }
 
 export function probeResults(data,kind,port) {

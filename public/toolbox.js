@@ -105,7 +105,7 @@ function renderLabels(scope,group=$('scanGroup').value) {
   }
   if (!remote) return;
   const select=$('probeRegion');
-  const options=scopes[globalModes.has(mode)?'global':'single'];
+  const options=mode==='port'?[...scopes.single,...scopes.global]:scopes[globalModes.has(mode)?'global':'single'];
   select.replaceChildren(...options.map(([value,key])=>{
     const option=cell('option',t(key));
     option.value=value;
@@ -185,6 +185,40 @@ function normalizedTarget(text, dns) {
   } catch { return ''; }
 }
 
+// The CNAME hops the A (or chosen type's) answer went through, ending at the addresses: shown only when there is a hop.
+function dnsChain(name,queries,selection) {
+  const type=selection==='common'?'A':selection;
+  const answers=queries.find(query=>query.type===type)?.data?.Answer;
+  if (!Array.isArray(answers)) return null;
+  const bare=value=>String(value || '').toLowerCase().replace(/\.$/,'');
+  const aliases=new Map(answers.filter(answer=>answer.type===5).map(answer=>[bare(answer.name),answer]));
+  const steps=[];
+  let current=bare(name);
+  while (aliases.has(current) && steps.length<10) {
+    const alias=aliases.get(current);
+    aliases.delete(current);
+    steps.push(alias);
+    current=bare(alias.data);
+  }
+  if (!steps.length) return null;
+  const ends=answers.filter(answer=>answer.type!==5 && bare(answer.name)===current);
+  const section=document.createElement('section');
+  section.className='dns-chain';
+  section.append(cell('h3',t('dnsChain',{n:steps.length})));
+  const list=document.createElement('ol');
+  const step=(value,detail,kind)=>{
+    const item=document.createElement('li');
+    item.dataset.step=kind;
+    item.append(cell('code',value),cell('small',detail));
+    list.append(item);
+  };
+  const ttl=answer=>'TTL '+(Number.isInteger(answer.TTL)?answer.TTL+' s':'—');
+  step(bare(name),t('dnsChainQuery',{type}),'query');
+  for (const alias of steps) step(bare(alias.data),'CNAME · '+ttl(alias),'alias');
+  if (ends.length) step(ends.map(answer=>answer.data).join('\n'),(records[ends[0].type] || type)+' · '+ttl(ends[0]),'answer');
+  section.append(list);
+  return section;
+}
 async function lookupDns(name,signal,report) {
   const selection=$('recordType').value;
   const types=selection==='common'?commonRecords:[selection];
@@ -240,7 +274,7 @@ async function lookupDns(name,signal,report) {
   raw.append(cell('summary',t('dnsLookupRaw')),cell('pre',JSON.stringify(Object.fromEntries(queries.map(({type,data,failure})=>
     [type,data ?? {error:failure}])),null,2)));
   report.metrics.elapsed=Math.round(performance.now()-start);
-  return [name+' · '+t('probeElapsed',{n:(report.metrics.elapsed/1000).toFixed(1)}),grid,raw];
+  return [name+' · '+t('probeElapsed',{n:(report.metrics.elapsed/1000).toFixed(1)}),dnsChain(name,queries,selection),grid,raw].filter(Boolean);
 }
 async function probeRequest(url,signal,options) {
   const response=await fetch(url,{signal,...options});
@@ -332,7 +366,9 @@ function matchesMeasurement(kind,target,data,port) {
   if (kind==='ghttp' || kind==='cdn') {
     const url=httpTarget(target);
     return data?.status==='finished' && data.type==='http' && Boolean(url) &&
-      data.target===url.hostname.replace(/^\[|\]$/g,'') && (options?.request?.method || 'GET')===(kind==='cdn'?'HEAD':'GET');
+      data.target===url.hostname.replace(/^\[|\]$/g,'') &&
+      // Globalping's result does not always echo the request options; check the method only when it does.
+      [undefined,kind==='cdn'?'HEAD':'GET'].includes(options?.request?.method);
   }
   if (data?.status!=='finished' || data.type!==resumableProbes[kind] || typeof data.target!=='string' ||
     normalizedTarget(data.target,kind==='gdns')!==normalizedTarget(target,kind==='gdns')) return false;
