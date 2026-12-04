@@ -107,3 +107,30 @@ test('the IP tool places the database location on a map', async ({page}) => {
   await expect(map.locator('svg')).toHaveAttribute('aria-label', /Mountain View/);
   await expect(map).toContainText('±100 km');
 });
+
+test('global DNS lists the nodes each region resolves to, with their operator and place', async ({page}) => {
+  const probes = [['Tokyo', 'JP', '104.16.1.1'], ['Singapore', 'SG', '104.16.1.1'], ['Frankfurt', 'DE', '104.16.2.2']];
+  await page.route('**/api/tools/probes', route => route.fulfill({json: {id: 'dns1'}}));
+  await page.route('**/api/tools/probes/dns1', route => route.fulfill({json: {
+    id: 'dns1', type: 'dns', status: 'finished', target: 'example.com', createdAt: '2026-11-26T05:00:00Z', updatedAt: '2026-11-26T05:00:02Z',
+    measurementOptions: {query: {type: 'A'}},
+    results: probes.map(([city, country, ip]) => ({probe: {city, country, latitude: 10, longitude: 10},
+      result: {status: 'finished', statusCode: 0, timings: {total: 20}, answers: [{type: 'A', value: ip, ttl: 300}]}})),
+  }}));
+  await page.route('**/api/ip/bulk', route => {
+    const {ips} = JSON.parse(route.request().postData());
+    route.fulfill({json: {results: Object.fromEntries(ips.map(ip => [ip, {ip,
+      geo: {cc: ip.endsWith('1.1') ? 'JP' : 'DE', city: ip.endsWith('1.1') ? 'Tokyo' : 'Frankfurt', lat: 1, lon: 1},
+      routing: {origins: [{asn: 13335, org: 'Cloudflare'}]}}]))}});
+  });
+  await page.goto('/#tools/gdns');
+  await page.fill('#toolTarget', 'example.com');
+  await page.click('#measureSubmit');
+  const nodes = page.locator('.probe-nodes li');
+  await expect(nodes).toHaveCount(2, {timeout: 15000});
+  // The address most probes got comes first.
+  await expect(nodes.first()).toContainText('104.16.1.1');
+  await expect(nodes.first()).toContainText('AS13335 · Cloudflare');
+  await expect(nodes.first()).toContainText('Tokyo · JP');
+  await expect(nodes.first()).toContainText('JP SG');
+});

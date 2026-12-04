@@ -194,7 +194,8 @@ function dns(results) {
       records.map(answer=>Number.isInteger(answer.ttl) && answer.ttl>=0?answer.ttl+' s':'—').join('\n') || '—',
       ms(result.timings?.total),state];
   });
-  return [heading,coverage,map(results,result=>dnsReplied(result)?result.timings?.total:null),table(['probeLocation','probeResolver','probeDnsAddresses','probeDnsTtl','probeLatency','probeResponse'],rows,'probe-dns-table'),
+  return [heading,coverage,map(results,result=>dnsReplied(result)?result.timings?.total:null),resolvedNodes(answers),
+    table(['probeLocation','probeResolver','probeDnsAddresses','probeDnsTtl','probeLatency','probeResponse'],rows,'probe-dns-table'),
     node('p',t('probeDnsCaveat'),'tool-result-note')];
 }
 
@@ -307,6 +308,80 @@ function finishRouteMap(root,probe,hops,found) {
   figure.querySelector('figcaption').textContent=located?t('probeRouteNote',{n:located}):t('probeRouteUnlocated');
 }
 
+// Which nodes the name resolves to around the world: each answered address with its operator and place, and the
+// probes that got it. For a CDN this is the edge each region is sent to.
+function resolvedNodes(answers) {
+  const byAddress=new Map();
+  for (const {probe,result,records} of answers) {
+    if (!dnsReplied(result)) continue;
+    for (const ip of new Set(records.map(answer=>answer.value.trim()))) {
+      if (!byAddress.has(ip)) byAddress.set(ip,[]);
+      byAddress.get(ip).push(probe);
+    }
+  }
+  if (!byAddress.size) return null;
+  const section=node('section',null,'probe-nodes');
+  section.append(node('h3',t('probeResolvedNodes',{n:byAddress.size})));
+  const list=node('ul',null,'probe-node-list');
+  const most=Math.max(...[...byAddress.values()].map(probes=>probes.length));
+  for (const [ip,probes] of [...byAddress].sort((a,b)=>b[1].length-a[1].length)) {
+    const item=node('li');
+    const where=node('span','…','probe-hop-place');
+    const owner=node('span','…','probe-hop-owner');
+    const bar=node('span',null,'probe-node-bar');
+    bar.style.setProperty('--share',probes.length/most*100+'%');
+    bar.setAttribute('aria-hidden','true');
+    const from=node('small',t('probeNodeProbes',{n:probes.length})+' · '+[...new Set(probes.map(probe=>probe?.country).filter(Boolean))].join(' '));
+    item.append(node('code',ip),owner,where,bar,from);
+    list.append(item);
+    if (!publicAddress(ip)) { owner.textContent=t('probePrivateHop'); where.textContent=''; continue; }
+    void lookupHops([ip]).then(([record])=>{
+      owner.textContent=hopOwner(record,{}) || '—';
+      where.textContent=hopPlace(record) || '';
+    });
+  }
+  section.append(list);
+  return section;
+}
+
+// Networks the global paths cross: one bar per AS, by how many probes' paths pass through it.
+function asnDistribution(results) {
+  const seen=new Map();
+  for (const {result} of results) {
+    for (const asn of new Set(entries(result.hops).flatMap(hop=>entries(hop.asn)).filter(asn=>Number.isInteger(asn) && asn>0))) {
+      seen.set(asn,(seen.get(asn) || 0)+1);
+    }
+  }
+  if (!seen.size) return null;
+  const section=node('section',null,'probe-nodes probe-asn-distribution');
+  section.append(node('h3',t('probeAsnDistribution',{n:seen.size})));
+  const list=node('ul',null,'probe-node-list');
+  for (const [asn,count] of [...seen].sort((a,b)=>b[1]-a[1]).slice(0,12)) {
+    const item=node('li');
+    const bar=node('span',null,'probe-node-bar');
+    bar.style.setProperty('--share',count/results.length*100+'%');
+    bar.setAttribute('aria-hidden','true');
+    item.dataset.asn=asn;
+    item.append(node('code','AS'+asn),node('span','','probe-hop-owner'),bar,node('small',t('probeAsnPaths',{n:count,total:results.length})));
+    list.append(item);
+  }
+  section.append(list);
+  // Names come from any hop of that AS that the IP database knows.
+  const sample=new Map();
+  for (const {result} of results) for (const hop of entries(result.hops)) {
+    const asn=entries(hop.asn)[0];
+    if (seen.has(asn) && !sample.has(asn) && hop.resolvedAddress && publicAddress(hop.resolvedAddress)) sample.set(asn,hop.resolvedAddress);
+  }
+  if (sample.size) void lookupHops([...sample.values()]).then(records=>{
+    [...sample.keys()].forEach((asn,index)=>{
+      const origin=entries(records[index]?.routing?.origins).find(item=>item.asn===asn);
+      const label=section.querySelector(`li[data-asn="${asn}"] .probe-hop-owner`);
+      if (label && origin) label.textContent=origin.org || origin.name || '';
+    });
+  });
+  return section;
+}
+
 const asnsAt=hop=>entries(hop.asn).filter(asn=>Number.isInteger(asn) && asn>0).map(asn=>'AS'+asn).join('/');
 function hopRows(hops,kind) {
   // Global paths sit in narrow cards: operator and place share one cell.
@@ -363,7 +438,7 @@ function globalPaths(results) {
     grid.append(card);
     if (hops.length) annotateHops(card,probe,hops);
   }
-  return [map(results,destinationDelay),grid];
+  return [map(results,destinationDelay),asnDistribution(results),grid];
 }
 function paths(results,kind,data) {
   return results.map(({probe,result},index)=>{

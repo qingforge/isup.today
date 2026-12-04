@@ -1329,7 +1329,7 @@ main [id] { scroll-margin-top:112px; }
 .bgp-node rect { fill:var(--panel); stroke:var(--line); stroke-width:1.2; }
 .bgp-node text { fill:var(--accent); font:600 11px var(--mono); }
 .bgp-node[data-origin=true] rect { fill:var(--accent); stroke:var(--accent); }
-.bgp-node[data-origin=true] text { fill:#fff; }
+.bgp-node[data-origin=true] text { fill:var(--panel); }
 .bgp-node:hover rect { stroke:var(--accent); }
 .bgp-graph figcaption { margin-top:6px; color:var(--muted); font-size:.78rem; }
 /* IP lookup location: one marker and its uncertainty ring on the dot map. */
@@ -1339,3 +1339,16 @@ main [id] { scroll-margin-top:112px; }
 .ip-location-map text { font-size:5.5px; stroke-width:1.4; }
 .ip-location-map circle.ip-location-ring { fill:color-mix(in srgb,var(--accent) 14%,transparent); stroke:color-mix(in srgb,var(--accent) 45%,transparent); stroke-width:.6; }
 .ip-location-map circle.ip-location-dot { fill:var(--accent); stroke:var(--panel); stroke-width:1.2; }
+/* Resolved nodes (global DNS) and networks crossed (global traceroute): one row per address or AS with a share bar. */
+.probe-nodes { margin:4px 0 16px; }
+.probe-nodes h3 { margin:0 0 8px; font-size:.9rem; }
+.probe-node-list { list-style:none; margin:0; padding:0; display:grid; gap:2px; }
+.probe-node-list li { display:grid; grid-template-columns:150px minmax(0,1.4fr) minmax(0,1fr) minmax(60px,1fr) 130px; align-items:center; gap:4px 12px; padding:6px 0; border-bottom:1px solid var(--line); font-size:.82rem; }
+.probe-asn-distribution li { grid-template-columns:100px minmax(0,1.4fr) minmax(60px,1fr) 110px; }
+.probe-node-list code { font:600 .8rem var(--mono); }
+.probe-node-list small { color:var(--muted); white-space:nowrap; text-align:end; overflow:hidden; text-overflow:ellipsis; }
+.probe-node-bar { height:6px; border-radius:6px; background:linear-gradient(90deg,var(--accent) var(--share,0%),var(--soft) var(--share,0%)); }
+@media(max-width:700px) {
+  .probe-node-list li,.probe-asn-distribution li { grid-template-columns:minmax(0,1fr) auto; }
+  .probe-node-bar,.probe-node-list small { grid-column:1/-1; text-align:start; }
+}
