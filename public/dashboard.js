@@ -27,9 +27,18 @@ function node(tag, content, className) {
   if (className) el.className = className;
   return el;
 }
+// Logos we ship; every other provider gets a monogram rather than a broken image.
+const logoFiles = {aws:'svg',azure:'svg',gcp:'svg',cloudflare:'svg',alibaba:'svg',tencent:'png','external-link':'svg'};
 function logo(id) {
+  if (!logoFiles[id]) {
+    const word = cloudName(id,'en').split(/\s+/)[0];
+    const capitals = word.match(/[A-Z]/g) || [];
+    const mark = node('span',(capitals.length>1?capitals[0]+capitals[1]:word.slice(0,2)).toUpperCase(),'provider-logo provider-monogram');
+    mark.setAttribute('aria-hidden','true');
+    return mark;
+  }
   const img = node('img', '', 'provider-logo');
-  img.src = '/media/' + id + (id === 'tencent' ? '.png' : '.svg');
+  img.src = '/media/' + id + '.' + logoFiles[id];
   img.alt = '';
   return img;
 }
@@ -70,7 +79,7 @@ function vendorStatus(source, events) {
   if (source.availability === 'stale') return status(t('dataStale'), 'unknown');
   if (events.some(outage)) return status(t('incidentReported'), 'degraded');
   if (selectedRegion && source.incidents.some(event => outage(event) && event.unspecified)) return status(t('unlocatedOutage'), 'unknown');
-  if (events.some(event => event.active)) return status(t('maintenance'), 'unknown');
+  if (events.some(event => event.active)) return status(t('maintenance'), 'maintenance');
   return status(t('noPublicOutage'), 'operational');
 }
 function official(provider, event) {
@@ -474,13 +483,9 @@ function navigate() {
   }
   if (view === 'network') {
     const isService = Object.hasOwn(serviceProfiles,service);
-    const pane = isService || service === 'hosts' ? 'hosts' : ['checks','rules'].includes(service) ? service : 'overview';
-    for (const link of document.querySelectorAll('[data-pane]')) {
-      const active = link.dataset.pane === pane;
-      byId(link.dataset.pane + 'Pane').hidden = !active;
-      if (active) link.setAttribute('aria-current', 'page');
-      else link.removeAttribute('aria-current');
-    }
+    const pane = isService || service === 'hosts' ? 'hosts' : service === 'checks' ? service : 'overview';
+    // The section navigation above the page picks the pane; the page carries no second row of tabs.
+    for (const id of ['overview','hosts','checks']) byId(id + 'Pane').hidden = id !== pane;
     if (isService) document.dispatchEvent(new CustomEvent('service-profile', {detail: service}));
   }
   void refreshIncidentArchive();
@@ -668,11 +673,15 @@ function showStatusTag(global=mapState(null)) {
     const relative = new Intl.RelativeTimeFormat(document.documentElement.lang,{numeric:'auto'});
     statusTag.append(' · ' + (seconds < 10 ? t('justNow') : seconds < 60 ? relative.format(-seconds,'second') : relative.format(-Math.floor(seconds/60),'minute')));
   }
-  if (last && !offline) statusTag.title=timeLabel(last);
-  else statusTag.removeAttribute('title');
+  byId('statusUpdated').textContent = last && !offline ? t('statusUpdatedAt',{time:timeLabel(last)}) : '';
   // A few stale service pages are normal; most of them failing, or any cloud feed, is worth a warning.
   statusTag.dataset.signal = offline ? 'bad' : loading ? 'loading' : !global.fresh ? 'bad' :
     global.fresh<providers.length || quota || serviceFresh<serviceSources.length*0.8 ? 'warn' : 'good';
+  // The header keeps only a dot and an info button; the count and age live in its popover and its label.
+  const info=byId('statusInfo');
+  info.dataset.signal=statusTag.dataset.signal;
+  info.setAttribute('aria-label',statusTag.textContent);
+  info.title=statusTag.textContent;
   return last;
 }
 document.addEventListener('isup-probe-quota',()=>showStatusTag());

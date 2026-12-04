@@ -1,0 +1,200 @@
+import {expect, test} from '@playwright/test';
+import {mockApis} from './helpers.js';
+
+test.beforeEach(async ({page}) => { await mockApis(page); });
+
+test('the header keeps the status sources behind an info button', async ({page}) => {
+  await page.goto('/');
+  const info = page.locator('#statusInfo');
+  await expect(info).toHaveAttribute('aria-label', /\d+\/\d+/);
+  await expect(page.locator('#statusPopover')).toBeHidden();
+  await info.click();
+  await expect(page.locator('#statusPopover')).toBeVisible();
+  await expect(info).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('#statusPopover a[href="#about"]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#statusPopover')).toBeHidden();
+  await expect(info).toBeFocused();
+});
+
+test('a single-service check lists every service in one row, and rules export is gone', async ({page}) => {
+  await page.goto('/#network/claude');
+  const picker = page.locator('#servicePicker');
+  await expect(picker).toBeVisible();
+  await expect(picker.locator('a')).toHaveCount(7);
+  await expect(picker.locator('a[aria-current="page"]')).toHaveAttribute('href', '#network/claude');
+  await picker.locator('a[href="#network/chatgpt"]').click();
+  await expect(picker.locator('a[aria-current="page"]')).toHaveAttribute('href', '#network/chatgpt');
+  await expect(page.locator('#rulesPane')).toHaveCount(0);
+  await page.goto('/#network/rules');
+  await expect(page.locator('#overviewPane')).toBeVisible();
+  await expect(picker).toBeHidden();
+});
+
+const traceHops = [
+  ['192.168.1.1', [1.2]], ['61.152.1.1', [6.4]], ['154.54.1.1', [132.5]], [null, []], ['1.1.1.1', [150.4]],
+];
+const hopRecords = {
+  '61.152.1.1': {geo: {cc: 'CN', city: 'Shanghai', lat: 31.23, lon: 121.47}, routing: {origins: [{asn: 4812, org: 'China Telecom'}]}},
+  '154.54.1.1': {geo: {cc: 'US', city: 'Los Angeles', lat: 34.05, lon: -118.24}, routing: {origins: [{asn: 174, org: 'Cogent'}]}},
+  '1.1.1.1': {geo: {level: 'anycast', cc: 'AU'}, routing: {origins: [{asn: 13335, org: 'Cloudflare'}]}},
+};
+
+test('route tracing names each hop\'s operator and place and draws the located path', async ({page}) => {
+  let looked = [];
+  await page.route('**/api/tools/probes', route => route.fulfill({json: {id: 'trace1'}}));
+  await page.route('**/api/tools/probes/trace1', route => route.fulfill({json: {
+    id: 'trace1', type: 'traceroute', status: 'finished', target: '1.1.1.1',
+    createdAt: '2026-11-26T05:00:00Z', updatedAt: '2026-11-26T05:00:04Z', measurementOptions: {},
+    results: [{probe: {city: 'Shanghai', country: 'CN', latitude: 31.2, longitude: 121.5, network: 'China Telecom', asn: 4812},
+      result: {status: 'finished', resolvedAddress: '1.1.1.1', rawOutput: 'raw',
+        hops: traceHops.map(([ip, rtts]) => ({resolvedAddress: ip, resolvedHostname: ip, timings: rtts.map(rtt => ({rtt}))}))}}],
+  }}));
+  await page.route('**/api/ip/bulk', route => {
+    const {ips} = JSON.parse(route.request().postData());
+    looked = looked.concat(ips);
+    route.fulfill({json: {results: Object.fromEntries(ips.map(ip => [ip, {ip, ...hopRecords[ip]}]))}});
+  });
+  await page.goto('/#tools/trace');
+  await page.fill('#toolTarget', '1.1.1.1');
+  await page.click('#measureSubmit');
+  const rows = page.locator('.probe-single-path .probe-table tbody tr');
+  await expect(rows).toHaveCount(5, {timeout: 15000});
+  await expect(rows.nth(0)).toContainText('内网地址');
+  await expect(rows.nth(1)).toContainText('AS4812 · China Telecom');
+  await expect(rows.nth(1)).toContainText('Shanghai · CN');
+  await expect(rows.nth(2)).toContainText('Los Angeles · US');
+  await expect(rows.nth(4)).toContainText('Anycast');
+  // Private addresses never leave the browser.
+  expect(looked.sort()).toEqual(['1.1.1.1', '154.54.1.1', '61.152.1.1']);
+  // The Shanghai hop shares the probe's stop; the anycast destination has no place on the map.
+  await expect(page.locator('.probe-route-map .probe-route g')).toHaveCount(2);
+  await expect(page.locator('.probe-route-map figcaption')).toContainText('已定位 2 处跳点');
+});
+
+test('BGP draws sampled paths as a graph and WHOIS shows the registration term', async ({page}) => {
+  await page.route('**/api/tools/bgp?*', route => route.fulfill({json: {resource: '1.1.1.0/24', prefix: '1.1.1.0/24', origins: [13335],
+    originInfo: [{asn: 13335, holder: 'CLOUDFLARENET', rpki: 'valid', upstreams: [174]}], visibility: {v4: {seen: 330, total: 333}},
+    paths: [{path: [3333, 1299, 13335], count: 40}, {path: [6939, 6939, 13335], count: 30}]}}));
+  await page.goto('/#tools/bgp?target=1.1.1.0%2F24');
+  const graph = page.locator('.bgp-graph');
+  await expect(graph).toBeVisible({timeout: 15000});
+  // Prepending (6939 6939) is one node; the origin is marked.
+  await expect(graph.locator('.bgp-node')).toHaveCount(4);
+  await expect(graph.locator('.bgp-node[data-origin="true"]')).toHaveAttribute('href', '#tools/bgp?target=AS13335');
+
+  await page.route('**/api/tools/rdap?*', route => route.fulfill({json: {source: 'https://rdap.verisign.com/com/v1/',
+    target: 'https://rdap.verisign.com/com/v1/domain/example.com', record: {ldhName: 'EXAMPLE.COM', entities: [],
+      events: [{eventAction: 'registration', eventDate: '2016-06-01T00:00:00Z'}, {eventAction: 'expiration', eventDate: '2026-12-16T00:00:00Z'}]}}}));
+  await page.goto('/#tools/whois?target=example.com');
+  const term = page.locator('.registry-lifecycle');
+  await expect(term).toBeVisible({timeout: 15000});
+  await expect(term).toHaveAttribute('data-state', 'soon');
+  await expect(term).toContainText('已注册 10 年');
+});
+
+test('the IP tool places the database location on a map', async ({page}) => {
+  await page.route(/stat\.ripe\.net|cloudflare-dns\.com|rdap\./, route => route.abort());
+  await page.route('**/api/ip-lists?*', route => route.fulfill({json: {ip: '8.8.8.8', findings: []}}));
+  await page.route('**/api/tools/geofeed?*', route => route.fulfill({json: {ip: '8.8.8.8', status: 'none'}}));
+  await page.route('**/api/ip/bulk', route => route.fulfill({json: {results: {'8.8.8.8': {ip: '8.8.8.8', registry: {rir: 'arin', cc: 'US'},
+    geo: {cc: 'US', city: 'Mountain View', lat: 37.42, lon: -122.08, radiusKm: 100}, network: null,
+    routing: {prefix: '8.8.8.0/24', visibility: 1, origins: [{asn: 15169, org: 'Google LLC', rov: 'valid'}]}}}}}));
+  await page.route('**/api/ip/8.8.8.8?live=1', route => route.fulfill({json: {ip: '8.8.8.8'}}));
+  await page.goto('/#tools/ip?target=8.8.8.8');
+  const map = page.locator('.ip-location-map');
+  await expect(map).toBeVisible({timeout: 20000});
+  await expect(map.locator('svg')).toHaveAttribute('aria-label', /Mountain View/);
+  await expect(map).toContainText('±100 km');
+});
+
+test('global DNS lists the nodes each region resolves to, with their operator and place', async ({page}) => {
+  const probes = [['Tokyo', 'JP', '104.16.1.1'], ['Singapore', 'SG', '104.16.1.1'], ['Frankfurt', 'DE', '104.16.2.2']];
+  await page.route('**/api/tools/probes', route => route.fulfill({json: {id: 'dns1'}}));
+  await page.route('**/api/tools/probes/dns1', route => route.fulfill({json: {
+    id: 'dns1', type: 'dns', status: 'finished', target: 'example.com', createdAt: '2026-11-26T05:00:00Z', updatedAt: '2026-11-26T05:00:02Z',
+    measurementOptions: {query: {type: 'A'}},
+    results: probes.map(([city, country, ip]) => ({probe: {city, country, latitude: 10, longitude: 10},
+      result: {status: 'finished', statusCode: 0, timings: {total: 20}, answers: [{type: 'A', value: ip, ttl: 300}]}})),
+  }}));
+  await page.route('**/api/ip/bulk', route => {
+    const {ips} = JSON.parse(route.request().postData());
+    route.fulfill({json: {results: Object.fromEntries(ips.map(ip => [ip, {ip,
+      geo: {cc: ip.endsWith('1.1') ? 'JP' : 'DE', city: ip.endsWith('1.1') ? 'Tokyo' : 'Frankfurt', lat: 1, lon: 1},
+      routing: {origins: [{asn: 13335, org: 'Cloudflare'}]}}]))}});
+  });
+  await page.goto('/#tools/gdns');
+  await page.fill('#toolTarget', 'example.com');
+  await page.click('#measureSubmit');
+  const nodes = page.locator('.probe-nodes li');
+  await expect(nodes).toHaveCount(2, {timeout: 15000});
+  // The address most probes got comes first.
+  await expect(nodes.first()).toContainText('104.16.1.1');
+  await expect(nodes.first()).toContainText('AS13335 · Cloudflare');
+  await expect(nodes.first()).toContainText('Tokyo · JP');
+  await expect(nodes.first()).toContainText('JP SG');
+});
+
+const webProbes = [['Los Angeles', 'US', 34.05, -118.24, 'LAX', [2, 2, 6, 20, 4]], ['Tokyo', 'JP', 35.7, 139.7, 'NRT', [8, 104, 106, 110, 14]],
+  ['Johannesburg', 'ZA', -26.2, 28, 'JNB', null]];
+const webMeasurement = method => ({id: 'w1', type: 'http', status: 'finished', target: 'example.com',
+  createdAt: '2026-11-26T05:00:00Z', updatedAt: '2026-11-26T05:00:05Z', measurementOptions: {protocol: 'HTTPS', request: {method, path: '/'}},
+  results: webProbes.map(([city, country, latitude, longitude, code, p]) => ({probe: {city, country, latitude, longitude, network: 'ISP', asn: 64500},
+    result: p ? {status: 'finished', statusCode: 200, statusCodeName: 'OK', resolvedAddress: '104.16.1.1',
+      headers: {'cf-ray': '8f1c2a3b4c5d6e7f-' + code, server: 'cloudflare'},
+      timings: {dns: p[0], tcp: p[1], tls: p[2], firstByte: p[3], download: p[4], total: p.reduce((a, b) => a + b, 0)}}
+      : {status: 'failed', rawOutput: 'TLS timeout', timings: {}}}))});
+
+async function mockWeb(page, method) {
+  let sent;
+  await page.route('**/api/tools/probes', route => { sent = JSON.parse(route.request().postData()); route.fulfill({json: {id: 'w1'}}); });
+  await page.route('**/api/tools/probes/w1', route => route.fulfill({json: webMeasurement(method)}));
+  await page.route('**/api/ip/bulk', route => {
+    const {ips} = JSON.parse(route.request().postData());
+    route.fulfill({json: {results: Object.fromEntries(ips.map(ip => [ip, {ip, geo: {level: 'anycast', cc: 'US'}}]))}});
+  });
+  return () => sent;
+}
+
+test('global HTTP compares each region\'s timing phases on one axis', async ({page}) => {
+  const sent = await mockWeb(page, 'GET');
+  await page.goto('/#tools/ghttp');
+  await page.fill('#toolTarget', 'https://example.com/');
+  await page.click('#measureSubmit');
+  const rows = page.locator('.probe-web-rows li');
+  await expect(rows).toHaveCount(3, {timeout: 15000});
+  expect(sent()).toMatchObject({kind: 'ghttp'});
+  // Fastest first; the probe that got no answer goes last.
+  await expect(rows.first()).toContainText('Los Angeles');
+  await expect(rows.first().locator('.probe-web-code')).toHaveText('200');
+  await expect(rows.last().locator('.probe-web-code')).toHaveAttribute('data-state', 'none');
+  await expect(rows.first().locator('.http-fill')).toHaveCount(5);
+  await expect(page).toHaveURL(/#tools\/ghttp\?target=.*measurement=w1/);
+});
+
+test('CDN nodes reads the edge location each region is served from', async ({page}) => {
+  await mockWeb(page, 'HEAD');
+  await page.goto('/#tools/cdn');
+  await page.fill('#toolTarget', 'example.com');
+  await page.click('#measureSubmit');
+  const table = page.locator('.probe-table tbody tr');
+  await expect(table).toHaveCount(3, {timeout: 15000});
+  await expect(table.first()).toContainText('Cloudflare');
+  await expect(table.filter({hasText: 'Tokyo'})).toContainText('NRT');
+  await expect(table.filter({hasText: 'Los Angeles'})).toContainText('LAX');
+});
+
+test('ASN distribution maps an operator\'s announced prefixes by place', async ({page}) => {
+  await page.route(/stat\.ripe\.net\/data\/maxmind-geo-lite-announced-by-as/, route => route.fulfill({json: {status: 'ok', data: {located_resources: [
+    {resource: '1.1.1.0/24', locations: [{country: 'US', city: 'San Francisco', latitude: 37.77, longitude: -122.4, covered_percentage: 100}]},
+    {resource: '104.16.0.0/13', locations: [{country: 'US', city: 'San Francisco', latitude: 37.77, longitude: -122.4, covered_percentage: 80},
+      {country: 'DE', city: 'Frankfurt', latitude: 50.1, longitude: 8.7, covered_percentage: 20}]},
+    {resource: '2606:4700::/32', locations: [{country: 'US', city: 'San Francisco', latitude: 37.77, longitude: -122.4, covered_percentage: 100}]}]}}}));
+  await page.route(/stat\.ripe\.net\/data\/as-overview/, route => route.fulfill({json: {status: 'ok', data: {holder: 'CLOUDFLARENET - Cloudflare, Inc.'}}}));
+  await page.goto('/#tools/asn?target=13335');
+  const map = page.locator('.asn-map');
+  await expect(map).toBeVisible({timeout: 15000});
+  await expect(map.locator('circle.asn-bubble')).toHaveCount(2);
+  await expect(page.locator('.tool-workbench')).toContainText('CLOUDFLARENET');
+  await expect(page.locator('.asn-city-list li').first()).toContainText('San Francisco');
+});

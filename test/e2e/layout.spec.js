@@ -3,13 +3,14 @@ import {mockApis} from './helpers.js';
 
 test.beforeEach(async ({page}) => { await mockApis(page); });
 
-test('phones show the outage answer before the map', async ({page, isMobile}) => {
-  test.skip(!isMobile, 'mobile layout only');
+test('the world map leads the status page and the outage answer follows it directly', async ({page}) => {
   await page.goto('/');
   await expect(page.locator('#activeOutages')).not.toHaveText('—');
   const answer = await page.locator('.active-box').boundingBox();
-  const map = await page.locator('.status-map').boundingBox();
-  expect(answer.y).toBeLessThan(map.y);
+  const map = await page.locator('.cloud-geo').boundingBox();
+  expect(map.y).toBeLessThan(answer.y);
+  // Nothing sits between the map section and the answer.
+  expect(answer.y - (map.y + map.height)).toBeLessThan(40);
 });
 
 test('phones collapse provider and region filters until used', async ({page, isMobile}) => {

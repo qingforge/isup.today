@@ -1,7 +1,7 @@
 import {route} from './routes.js';
 import {address,publicAddress} from './ip-address.js';
 import {formatTime,t} from './shell.js';
-import {lookupRegistry,registryResult} from './registry-results.js';
+import {asnDistributionResult,asnTarget,lookupAsnDistribution,lookupRegistry,registryResult} from './registry-results.js';
 import {probeReplied,probeResults} from './probe-results.js';
 import {describeHttp,httpMeasurement,httpResults,httpStepDestination,httpStepLimit} from './http-results.js';
 import {httpTarget} from './http-target.js';
@@ -19,7 +19,13 @@ const modes = {
   port:['port','portHelp'],
   scan:['scan','scanHelp'],
   http:['http','httpHelp'],
+  ghttp:['ghttp','ghttpHelp'],
+  cdn:['cdn','cdnHelp'],
+  asn:['asnTool','asnToolHelp'],
 };
+// URL targets measured by Globalping's HTTP probes (one probe, or one per area).
+const webModes=new Set(['http','ghttp','cdn']);
+const globalModes=new Set(['gping','gdns','gtrace','ghttp','cdn']);
 const records = {1:'A', 2:'NS', 5:'CNAME', 6:'SOA', 12:'PTR', 15:'MX', 16:'TXT', 28:'AAAA', 33:'SRV', 257:'CAA'};
 const commonRecords=['A','AAAA','NS','CNAME','MX','TXT'];
 const dnsStatus={0:'NOERROR',1:'FORMERR',2:'SERVFAIL',3:'NXDOMAIN',4:'NOTIMP',5:'REFUSED'};
@@ -29,11 +35,12 @@ let mode, active;
 let selectedParams;
 let lastProbe;
 let lastRegistry;
+let lastAsn;
 const registryModes = new Set(['whois','bgp']);
 
-const remoteModes=new Set(['gping','gdns','trace','mtr','gtrace','port','scan','http']);
+const remoteModes=new Set(['gping','gdns','trace','mtr','gtrace','port','scan','http','ghttp','cdn']);
 const resultId=/^[a-zA-Z0-9_-]{10,80}$/;
-const resumableProbes={gping:'ping',gdns:'dns',trace:'traceroute',mtr:'mtr',gtrace:'mtr',port:'ping'};
+const resumableProbes={gping:'ping',gdns:'dns',trace:'traceroute',mtr:'mtr',gtrace:'mtr',port:'ping',ghttp:'http',cdn:'http'};
 const scopes={
   global:[['world','probeWorld'],['north-america','northAmerica'],['europe','europe'],['asia','asia']],
   single:[['','probeAuto'],['US','probeUS'],['DE','probeDE'],['SG','probeSG'],['JP','probeJP']],
@@ -58,7 +65,7 @@ function updateCooldown() {
   const button=$('measureSubmit');
   button.disabled=Boolean(active) || locked;
   if (mode) button.textContent=t(locked?'probeQuotaRun':mode==='scan'?'scanRun':remoteModes.has(mode)?'probeRun':
-    registryModes.has(mode)?'registrySearch':'probeDnsLookup');
+    registryModes.has(mode) || mode==='asn'?'registrySearch':'probeDnsLookup');
   $('probeQuotaStatus').hidden=!warning;
   if (warning) {
     $('probeQuotaMessage').textContent=t(mode==='scan' && scanCooldown>cooldown?'scanQuotaUntil':'probeQuotaUntil',
@@ -85,7 +92,7 @@ function renderLabels(scope,group=$('scanGroup').value) {
   $('toolsIntro').textContent=t(mode==='ip'?'ipOwnershipIntro':modes[mode][1]);
   $('toolHeading').textContent=t(modes[mode][0]);
   $('toolHelp').textContent=t(modes[mode][1]);
-  $('targetLabel').textContent=t(mode==='http'?'httpTarget':mode==='bgp'?'bgpTarget':['dns','whois','gdns'].includes(mode)?'dnsCompareDomain':'probeTarget');
+  $('targetLabel').textContent=t(webModes.has(mode)?'httpTarget':mode==='asn'?'asnTargetLabel':mode==='bgp'?'bgpTarget':['dns','whois','gdns'].includes(mode)?'dnsCompareDomain':'probeTarget');
   if (mode==='scan') {
     const select=$('scanGroup');
     select.replaceChildren(...Object.entries(portGroups).map(([value,ports])=>{
@@ -98,7 +105,7 @@ function renderLabels(scope,group=$('scanGroup').value) {
   }
   if (!remote) return;
   const select=$('probeRegion');
-  const options=scopes[['gping','gdns','gtrace'].includes(mode)?'global':'single'];
+  const options=scopes[globalModes.has(mode)?'global':'single'];
   select.replaceChildren(...options.map(([value,key])=>{
     const option=cell('option',t(key));
     option.value=value;
@@ -118,13 +125,14 @@ function selectTool() {
   active = null;
   lastProbe=null;
   lastRegistry=null;
+  lastAsn=null;
   mode = next;
   $('toolsView').classList.toggle('scan-view',mode==='scan');
   if (!mode) {updateCooldown();return;}
   $(mode==='ip'?'lookupAddress':'toolTarget').value=target || '';
   const registry=registryModes.has(mode);
   const remote=remoteModes.has(mode);
-  $('toolsView').classList.toggle('registry-view',registry || remote || mode==='dns' || mode==='ip');
+  $('toolsView').classList.toggle('registry-view',registry || remote || ['dns','ip','asn'].includes(mode));
   renderLabels(scope,params.get('group'));
   $('measureResult').replaceChildren();
   setToolShare(null);
@@ -140,12 +148,12 @@ function selectTool() {
   }
   $('probeOption').hidden = !remote || mode==='scan';
   $('scanOption').hidden = mode!=='scan';
-  $('probeSourceHelp').hidden = !remote && !['dns','ip'].includes(mode);
-  $('probeSourceHelp').dataset.copy=mode==='http'?'httpSource':mode==='scan'?'scanSource':mode==='port'?'probeTcpSource':mode==='dns'?'dnsLookupSource':mode==='ip'?'ipLookupSources':'probeWorkerSource';
+  $('probeSourceHelp').hidden = !remote && !['dns','ip','asn'].includes(mode);
+  $('probeSourceHelp').dataset.copy=mode==='asn'?'asnSource':mode==='http'?'httpSource':mode==='scan'?'scanSource':mode==='port'?'probeTcpSource':mode==='dns'?'dnsLookupSource':mode==='ip'?'ipLookupSources':'probeWorkerSource';
   $('probeSourceHelp').textContent=t($('probeSourceHelp').dataset.copy);
   $('toolPort').disabled = $('portOption').hidden = mode !== 'port';
-  $('toolTarget').maxLength=mode==='http'?1024:254;
-  $('toolTarget').placeholder=mode==='http'?'https://isup.today/':mode==='bgp'?'1.1.1.1 / 1.1.1.0/24 / AS13335':'isup.today';
+  $('toolTarget').maxLength=webModes.has(mode)?1024:254;
+  $('toolTarget').placeholder=webModes.has(mode)?'https://isup.today/':mode==='bgp'?'1.1.1.1 / 1.1.1.0/24 / AS13335':mode==='asn'?'AS13335':'isup.today';
   if (mode==='port') $('toolPort').value=params.get('port') || '443';
   for (const link of document.querySelectorAll('.tool-menu a')) {
     if (link.hash === '#tools/' + mode) link.setAttribute('aria-current', 'page');
@@ -154,7 +162,7 @@ function selectTool() {
   if ((mode==='http' || mode==='scan' || Object.hasOwn(resumableProbes,mode)) && target && params.has('measurement')) {
     const option=mode==='port'?Number($('toolPort').value):mode==='scan'?params.get('group'):undefined;
     void restoreProbe(mode,target,params.getAll('measurement'),option);
-  } else if (registry && target && navigator.onLine) void submitMeasure(undefined,true);
+  } else if ((registry || mode==='asn') && target && navigator.onLine) void submitMeasure(undefined,true);
 }
 
 function cell(tag, text) {
@@ -321,6 +329,11 @@ function showResult([summary,...nodes]) {
 }
 function matchesMeasurement(kind,target,data,port) {
   const options=data?.measurementOptions;
+  if (kind==='ghttp' || kind==='cdn') {
+    const url=httpTarget(target);
+    return data?.status==='finished' && data.type==='http' && Boolean(url) &&
+      data.target===url.hostname.replace(/^\[|\]$/g,'') && (options?.request?.method || 'GET')===(kind==='cdn'?'HEAD':'GET');
+  }
   if (data?.status!=='finished' || data.type!==resumableProbes[kind] || typeof data.target!=='string' ||
     normalizedTarget(data.target,kind==='gdns')!==normalizedTarget(target,kind==='gdns')) return false;
   if (kind==='port') return options?.protocol==='TCP' && (options.port ?? 80)===port && [1,3].includes(options.packets ?? 3);
@@ -343,7 +356,7 @@ function restoreHttp(target,measurements) {
 async function restoreProbe(kind,target,ids,option) {
   const http=kind==='http';
   const scan=kind==='scan';
-  const normalized=http?httpTarget(target):normalizedTarget(target,kind==='gdns');
+  const normalized=webModes.has(kind)?httpTarget(target):normalizedTarget(target,kind==='gdns');
   if (!normalized || (kind==='port' && (!Number.isInteger(option) || option<1 || option>65535)) ||
       (scan && !Object.hasOwn(portGroups,option)) || ids.length<1 || ids.length>(http?httpStepLimit:1) ||
       ids.some(id=>!(scan?portScanId:resultId).test(id)) || new Set(ids).size!==ids.length) {
@@ -426,9 +439,10 @@ async function submitMeasure(event,fromLink=false) {
     $('measureStatus').textContent=raw+' · '+privateTarget;
     return;
   }
-  const target = mode==='http' ? httpTarget(raw)?.href : mode==='bgp' ? raw : normalizedTarget(raw,['dns','gdns'].includes(mode));
+  const target = webModes.has(mode) ? httpTarget(raw)?.href : mode==='bgp' ? raw : mode==='asn' ? asnTarget(raw) :
+    normalizedTarget(raw,['dns','gdns'].includes(mode));
   const params=new URLSearchParams({target:target || ''});
-  if ((registry || remote || mode==='dns') && target && !fromLink) {
+  if ((registry || remote || mode==='dns' || mode==='asn') && target && !fromLink) {
     if (remote && mode!=='scan' && $('probeRegion').value) params.set('scope',$('probeRegion').value);
     if (mode==='port') params.set('port',$('toolPort').value);
     if (mode==='scan') params.set('group',$('scanGroup').value);
@@ -437,7 +451,7 @@ async function submitMeasure(event,fromLink=false) {
     selectedParams=params.toString();
   }
   if (!target) {
-    field.setCustomValidity(t(mode==='http'?'httpInvalid':'probeInvalid'));
+    field.setCustomValidity(t(webModes.has(mode)?'httpInvalid':mode==='asn'?'asnInvalid':'probeInvalid'));
     field.reportValidity();
     return;
   }
@@ -446,7 +460,8 @@ async function submitMeasure(event,fromLink=false) {
   let userCancelled = false;
   lastProbe=null;
   lastRegistry=null;
-  const timeoutMs = mode === 'dns' ? 12000 : registry ? 31000 : mode === 'scan' ? 45000 : 60000;
+  lastAsn=null;
+  const timeoutMs = mode === 'dns' ? 12000 : registry || mode==='asn' ? 31000 : mode === 'scan' ? 45000 : 60000;
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   const startedAt = Date.now();
   const baseStatus = target + ' · ' + t(remote?'probeWaiting':'registryQuerying');
@@ -465,7 +480,7 @@ async function submitMeasure(event,fromLink=false) {
     if (secs > 0) $('measureStatus').textContent = `${baseStatus} (${secs}s)`;
   }, 1000);
   try {
-    const lookup=registry?lookupRegistry:mode==='dns'?lookupDns:measure;
+    const lookup=registry?lookupRegistry:mode==='dns'?lookupDns:mode==='asn'?lookupAsnDistribution:measure;
     const report={kind:'tool',tool:mode,target,metrics:{}};
     const result=await lookup(target,controller.signal,report);
     if (active !== controller) return;
@@ -473,6 +488,10 @@ async function submitMeasure(event,fromLink=false) {
     if (report.registry) {
       lastRegistry=report.registry;
       delete report.registry;
+    }
+    if (report.asn) {
+      lastAsn=report.asn;
+      delete report.asn;
     }
     if (report.probe) {
       lastProbe=report.probe;
@@ -500,10 +519,10 @@ document.addEventListener('isup-settings',()=>{
   if (!mode) return;
   renderLabels($('probeRegion').value);
   updateCooldown();
-  if (lastProbe || lastRegistry) {
+  if (lastProbe || lastRegistry || lastAsn) {
     const open=new Map([...$('measureResult').querySelectorAll('[data-probe-detail]')]
       .map(detail=>[detail.dataset.probeDetail,detail.open]));
-    showResult(lastProbe?displayProbe(lastProbe):registryResult(lastRegistry));
+    showResult(lastProbe?displayProbe(lastProbe):lastAsn?asnDistributionResult(lastAsn):registryResult(lastRegistry));
     for (const detail of $('measureResult').querySelectorAll('[data-probe-detail]')) {
       if (open.has(detail.dataset.probeDetail)) detail.open=open.get(detail.dataset.probeDetail);
     }

@@ -65,9 +65,6 @@ main.wrap { min-height: 100dvh; }
 .incident-item summary time { font-size: .75rem; }
 .incident-item details[open] { box-shadow: inset 3px 0 var(--accent); }
 .incident-content { padding-left: 64px; }
-.section-tabs { height: auto; display: flex; gap: 24px; border-bottom: 1px solid var(--line); }
-.section-tabs a { padding: 10px 1px; border-bottom: 2px solid transparent; color: var(--muted); text-decoration: none; font-size: .89rem; }
-.section-tabs a[aria-current] { border-color: var(--accent); color: var(--accent); font-weight: 680; }
 .network-pane { display: grid; min-width: 0; gap: 16px; }
 #egressProfiles { border: 1px solid var(--line); border-radius: 12px; gap: 0; background: var(--panel); overflow: hidden; }
 .service-reading { padding: 19px; border: 0; border-radius: 0; box-shadow: none; }

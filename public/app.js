@@ -3,7 +3,6 @@ import {networkVerdict} from './network-verdict.js';
 import {egressConsistency} from './egress-pools.js';
 import './toolbox.js';
 import {mountDnsComparison} from './dns-compare.js';
-import {mountRuleExport} from './rule-export.js';
 import {mountSplit} from './split.js';
 import {t,formatTime} from './shell.js';
 import {route} from './routes.js';
@@ -232,7 +231,6 @@ for (const [id, service] of Object.entries(profiles)) {
   serviceCards.set(id,{row,cells,detail,choice,check,hosts:targets});
   choice.addEventListener('change',()=>updateServiceCards(batch || [...states.values()].some(record=>record.busy)));
 }
-mountRuleExport(hosts,profiles);
 
 const exitColors = ['var(--exit-blue)','var(--exit-orange)','var(--exit-green)','var(--exit-purple)'];
 const colorByIp = new Map();
@@ -362,11 +360,17 @@ function drawAssessment(rows, ip, multi) {
   $('scoreCoverage').textContent = multi ? t('scoreOnlyConsistency') : t('scoreCoverage',{n:evaluated,total:rows.length});
   const pill=(state,text)=>element('span',text,'factor-pill '+state);
   const details = [[t('exitConsistency'),multi ? pill('fail',t('scoreZero')) : pill('pass','✓ '+t('oneObservedExit'))]];
+  const deducted = multi ? [details[0]] : [];
   for (const [key,points,finding] of rows) {
-    details.push([t('factor_'+key)+' · '+factorSources[key],
-      finding == null ? pill('skip',t('scoreNotEvaluated')) : finding ? pill('fail','−'+points) : pill('pass','✓ '+t('scorePass'))]);
+    const row=[t('factor_'+key)+' · '+factorSources[key],
+      finding == null ? pill('skip',t('scoreNotEvaluated')) : finding ? pill('fail','−'+points) : pill('pass','✓ '+t('scorePass'))];
+    details.push(row);
+    if (finding) deducted.push(row);
   }
-  $('assessmentReasons').replaceChildren(responseDetails(details));
+  // Only what cost points stays in view; every factor and its source sits one click away.
+  const all=element('details',undefined,'score-factors');
+  all.append(element('summary',t('scoreFactorsDetails',{n:details.length})),responseDetails(details));
+  $('assessmentReasons').replaceChildren(...(deducted.length ? [responseDetails(deducted)] : []),all);
   const fixes = multi ? [t('fix_consistency')] : rows.filter(([, , finding])=>finding).map(([key])=>t('fix_'+key));
   $('assessmentFixes').hidden = !fixes.length;
   $('assessmentFixes').querySelector('div').replaceChildren(...fixes.map(text=>element('p',text)));
@@ -374,37 +378,47 @@ function drawAssessment(rows, ip, multi) {
   return score;
 }
 
+// The seven services sit in one row of logos on the single-check page, instead of a second row of tabs.
+function renderServicePicker(service) {
+  const picker = $('servicePicker');
+  picker.hidden = !service;
+  if (!service) return;
+  picker.replaceChildren(...Object.entries(profiles).map(([key, profile]) => {
+    const link = document.createElement('a');
+    link.href = '#network/' + key;
+    link.className = 'service-pill';
+    const logo = document.createElement('img');
+    logo.src = '/media/' + profile.logo + '.svg';
+    logo.alt = '';
+    logo.width = logo.height = 16;
+    link.append(logo, profile.name);
+    if (key === service) link.setAttribute('aria-current', 'page');
+    return link;
+  }));
+}
+
 function renderServiceAssessment() {
   const generation = ++assessmentGeneration;
   const panel = $('serviceAssessment');
   const {parts:[view,service]} = route();
   const current = view === 'network' && Object.hasOwn(profiles,service);
-  const exporting=view==='network' && service==='rules';
-  const overview=view==='network' && !current && !['hosts','checks','rules'].includes(service);
+  const overview=view==='network' && !current && !['hosts','checks'].includes(service);
   $('networkView').classList.toggle('service-overview-view',overview);
   const workspace=$(overview?'overviewHostSlot':'hostWorkspaceSlot');
   if ($('networkWorkspace').parentElement!==workspace) workspace.append($('networkWorkspace'));
   panel.hidden = !current;
   const slot = $(current ? 'serviceControls' : 'configurationSlot');
   if ($('detectionConfig').parentElement !== slot) slot.append($('detectionConfig'));
-  $('networkTitle').textContent = exporting?t('ruleExportHeading'):current?t('serviceHeading',{name:profiles[service].name}):t('networkTitle');
+  $('networkTitle').textContent = current?t('serviceHeading',{name:profiles[service].name}):t('networkTitle');
   $('networkView').classList.toggle('single-service-view',current);
-  $('networkView').classList.toggle('rule-export-view',exporting);
-  $('serviceCrumbs').hidden = !current;
-  $('serviceEyebrow').hidden = !(current || exporting);
-  $('serviceEyebrow').textContent=t(exporting?'ruleExportEyebrow':'singleCheck');
   $('runOverview').hidden = $('overviewRequestService').hidden = !overview;
-  // Rule export is already a tab and a sub-navigation link; a third link in the header only adds noise.
-  $('overviewRuleLink').hidden = true;
-  if (current) $('serviceCrumbName').textContent = profiles[service].name;
-  $('networkIntroText').textContent = exporting?t('ruleExportIntro'):current
+  $('networkIntroText').textContent = current
     ? profiles[service].core.join(' · ') + ' · ' + t('serviceHostCount',{n:hosts.filter(host=>host.profile===service).length})
     : t('networkOverviewIntro');
-  $('serviceRuleLink').hidden = !current;
   $('serviceShare').hidden=true;
+  renderServicePicker(current ? service : null);
   if (!current) return;
   renderServiceHostGroups(service);
-  $('serviceRuleLink').href = '#network/rules?svc=' + service;
   const candidates = hosts.filter(host=>host.profile === service).map(host=>host.host);
   const records = candidates.map(host=>states.get(host)).filter(record=>record?.ip);
   const groups = new Map();
@@ -600,7 +614,6 @@ function renderMineRoute() {
   $('mineTitle').textContent=title;
   $('mineEyebrow').textContent=t('mine')+' · '+label;
   $('mineIntro').textContent=t('mineIntro_'+active,{n:discovery.entries.length});
-  $('mineExport').hidden=active!=='dir';
   document.title=title+' · isup.today';
   if (active==='exit') renderMineExit(observedGroups());
   if (active==='device') void renderDevice();
@@ -630,7 +643,7 @@ function baselineRow(cell,version,url) {
 
 // What the site knows about one egress address: the network verdict, then routing, location, registration and
 // host facts from the IP database. Egress cards show the identifying rows; the local egress page shows them all.
-function egressMetadata(ip,traces=[],leading=[],{full=false}={}) {
+function egressMetadata(ip,traces=[],leading=[],{full=false,compact=false}={}) {
   const wrapper=element('div',undefined,'egress-profile');
   let verdict=networkVerdict(null);
   let facts=element('p',t('ipLookupRunning'),'egress-pending');
@@ -645,10 +658,20 @@ function egressMetadata(ip,traces=[],leading=[],{full=false}={}) {
         operators:info.operator?[info.operator]:[],prefix:info.prefix,
         location:recorded || (traceCountries ? traceCountries+t('traceLocationSource') : ''),locationSource:'RIPEstat · MaxMind GeoLite'}});
     if (leading.length) groups[0].rows.unshift(...leading.filter(([,value])=>value).map(([label,value])=>[{text:label},value,'','']));
-    const next=renderFacts(groups,{headings:full});
+    let next=renderFacts(groups,{headings:full});
     const more=element('a',t('ipFullDetails')+' →','egress-more');
     more.href='#tools/ip?target='+encodeURIComponent(ip);
     next.append(more);
+    // Overview: one line (origin AS, operator, place) with the fact table one click away.
+    if (compact) {
+      const origin=record?.routing?.origins?.[0];
+      const asn=origin?.asn?'AS'+origin.asn:String(info.asns || '').split('、')[0];
+      const operator=origin?.org || origin?.name || info.operator;
+      const place=record?.geo?.cc?[countryLabel(record.geo.cc),record.geo.city].filter(Boolean).join(' · '):recorded;
+      const details=element('details',undefined,'egress-facts');
+      details.append(element('summary',[asn,operator,place].filter(Boolean).join(' · ') || t('ipFullDetails')),next);
+      next=details;
+    }
     facts.replaceWith(next);
     facts=next;
     const nextVerdict=networkVerdict(info.profile);
@@ -659,13 +682,13 @@ function egressMetadata(ip,traces=[],leading=[],{full=false}={}) {
 }
 
 // The hosts that reported an egress address: the first few inline, the rest one click away.
-function egressTargets(names) {
+function egressTargets(names,shown=6) {
   const box=element('div',undefined,'egress-targets');
   const separator=listSeparator(document.documentElement.lang);
-  box.append(names.slice(0,6).join(separator));
-  if (names.length>6) {
+  box.append(names.slice(0,shown).join(separator));
+  if (names.length>shown) {
     const more=element('details');
-    more.append(element('summary',t('moreHosts',{n:names.length-6})),element('span',names.slice(6).join(separator)));
+    more.append(element('summary',t('moreHosts',{n:names.length-shown})),element('span',names.slice(shown).join(separator)));
     box.append(more);
   }
   return box;
@@ -846,14 +869,14 @@ function renderOverview(busy) {
     const [host, result] = matches[0];
     entry.append(button(ip,'ip-result mono',()=>openDetails(ip,host,result)),
       element('div',tags.join(' · '),'egress-tags'),
-      egressTargets(matches.map(([name])=>name)));
+      egressTargets(matches.map(([name])=>name),3));
     const scopes=[...new Set(matches.map(([target])=>hosts.find(host=>host.host===target)?.scope).filter(Boolean))];
     const labelsByScope={global:'publicEndpoints',us:'us',europe:'europe',apac:'apac'};
     const colos=[...new Set(matches.map(([,trace])=>trace.colo).filter(Boolean))];
     entry.append(egressMetadata(ip,matches.map(([,trace])=>trace),[
       [t('serviceEndpointScope'),scopes.map(scope=>t(labelsByScope[scope])).join(' · ')],
       [t('traceColo'),colos.join(' · ')],
-    ]));
+    ],{compact:true}));
     return entry;
   }));
 }
@@ -862,7 +885,7 @@ function render() {
     ...batchProgress,label:t(batchProgress.label),
   }) : t('checkReady');
   const {parts:[view,slug]}=route();
-  const overview=view==='network' && !Object.hasOwn(profiles,slug) && !['hosts','checks','rules'].includes(slug);
+  const overview=view==='network' && !Object.hasOwn(profiles,slug) && !['hosts','checks'].includes(slug);
   const testing=overview || !(view==='mine' && slug==='dir') && tab==='hosts';
   const query=$('search').value.trim().toLowerCase().replace(/^(\S+)\.$/,'$1');
   $('hostsTab').setAttribute('aria-pressed',testing);

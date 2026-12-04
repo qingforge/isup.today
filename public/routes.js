@@ -15,6 +15,9 @@ const paths = [
   [/^\/(watch)$/, ''],
 ];
 
+// Rule export was retired; old links land on the service overview.
+const retired = parts => parts[0] === 'network' && parts[1] === 'rules' ? ['network'] : parts;
+
 export function route() {
   const [hash, query] = location.hash.slice(1).split('?');
   if (hash) {
@@ -26,7 +29,7 @@ export function route() {
       parts[0] = 'services';
       if (!params.has('category') && !params.has('provider')) params.set('category', 'ai');
     }
-    return {parts, params};
+    return {parts: retired(parts), params};
   }
   const pathname = location.pathname.replace(/\/$/, '');
   const params=new URLSearchParams(location.search);
@@ -46,7 +49,7 @@ export function route() {
   }
   for (const [pattern, prefix] of paths) {
     const match = pathname.match(pattern);
-    if (match) return {parts: (prefix + (match[1] || '')).replace(/\/$/, '').split('/'), params};
+    if (match) return {parts: retired((prefix + (match[1] || '')).replace(/\/$/, '').split('/')), params};
   }
   return {parts: pathname ? ['notfound'] : ['cloud'], params};
 }

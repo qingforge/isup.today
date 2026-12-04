@@ -3,7 +3,7 @@ import {serviceProfiles} from './service-profiles.js';
 import {maxPortsPerScan} from './port-groups.js';
 
 export const serviceNames=Object.fromEntries(Object.entries(serviceProfiles).map(([id,profile])=>[id,profile.name]));
-export const sharedTools=new Set(['ip','dns','gdns','whois','bgp','gping','trace','mtr','gtrace','port','scan','http']);
+export const sharedTools=new Set(['ip','dns','gdns','whois','bgp','asn','gping','trace','mtr','gtrace','port','scan','http','ghttp','cdn']);
 export const shareId=/^[a-f0-9]{32}$/;
 const ipv4=/^(?:0|[1-9]\d{0,2})(?:\.(?:0|[1-9]\d{0,2})){3}$/;
 const v4Mask=/^(\d{1,3})\.(\d{1,3})\.x\.x$/;
@@ -53,7 +53,7 @@ function addressEncodedInHost(host) {
 function prepareTarget(input,masked) {
   if (masked && input.targetRedacted===true && input.target==='') return {target:'',targetRedacted:true};
   const target=input.target;
-  if (input.tool==='http') {
+  if (['http','ghttp','cdn'].includes(input.tool)) {
     const maskedAddress=masked && (v4Mask.test(target) || v6Mask.test(target)) && reducedIp(target,true);
     if (maskedAddress) return {target:maskedAddress};
     const url=httpTarget(target);
@@ -68,9 +68,9 @@ function prepareTarget(input,masked) {
   if (extra.length) return null;
   const ip=reducedIp(masked?reverseIp(host.toLowerCase().replace(/\.$/,'')) || host:host,masked);
   if (prefix!==undefined && (!ip || !/^\d{1,3}$/.test(prefix) || Number(prefix)>(host.includes(':')?128:32))) return null;
-  if (!ip && !domain.test(host) && !(input.tool==='bgp' && asn.test(host))) return null;
+  if (!ip && !domain.test(host) && !(['bgp','asn'].includes(input.tool) && asn.test(host))) return null;
   if (masked && !ip && addressEncodedInHost(host)) return {target:'',targetRedacted:true};
-  return {target:ip?ip+(prefix===undefined?'':'/'+prefix):host.toLowerCase()};
+  return {target:ip?ip+(prefix===undefined?'':'/'+prefix):asn.test(host)?host.toUpperCase():host.toLowerCase()};
 }
 
 export function prepareShare(input) {

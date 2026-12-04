@@ -107,20 +107,22 @@ const statusServices = [
     [id,...Object.values(entry.names || {}),new URL(entry.probe).hostname].join(' ')]),
 ];
 const overview = ['checkOverview','#network'];
-const split = [['splitCountry','#split/country','navCountryHint'],['splitMajor','#split/major','navMajorHint'],['rules','#network/rules','navRulesHint']];
+const split = [['splitCountry','#split/country','navCountryHint'],['splitMajor','#split/major','navMajorHint']];
 const hosts = ['hostList','#network/hosts'];
 const mine = [['exit','#mine/exit'],['speed','#mine/speed'],['leaks','#mine/leak'],['device','#mine/device'],['directory','#mine/dir']];
 const tools = [
-  ['navQuery',[['ip','#tools/ip'],['dns','#tools/dns'],['gdns','#tools/gdns'],['whois','#tools/whois'],['bgp','#tools/bgp']]],
+  ['navQuery',[['ip','#tools/ip'],['dns','#tools/dns'],['gdns','#tools/gdns'],['whois','#tools/whois'],['bgp','#tools/bgp'],['asnTool','#tools/asn']]],
   ['navProbes',[['gping','#tools/gping'],['trace','#tools/trace'],['mtr','#tools/mtr'],['gtrace','#tools/gtrace']]],
   ['navPorts',[['port','#tools/port'],['scan','#tools/scan']]],
-  ['navWeb',[['http','#tools/http']]],
+  ['navWeb',[['http','#tools/http'],['ghttp','#tools/ghttp'],['cdn','#tools/cdn']]],
 ];
 const categories = ['assistant','api','cloud','dev'].map(category=>
   ['serviceCategory'+category[0].toUpperCase()+category.slice(1),services.filter(item=>item[3]===category)]);
 const menus = {
-  status: [[null,statusLinks],['navProviders',providers]],
-  checks: [[null,[overview]],['splitNav',split],['navServices',services],['navResources',[hosts]]],
+  // Providers live in the menu, search and the overview's provider list; the tab row stays one line of pages.
+  status: [[null,statusLinks]],
+  // One row of pages: the services are picked on the single-check page itself.
+  checks: [[null,[overview,...split,['singleCheck','#network/claude'],hosts]]],
   mine: [[null,mine]],
   tools,
 };
@@ -232,6 +234,10 @@ function renderNav() {
     }
     for (const item of items) {
       const link = anchor(item);
+      if (item[0]==='singleCheck' && page==='network' && Object.hasOwn(serviceProfiles,sub)) {
+        link.href='#network/'+sub;
+        link.setAttribute('aria-current','page');
+      }
       if ((item[1]===target && !selectedProvider) || (page==='region' && item[0]==='region') ||
         (selectedProvider && item[1]==='#incidents?vendor='+selectedProvider)) link.setAttribute('aria-current','page');
       group.append(link);
@@ -535,9 +541,15 @@ $('openSettings').onclick = ()=>{
   $('settings').querySelector('input:checked')?.focus();
 };
 $('openSearch').onclick = $('footerSearch').onclick = openSearch;
+function showStatusPopover(open) {
+  $('statusPopover').hidden = !open;
+  $('statusInfo').setAttribute('aria-expanded',String(open));
+}
+$('statusInfo').onclick = ()=>showStatusPopover($('statusPopover').hidden);
 for (const trigger of document.querySelectorAll('[data-menu]')) trigger.onclick = ()=>toggleMenu(trigger.dataset.menu);
 document.addEventListener('click', event => {
   if (shownMenu && !event.target.closest('[data-menu], #megaMenu')) toggleMenu(shownMenu);
+  if (!$('statusPopover').hidden && !event.target.closest('.source-info')) showStatusPopover(false);
   const destination = event.target.closest('a[href^="#"]');
   if (destination) {
     $('palette').close();
@@ -552,6 +564,9 @@ document.addEventListener('keydown', event=>{
   } else if (event.key === 'Escape' && $('palette').open) {
     event.preventDefault();
     $('palette').close();
+  } else if (event.key === 'Escape' && !$('statusPopover').hidden) {
+    showStatusPopover(false);
+    $('statusInfo').focus();
   } else if (event.key === 'Escape' && shownMenu) {
     const trigger = document.querySelector('[data-menu="' + shownMenu + '"]');
     toggleMenu(shownMenu);

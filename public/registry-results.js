@@ -1,4 +1,5 @@
 import {t,formatTime} from './shell.js';
+import maps from './map-paths.js';
 
 function node(tag,text,className) {
   const value=document.createElement(tag);
@@ -48,6 +49,35 @@ function expiry(value) {
     .format(days<0?Math.floor(days):Math.ceil(days),'day');
   return base+' · '+relative;
 }
+// Registration lifecycle: created → today → expiry on one track, with the last change marked.
+function lifecycle(created,updated,expires) {
+  const start=Date.parse(created), end=Date.parse(expires), now=Date.now();
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end<=start) return null;
+  const at=value=>Math.max(0,Math.min(100,(value-start)/(end-start)*100));
+  const figure=node('figure',null,'registry-lifecycle');
+  const track=node('div',null,'lifecycle-track');
+  track.setAttribute('aria-hidden','true');
+  const elapsed=node('span',null,'lifecycle-elapsed');
+  elapsed.style.width=at(now)+'%';
+  track.append(elapsed);
+  const marks=[[now,'now']];
+  if (Number.isFinite(Date.parse(updated))) marks.unshift([Date.parse(updated),'updated']);
+  for (const [value,kind] of marks) {
+    const mark=node('i',null,'lifecycle-mark');
+    mark.dataset.mark=kind;
+    mark.style.left=at(value)+'%';
+    track.append(mark);
+  }
+  const years=Math.floor((now-start)/(365.25*86400000));
+  const days=Math.ceil((end-now)/86400000);
+  const labels=node('figcaption',null,'lifecycle-labels');
+  labels.append(node('span',t('registryCreated')+' · '+time(created)),
+    node('strong',[t('registryAge',{n:years}),days<0?t('registryLapsed'):t('registryRemaining',{n:days})].join(' · ')),
+    node('span',t('registryExpiry')+' · '+time(expires)));
+  figure.dataset.state=days<0?'expired':days<=30?'soon':'ok';
+  figure.append(track,labels);
+  return figure;
+}
 function registration(payload) {
   const {record,source,target:official}=payload;
   const entities=array(record.entities);
@@ -63,7 +93,10 @@ function registration(payload) {
     [item?.name?.type,item?.prePath,item?.postPath].some(value=>typeof value==='string' && /registrant/i.test(value)));
   const hasRegistrant=entities.some(entity=>array(entity?.roles).includes('registrant'));
   const panel=node('section',null,'registry-panel');
-  panel.append(title(record.ldhName.toLowerCase(),[badge(t('registryRegistered'),'operational')]),rows([
+  panel.append(title(record.ldhName.toLowerCase(),[badge(t('registryRegistered'),'operational')]));
+  const timeline=lifecycle(eventDate('registration'),eventDate('last changed'),eventDate('expiration'));
+  if (timeline) panel.append(timeline);
+  panel.append(rows([
     ['registryRegistrar',[registrarName,registrarID ? 'IANA '+registrarID:''].filter(Boolean).join(' · ')],
     ['registryCreated',time(eventDate('registration'))],['registryExpiry',expiry(eventDate('expiration'))],
     ['registryUpdated',time(eventDate('last changed'))],['serviceState',status],
@@ -88,6 +121,69 @@ function lines(entries,makeLine) {
     result.append(item);
   }
   return result;
+}
+// Sampled AS paths drawn as one graph: collectors' neighbours on the left, the origin on the right.
+const svgNS='http://www.w3.org/2000/svg';
+function svg(tag,attributes) {
+  const element=document.createElementNS(svgNS,tag);
+  for (const [key,value] of Object.entries(attributes)) element.setAttribute(key,value);
+  return element;
+}
+function pathGraph(samples) {
+  const paths=samples.map(sample=>array(sample.path).filter(asn=>Number.isInteger(Number(asn))).map(String))
+    .map(path=>path.filter((asn,index)=>asn!==path[index-1])).filter(path=>path.length>1);
+  if (!paths.length) return null;
+  const distance=new Map();
+  for (const path of paths) path.forEach((asn,index)=>{
+    const fromOrigin=path.length-1-index;
+    if (!distance.has(asn) || fromOrigin<distance.get(asn)) distance.set(asn,fromOrigin);
+  });
+  const depth=Math.max(...distance.values());
+  const columns=Array.from({length:depth+1},()=>[]);
+  for (const [asn,d] of distance) columns[d].push(asn);
+  // Each column follows the order of the column nearer the origin, so edges cross as little as possible.
+  const next=new Map();
+  for (const path of paths) path.slice(0,-1).forEach((asn,index)=>{
+    if (!next.has(asn)) next.set(asn,new Set());
+    next.get(asn).add(path[index+1]);
+  });
+  for (let d=1;d<=depth;d++) {
+    const order=new Map(columns[d-1].map((asn,index)=>[asn,index]));
+    const weight=asn=>{
+      const ranks=[...(next.get(asn) || [])].map(hop=>order.get(hop)).filter(Number.isFinite);
+      return ranks.length?ranks.reduce((sum,rank)=>sum+rank,0)/ranks.length:Infinity;
+    };
+    columns[d].sort((a,b)=>weight(a)-weight(b));
+  }
+  const rows=Math.max(...columns.map(column=>column.length));
+  const [w,h,gapX,gapY]=[92,26,48,12];
+  const width=(depth+1)*w+depth*gapX, height=rows*h+(rows-1)*gapY;
+  const place=new Map();
+  for (const [d,column] of columns.entries()) column.forEach((asn,index)=>{
+    const x=(depth-d)*(w+gapX);
+    const y=(height-(column.length*h+(column.length-1)*gapY))/2+index*(h+gapY);
+    place.set(asn,[x,y]);
+  });
+  const graph=svg('svg',{viewBox:`-2 -2 ${width+4} ${height+4}`,role:'img','aria-label':t('bgpPathGraph')});
+  graph.style.maxWidth=width+'px';
+  const edges=new Set();
+  for (const path of paths) for (let i=1;i<path.length;i++) edges.add(path[i-1]+'>'+path[i]);
+  for (const edge of edges) {
+    const [[x1,y1],[x2,y2]]=edge.split('>').map(asn=>place.get(asn));
+    const [ax,ay,bx,by]=x1<x2?[x1+w,y1+h/2,x2,y2+h/2]:[x1,y1+h/2,x2+w,y2+h/2];
+    const mid=(ax+bx)/2;
+    graph.append(svg('path',{d:`M${ax},${ay}C${mid},${ay} ${mid},${by} ${bx},${by}`,class:'bgp-edge'}));
+  }
+  for (const [asn,[x,y]] of place) {
+    const link=svg('a',{href:'#tools/bgp?target=AS'+asn,class:'bgp-node','data-origin':String(distance.get(asn)===0)});
+    const label=svg('text',{x:x+w/2,y:y+h/2+4,'text-anchor':'middle'});
+    label.textContent='AS'+asn;
+    link.append(svg('rect',{x,y,width:w,height:h,rx:7}),label);
+    graph.append(link);
+  }
+  const figure=node('figure',null,'bgp-graph');
+  figure.append(graph,node('figcaption',t('bgpPathGraphNote',{n:paths.length})));
+  return figure;
 }
 function routing(data) {
   const panel=node('section',null,'registry-panel');
@@ -131,7 +227,10 @@ function routing(data) {
     ...(asnQuery?[]:[['bgpVisibility',visibility.join(' · ')]]),
     ['bgpNeighbors',upstreams],...(asnQuery?[]:[['bgpPaths',paths]]),['bgpAnnounced',announcements],
     ...(Number.isFinite(Date.parse(data.observedAt))?[['bgpObservedAt',formatTime(data.observedAt,{dateStyle:'medium',timeStyle:'short'})]]:[]),
-  ]),node('p',t('bgpEvidence'),'tool-result-note'),dataLink('RIPEstat ↗','https://stat.ripe.net/'+encodeURIComponent(data.prefix || data.resource)));
+  ]));
+  const graph=asnQuery?null:pathGraph(array(data.paths));
+  if (graph) panel.querySelector('.registry-rows').before(graph);
+  panel.append(node('p',t('bgpEvidence'),'tool-result-note'),dataLink('RIPEstat ↗','https://stat.ripe.net/'+encodeURIComponent(data.prefix || data.resource)));
   if (data.errors?.length) panel.append(node('p',t('bgpPartial'),'tool-result-note'));
   if (data.origins?.length>data.originInfo?.length) panel.append(node('p',t('bgpLimited',{n:data.originInfo.length,total:data.origins.length}),'tool-result-note'));
   return panel;
@@ -160,4 +259,103 @@ export async function lookupRegistry(target,signal,report) {
   };
   report.registry={kind,target,payload,elapsed};
   return registryResult(report.registry);
+}
+
+// ASN distribution: where an AS's announced prefixes are, by city, from RIPEstat's GeoLite view of its announcements.
+const ripestat=(endpoint,resource,signal)=>fetch('https://stat.ripe.net/data/'+endpoint+'/data.json?'+
+  new URLSearchParams({resource,sourceapp:'isup-today'}),{signal,credentials:'omit',referrerPolicy:'no-referrer'})
+  .then(response=>response.ok?response.json():null).then(body=>body?.status==='ok'?body.data:null);
+export function asnTarget(raw) {
+  const match=String(raw || '').trim().match(/^(?:AS)?([1-9]\d{0,9})$/i);
+  return match && Number(match[1])<=4294967295?'AS'+match[1]:null;
+}
+function addressCount(prefix) {
+  const [ip,length]=prefix.split('/');
+  const bits=(ip.includes(':')?128:32)-Number(length);
+  return ip.includes(':')?0:2**Math.max(0,bits);
+}
+export function summarizeAsn(data) {
+  const cities=new Map();
+  let v4=0,v6=0,addresses=0;
+  for (const item of array(data?.located_resources)) {
+    if (typeof item?.resource!=='string') continue;
+    if (item.resource.includes(':')) v6++; else v4++;
+    for (const location of array(item.locations)) {
+      if (!Number.isFinite(location?.latitude) || !Number.isFinite(location?.longitude)) continue;
+      const key=[location.country || '',location.city || '',location.latitude.toFixed(1),location.longitude.toFixed(1)].join('|');
+      if (!cities.has(key)) cities.set(key,{country:location.country || '',city:location.city || '',lat:location.latitude,lon:location.longitude,prefixes:[],addresses:0});
+      const city=cities.get(key);
+      city.prefixes.push(item.resource);
+      const share=Number.isFinite(location.covered_percentage)?location.covered_percentage/100:1;
+      const counted=addressCount(item.resource)*share;
+      city.addresses+=counted;
+      addresses+=counted;
+    }
+  }
+  return {v4,v6,addresses:Math.round(addresses),cities:[...cities.values()].sort((a,b)=>b.prefixes.length-a.prefixes.length || b.addresses-a.addresses)};
+}
+export function asnDistributionResult({target,payload,elapsed}) {
+  const summary=node('span',null,'probe-result-label');
+  summary.append(badge(t(payload.cities.length?'registryFinished':'asnNoPrefixes'),payload.cities.length?'operational':'unknown'),
+    node('span',t('probeElapsed',{n:(elapsed/1000).toFixed(1)})));
+  const panel=node('section',null,'registry-panel asn-distribution');
+  const countryName=code=>code?new Intl.DisplayNames([document.documentElement.lang],{type:'region',fallback:'code'}).of(code):'';
+  const placeName=city=>[city.city,countryName(city.country)].filter(Boolean).join(' · ') || t('probeUnknownPlace');
+  const top=payload.cities[0];
+  panel.append(title(target,payload.holder?[badge(payload.holder,'unknown')]:[]));
+  const counts=new Intl.NumberFormat(document.documentElement.lang,{notation:'compact',maximumFractionDigits:1});
+  const stats=node('dl',null,'probe-stats');
+  for (const [label,value] of [[t('asnV4Prefixes'),payload.v4],[t('asnV6Prefixes'),payload.v6],
+    [t('asnV4Addresses'),counts.format(payload.addresses)],[t('asnTopPlace'),top?placeName(top):'—']]) {
+    const box=node('div');
+    box.append(node('dt',label),node('dd',String(value)));
+    stats.append(box);
+  }
+  panel.append(stats);
+  if (payload.cities.length) {
+    // Circles grow with the square root of the prefix count, so area tracks the count.
+    const figure=node('figure',null,'probe-map asn-map');
+    const map=svg('svg',{viewBox:'0 0 1000 378',role:'img','aria-label':t('asnMap',{asn:target})});
+    for (const dots of Object.values(maps)) map.append(svg('path',{d:dots}));
+    const most=top.prefixes.length;
+    for (const city of payload.cities.slice(0,60).reverse()) {
+      const x=(city.lon+180)*1000/360, y=(80-city.lat)*378/136;
+      if (x<0 || x>1000 || y<0 || y>378) continue;
+      const mark=svg('g',{});
+      const label=svg('title',{});
+      label.textContent=placeName(city)+' · '+t('asnPrefixCount',{n:city.prefixes.length});
+      mark.append(label,svg('circle',{cx:x,cy:y,r:3+Math.sqrt(city.prefixes.length/most)*16,class:'asn-bubble'}));
+      map.append(mark);
+    }
+    figure.append(map,node('figcaption',t('asnMapNote'),'probe-map-legend'));
+    panel.append(figure);
+    const list=node('ul',null,'probe-node-list asn-city-list');
+    for (const city of payload.cities.slice(0,15)) {
+      const item=node('li');
+      const bar=node('span',null,'probe-node-bar');
+      bar.style.setProperty('--share',city.prefixes.length/most*100+'%');
+      bar.setAttribute('aria-hidden','true');
+      item.append(node('span',placeName(city)),node('code',city.prefixes.slice(0,2).join(' · ')),bar,
+        node('small',t('asnPrefixCount',{n:city.prefixes.length})));
+      list.append(item);
+    }
+    panel.append(list);
+    if (payload.cities.length>15) panel.append(node('p',t('asnMorePlaces',{n:payload.cities.length-15}),'tool-result-note'));
+  }
+  panel.append(node('p',t('asnNote'),'tool-result-note'),
+    dataLink('RIPEstat ↗','https://stat.ripe.net/'+encodeURIComponent(target)));
+  return [summary,panel];
+}
+export async function lookupAsnDistribution(raw,signal,report) {
+  const target=asnTarget(raw);
+  if (!target) throw Error(t('asnInvalid'));
+  const start=performance.now();
+  const [located,overview]=await Promise.all([ripestat('maxmind-geo-lite-announced-by-as',target,signal),
+    ripestat('as-overview',target,signal).catch(()=>null)]);
+  if (!located) throw Error(t('registryUnavailable'));
+  const payload={...summarizeAsn(located),holder:typeof overview?.holder==='string'?overview.holder:''};
+  const elapsed=Math.round(performance.now()-start);
+  report.metrics={samples:Math.min(64,payload.cities.length),originAsn:target,elapsed};
+  report.asn={target,payload,elapsed};
+  return asnDistributionResult(report.asn);
 }
