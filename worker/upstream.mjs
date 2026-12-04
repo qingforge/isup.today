@@ -23,7 +23,6 @@ const providerNames = {
   digitalocean:/DigitalOcean/i,
   linode:/\bLinode\b|Akamai Cloud|Akamai Connected Cloud/i,
   ovhcloud:/\bOVH(?:cloud)?\b/i,
-  vultr:/\bVultr\b/i,
 };
 const regionCodes = {
   aws:/\b(?:us|eu|ap|me|sa|ca|af|il|mx)-(?:north|south|east|west|central|northeast|southeast|northwest|southwest)-\d{1,2}\b/gi,

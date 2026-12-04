@@ -52,6 +52,25 @@ export async function readCloudSources(db,now=Date.now()) {
   }
 }
 
+// For /api/health: when each provider was last fetched and tried, and why its last try failed, if it did. Read without
+// the payloads.
+export async function cloudSourceHealth(db,now=Date.now()) {
+  try {
+    const {results} = await db.prepare('SELECT id,fetched_at,attempted_at,error FROM cloud_sources').all();
+    return Object.keys(adapters).map(id=>{
+      const row = (results || []).find(entry=>entry.id===id);
+      if (!row) return {id,state:'waiting'};
+      // A provider never fetched has no fetched_at (and now - null would read as a recent fetch).
+      const age = row.fetched_at ? now - row.fetched_at : Infinity;
+      const state = age > keepFor ? 'unavailable' : age <= freshFor ? 'fresh' : 'stale';
+      return {id,state,...(row.fetched_at ? {fetchedAt:new Date(row.fetched_at).toISOString()} : {}),
+        attemptedAt:new Date(row.attempted_at).toISOString(),...(row.error ? {error:row.error} : {})};
+    });
+  } catch {
+    return null;
+  }
+}
+
 // One scheduled refresh. Returns the refreshed sources, so the caller can record alerts without reading them back.
 export async function refreshCloudSources(db,{now=Date.now(),budget=44,maxProviders=7,fetcher=fetch,ids=Object.keys(adapters)}={}) {
   const previous = new Map((await rows(db)).map(row=>[row.id,row]));

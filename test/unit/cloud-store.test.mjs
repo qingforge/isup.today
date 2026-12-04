@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {freshFor, keepFor, readCloudSources, refreshCloudSources, sourceFromRow} from '../../worker/cloud-store.mjs';
+import {cloudSourceHealth, freshFor, keepFor, readCloudSources, refreshCloudSources, sourceFromRow} from '../../worker/cloud-store.mjs';
 import {adapterCosts, adapters} from '../../worker/sources.mjs';
 
 // Enough of D1 for cloud_sources, counting statements and batches as subrequests.
@@ -83,4 +83,17 @@ test('the */2 cron refreshes clouds inside the subrequest limit, with and withou
       globalThis.fetch = original;
     }
   }
+});
+
+test('/api/health shows when each provider was last fetched and tried, and why a failing one failed', async () => {
+  const db = fakeD1();
+  await db.prepare('CREATE TABLE cloud_sources').run();
+  db.rows.set('aws', {id: 'aws', fetched_at: 1000, attempted_at: 1000, payload: '{}', error: null});
+  db.rows.set('oracle', {id: 'oracle', fetched_at: null, attempted_at: 2000, payload: null, error: 'HTTP 403'});
+  const health = await cloudSourceHealth(db, 2000);
+  assert.deepEqual(health.find(entry => entry.id === 'aws'), {id: 'aws', state: 'fresh', fetchedAt: new Date(1000).toISOString(), attemptedAt: new Date(1000).toISOString()});
+  assert.deepEqual(health.find(entry => entry.id === 'oracle'), {id: 'oracle', state: 'unavailable', attemptedAt: new Date(2000).toISOString(), error: 'HTTP 403'});
+  assert.equal(health.find(entry => entry.id === 'gcp').state, 'waiting', 'never tried');
+  assert.equal(health.length, Object.keys(adapters).length);
+  assert.equal(await cloudSourceHealth({prepare() { throw Error('D1 down'); }}), null);
 });

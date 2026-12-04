@@ -12,12 +12,12 @@ export const origin = 'https://isup.today';
 const site = 'isup.today';
 
 const meta = {
-  cloud: {zh: {title: '全球云服务状态', description: 'AWS、Azure、Google Cloud、Cloudflare、阿里云、腾讯云、Oracle、华为云、DigitalOcean、Akamai、OVHcloud、Vultr 十二家云厂商的官方状态、事件与区域影响一页看全。'},
-    en: {title: 'Global cloud status', description: 'Official status, incidents and regional impact for twelve cloud providers: AWS, Azure, Google Cloud, Cloudflare, Alibaba Cloud, Tencent Cloud, Oracle, Huawei Cloud, DigitalOcean, Akamai, OVHcloud and Vultr.'},
-    es: {title: 'Estado global de la nube', description: 'Estado oficial, incidentes e impacto regional de doce proveedores de nube: AWS, Azure, Google Cloud, Cloudflare, Alibaba Cloud, Tencent Cloud, Oracle, Huawei Cloud, DigitalOcean, Akamai, OVHcloud y Vultr.'}},
-  incidents: {zh: {title: '云服务事件', description: '按厂商、区域和时间筛选十二家云厂商公开通报的事件。'},
-    en: {title: 'Cloud incidents', description: 'Filter public incident reports from twelve cloud providers by vendor, region and time.'},
-    es: {title: 'Incidentes en la nube', description: 'Filtra por proveedor, región y fecha los incidentes publicados por doce proveedores de nube.'}},
+  cloud: {zh: {title: '全球云服务状态', description: 'AWS、Azure、Google Cloud、Cloudflare、阿里云、腾讯云、Oracle、华为云、DigitalOcean、Akamai、OVHcloud 十一家云厂商的官方状态、事件与区域影响一页看全。'},
+    en: {title: 'Global cloud status', description: 'Official status, incidents and regional impact for eleven cloud providers: AWS, Azure, Google Cloud, Cloudflare, Alibaba Cloud, Tencent Cloud, Oracle, Huawei Cloud, DigitalOcean, Akamai and OVHcloud.'},
+    es: {title: 'Estado global de la nube', description: 'Estado oficial, incidentes e impacto regional de once proveedores de nube: AWS, Azure, Google Cloud, Cloudflare, Alibaba Cloud, Tencent Cloud, Oracle, Huawei Cloud, DigitalOcean, Akamai y OVHcloud.'}},
+  incidents: {zh: {title: '云服务事件', description: '按厂商、区域和时间筛选十一家云厂商公开通报的事件。'},
+    en: {title: 'Cloud incidents', description: 'Filter public incident reports from eleven cloud providers by vendor, region and time.'},
+    es: {title: 'Incidentes en la nube', description: 'Filtra por proveedor, región y fecha los incidentes publicados por once proveedores de nube.'}},
   incident: {zh: {title: '事件详情', description: '云厂商公开通报的事件详情与时间线。'},
     en: {title: 'Incident', description: 'Details and timeline of a public cloud incident report.'},
     es: {title: 'Incidente', description: 'Detalles y cronología de un incidente publicado por un proveedor de nube.'}},
