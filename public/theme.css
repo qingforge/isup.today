@@ -159,11 +159,11 @@
   .device-card .detail-metrics { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:36px; }
   .device-card .detail-metrics > div:nth-last-child(2):nth-child(odd) { border-bottom:0; }
 }
-/* Tool links carry a monochrome icon in the text color. */
+/* Tool links carry an icon; its color comes from the colored-navigation block at the end. */
 :is(.tool-menu, .shell-sub) a[href^="#tools/"] { display:inline-flex; align-items:center; gap:7px; }
 .tool-menu a img { display:none; }
 :is(.tool-menu, .shell-sub) a[href^="#tools/"]::before {
-  content:""; flex:none; width:16px; height:16px; background:currentColor;
+  content:""; flex:none; width:16px; height:16px; background:var(--tool-color,currentColor);
   -webkit-mask:var(--tool-icon) center/contain no-repeat; mask:var(--tool-icon) center/contain no-repeat;
 }
 :is(.tool-menu, .shell-sub) a[href="#tools/ip"] { --tool-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 21s-6-5.3-6-11a6 6 0 0 1 12 0c0 5.7-6 11-6 11Zm0-8.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z'/%3E%3C/svg%3E"); }
@@ -261,14 +261,11 @@ a { color:var(--accent); text-underline-offset:3px; }
 /* Header: one quiet bar. Sections are told apart by position and label, not by color. */
 .site-header { background:color-mix(in srgb,var(--nav) 88%,transparent); backdrop-filter:saturate(1.4) blur(12px); -webkit-backdrop-filter:saturate(1.4) blur(12px); border-bottom:1px solid var(--line); }
 .brand { color:var(--ink); text-decoration:none; }
-#brandGradient stop { stop-color:var(--ink); }
-.brand-mark-pulse { stroke:var(--page); }
-.global-nav { border:0; background:none; padding:0; gap:2px; }
-.nav-group { border-radius:8px; color:var(--muted); }
-.nav-group:hover { color:var(--ink); background:var(--soft); }
-.nav-group:has([aria-current]) { background:var(--soft); color:var(--ink); box-shadow:none; }
+.global-nav { border:1px solid var(--line); background:var(--panel); padding:2px; gap:2px; border-radius:999px; }
+.nav-group { border-radius:999px; }
+.nav-group:not(:has([aria-current])):hover { background:color-mix(in srgb,var(--nav-color) 12%,transparent); }
 .nav-group:has([aria-current]) a { font-weight:650; }
-.global-nav a, .global-nav a[aria-current] { padding:7px 4px 7px 10px; border-radius:8px; font-size:.84rem; }
+.global-nav a, .global-nav a[aria-current] { padding:6px 4px 6px 12px; border-radius:999px; font-size:.84rem; }
 .shell-button { background:transparent; border-color:var(--line); border-radius:8px; }
 .shell-button:hover { background:var(--soft); color:var(--ink); }
 #openSearch { background:var(--soft); border-color:transparent; }
@@ -281,12 +278,12 @@ a { color:var(--accent); text-underline-offset:3px; }
 .shell-sub a { position:relative; padding:10px 9px; border-radius:0; color:var(--muted); font-weight:550; background:none; }
 .shell-sub a:hover { color:var(--ink); background:none; }
 .shell-sub a[aria-current] { color:var(--ink); font-weight:650; background:none; }
-.shell-sub a[aria-current]::after { content:""; position:absolute; inset-inline:9px; bottom:0; height:2px; border-radius:2px 2px 0 0; background:var(--accent); }
+.shell-sub a[aria-current]::after { content:""; position:absolute; inset-inline:9px; bottom:0; height:2px; border-radius:2px 2px 0 0; background:var(--section); }
 .subnav-group + .subnav-group { border-inline-start:1px solid var(--line); margin-inline-start:6px; padding-inline-start:6px; }
 .nav-group-label { color:var(--faint); font-size:.7rem; font-weight:600; letter-spacing:.02em; }
 .shell-mega { background:var(--panel); border-bottom:1px solid var(--line); box-shadow:0 18px 40px -24px rgb(0 0 0 / .35); }
 #bottomNav { background:color-mix(in srgb,var(--nav) 94%,transparent); backdrop-filter:blur(12px); }
-#bottomNav a[aria-current] { color:var(--accent); font-weight:650; }
+
 
 /* Page heading: eyebrow, title, one line of context. No icon tiles, no gradient text. */
 .eyebrow { color:var(--muted); font-size:.75rem; font-weight:600; letter-spacing:.01em; text-transform:none; }
@@ -338,3 +335,46 @@ a { color:var(--accent); text-underline-offset:3px; }
 @media (min-width:641px) { .shell-sub .nav-group-label { display:none; } }
 /* The section tabs above already switch these panes; a second tab row repeated them. The links stay for the router. */
 #networkView .section-tabs { display:none; }
+
+/* Colored navigation. Each top-level section keeps its own hue, in the navigation only: the active section is a
+ * gradient pill, the others are tinted text, and the section tabs, bottom tab bar and tool icons follow. Page content
+ * keeps the status-only rule above. */
+:root[data-section="status"] { --section:var(--blue); }
+:root[data-section="checks"] { --section:var(--teal); }
+:root[data-section="mine"] { --section:var(--violet); }
+:root[data-section="tools"] { --section:var(--indigo); }
+:root[data-section="about"] { --section:var(--cyan); }
+:root[data-section="watch"] { --section:var(--orange); }
+.nav-group:has(a[data-nav="status"]) { --nav-color:var(--blue); }
+.nav-group:has(a[data-nav="checks"]) { --nav-color:var(--teal); }
+.nav-group:has(a[data-nav="mine"]) { --nav-color:var(--violet); }
+.nav-group:has(a[data-nav="tools"]) { --nav-color:var(--indigo); }
+.nav-group { color:var(--nav-color); }
+.nav-group:has([aria-current]) {
+  background:linear-gradient(135deg,var(--nav-color),color-mix(in srgb,var(--nav-color) 70%,var(--violet)));
+  color:#fff; box-shadow:0 2px 10px color-mix(in srgb,var(--nav-color) 30%,transparent);
+}
+:root[data-theme="dark"] .nav-group:has([aria-current]) { color:#0b1020; }
+@media (prefers-color-scheme: dark) { :root[data-theme="system"] .nav-group:has([aria-current]) { color:#0b1020; } }
+#bottomNav a[href="#cloud"] svg { color:var(--blue); }
+#bottomNav a[href="#network"] svg { color:var(--teal); }
+#bottomNav a[href="#mine/exit"] svg { color:var(--violet); }
+#bottomNav a[href="#tools"] svg { color:var(--indigo); }
+#bottomNav a[href="#watch"] svg { color:var(--orange); }
+#bottomNav a:not([aria-current]) svg { opacity:.75; }
+#bottomNav a[aria-current] { color:var(--section); font-weight:700; }
+#openSearch svg { color:var(--indigo); }
+button:has(> svg use[href="#shell-watch"]) svg, #watchLink svg { color:var(--amber); }
+.tool-menu a[aria-current] { color:var(--tool-color,var(--section)); background:color-mix(in srgb,var(--tool-color,var(--section)) 10%,var(--panel)); }
+:is(.tool-menu, .shell-sub) a[href="#tools/ip"] { --tool-color:var(--blue); }
+:is(.tool-menu, .shell-sub) a[href="#tools/dns"] { --tool-color:var(--indigo); }
+:is(.tool-menu, .shell-sub) a[href="#tools/gdns"] { --tool-color:var(--cyan); }
+:is(.tool-menu, .shell-sub) a[href="#tools/whois"] { --tool-color:var(--violet); }
+:is(.tool-menu, .shell-sub) a[href="#tools/bgp"] { --tool-color:var(--rose); }
+:is(.tool-menu, .shell-sub) a[href="#tools/gping"] { --tool-color:var(--teal); }
+:is(.tool-menu, .shell-sub) a[href="#tools/trace"] { --tool-color:var(--green); }
+:is(.tool-menu, .shell-sub) a[href="#tools/mtr"] { --tool-color:var(--teal); }
+:is(.tool-menu, .shell-sub) a[href="#tools/gtrace"] { --tool-color:var(--green); }
+:is(.tool-menu, .shell-sub) a[href="#tools/port"] { --tool-color:var(--orange); }
+:is(.tool-menu, .shell-sub) a[href="#tools/scan"] { --tool-color:var(--amber); }
+:is(.tool-menu, .shell-sub) a[href="#tools/http"] { --tool-color:var(--violet); }
