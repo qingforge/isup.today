@@ -37,3 +37,12 @@ test('global HTTP and CDN checks ask one probe per area; CDN only needs headers'
   assert.equal(measurementBody({kind: 'ghttp', target: 'http://localhost/'}), null);
   assert.equal(measurementBody({kind: 'cdn', target: 'example.com', scope: 'mars'}), null);
 });
+
+test('the port check asks one probe per region when given an area', () => {
+  const body = measurementBody({kind: 'port', target: 'example.com', port: 443, scope: 'world'}, 'NA');
+  assert.deepEqual(body.measurementOptions, {protocol: 'TCP', packets: 3, port: 443});
+  assert.ok(body.locations.length > 1);
+  assert.ok(body.locations.every(location => location.limit === 1));
+  assert.deepEqual(measurementBody({kind: 'port', target: 'example.com', port: 443, scope: 'DE'}, 'NA').locations, [{country: 'DE', limit: 1}]);
+  assert.equal(measurementBody({kind: 'port', target: 'example.com', port: 443, scope: 'mars'}), null);
+});

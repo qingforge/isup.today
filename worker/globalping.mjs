@@ -51,7 +51,8 @@ export function measurementBody(input,visitorContinent) {
   if (webKinds.has(kind) && !url) return null;
   const target=measurementTarget(url?.hostname ?? input.target,kind==='gdns');
   if (!target) return null;
-  const global=['gping','gdns','gtrace','ghttp','cdn'].includes(kind);
+  // The port check is single-probe unless asked for an area; then one probe per region, like the global tools.
+  const global=['gping','gdns','gtrace','ghttp','cdn'].includes(kind) || (kind==='port' && Object.hasOwn(areas,input.scope || ''));
   const requested=global?areas[input.scope || 'world']:null;
   if (global && !Array.isArray(requested)) return null;
   if (!global && input.scope && !countries.has(input.scope)) return null;

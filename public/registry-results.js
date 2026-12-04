@@ -282,6 +282,8 @@ export function summarizeAsn(data) {
     if (item.resource.includes(':')) v6++; else v4++;
     for (const location of array(item.locations)) {
       if (!Number.isFinite(location?.latitude) || !Number.isFinite(location?.longitude)) continue;
+      // Unplaced prefixes come back as country "?" at 0,0.
+      if (location.country==='?' || (location.latitude===0 && location.longitude===0)) continue;
       const key=[location.country || '',location.city || '',location.latitude.toFixed(1),location.longitude.toFixed(1)].join('|');
       if (!cities.has(key)) cities.set(key,{country:location.country || '',city:location.city || '',lat:location.latitude,lon:location.longitude,prefixes:[],addresses:0});
       const city=cities.get(key);
@@ -299,7 +301,9 @@ export function asnDistributionResult({target,payload,elapsed}) {
   summary.append(badge(t(payload.cities.length?'registryFinished':'asnNoPrefixes'),payload.cities.length?'operational':'unknown'),
     node('span',t('probeElapsed',{n:(elapsed/1000).toFixed(1)})));
   const panel=node('section',null,'registry-panel asn-distribution');
-  const countryName=code=>code?new Intl.DisplayNames([document.documentElement.lang],{type:'region',fallback:'code'}).of(code):'';
+  const regions=new Intl.DisplayNames([document.documentElement.lang],{type:'region',fallback:'code'});
+  // GeoLite leaves some prefixes unplaced ("?"); DisplayNames throws on anything but a region code.
+  const countryName=code=>/^[A-Z]{2}$/i.test(code || '')?regions.of(code.toUpperCase()):'';
   const placeName=city=>[city.city,countryName(city.country)].filter(Boolean).join(' · ') || t('probeUnknownPlace');
   const top=payload.cities[0];
   panel.append(title(target,payload.holder?[badge(payload.holder,'unknown')]:[]));

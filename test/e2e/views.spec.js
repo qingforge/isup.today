@@ -138,7 +138,9 @@ test('global DNS lists the nodes each region resolves to, with their operator an
 const webProbes = [['Los Angeles', 'US', 34.05, -118.24, 'LAX', [2, 2, 6, 20, 4]], ['Tokyo', 'JP', 35.7, 139.7, 'NRT', [8, 104, 106, 110, 14]],
   ['Johannesburg', 'ZA', -26.2, 28, 'JNB', null]];
 const webMeasurement = method => ({id: 'w1', type: 'http', status: 'finished', target: 'example.com',
-  createdAt: '2026-11-26T05:00:00Z', updatedAt: '2026-11-26T05:00:05Z', measurementOptions: {protocol: 'HTTPS', request: {method, path: '/'}},
+  // Globalping's result does not echo the request options for HTTP measurements; the CDN mock leaves them out as it does.
+  createdAt: '2026-11-26T05:00:00Z', updatedAt: '2026-11-26T05:00:05Z',
+  ...(method === 'GET' ? {measurementOptions: {protocol: 'HTTPS', request: {method, path: '/'}}} : {}),
   results: webProbes.map(([city, country, latitude, longitude, code, p]) => ({probe: {city, country, latitude, longitude, network: 'ISP', asn: 64500},
     result: p ? {status: 'finished', statusCode: 200, statusCodeName: 'OK', resolvedAddress: '104.16.1.1',
       headers: {'cf-ray': '8f1c2a3b4c5d6e7f-' + code, server: 'cloudflare'},
@@ -189,7 +191,9 @@ test('ASN distribution maps an operator\'s announced prefixes by place', async (
     {resource: '1.1.1.0/24', locations: [{country: 'US', city: 'San Francisco', latitude: 37.77, longitude: -122.4, covered_percentage: 100}]},
     {resource: '104.16.0.0/13', locations: [{country: 'US', city: 'San Francisco', latitude: 37.77, longitude: -122.4, covered_percentage: 80},
       {country: 'DE', city: 'Frankfurt', latitude: 50.1, longitude: 8.7, covered_percentage: 20}]},
-    {resource: '2606:4700::/32', locations: [{country: 'US', city: 'San Francisco', latitude: 37.77, longitude: -122.4, covered_percentage: 100}]}]}}}));
+    {resource: '2606:4700::/32', locations: [{country: 'US', city: 'San Francisco', latitude: 37.77, longitude: -122.4, covered_percentage: 100}]},
+    // GeoLite leaves some prefixes unplaced.
+    {resource: '1.0.0.0/24', locations: [{country: '?', city: '', latitude: 0, longitude: 0, covered_percentage: 0.02}]}]}}}));
   await page.route(/stat\.ripe\.net\/data\/as-overview/, route => route.fulfill({json: {status: 'ok', data: {holder: 'CLOUDFLARENET - Cloudflare, Inc.'}}}));
   await page.goto('/#tools/asn?target=13335');
   const map = page.locator('.asn-map');
@@ -197,4 +201,65 @@ test('ASN distribution maps an operator\'s announced prefixes by place', async (
   await expect(map.locator('circle.asn-bubble')).toHaveCount(2);
   await expect(page.locator('.tool-workbench')).toContainText('CLOUDFLARENET');
   await expect(page.locator('.asn-city-list li').first()).toContainText('San Francisco');
+});
+
+test('DNS lookup draws the CNAME chain to the addresses', async ({page}) => {
+  await page.route(/cloudflare-dns\.com/, route => {
+    const type = new URL(route.request().url()).searchParams.get('type');
+    const Answer = type === 'A' ? [{name: 'www.example.com', type: 5, TTL: 3600, data: 'edge.example.net.'},
+      {name: 'edge.example.net', type: 5, TTL: 300, data: 'e1.cdn.example.net.'},
+      {name: 'e1.cdn.example.net', type: 1, TTL: 60, data: '192.0.2.10'}, {name: 'e1.cdn.example.net', type: 1, TTL: 60, data: '192.0.2.11'}] : [];
+    route.fulfill({json: {Status: 0, AD: false, Answer}});
+  });
+  await page.goto('/#tools/dns');
+  await page.fill('#toolTarget', 'www.example.com');
+  await page.click('#measureSubmit');
+  const steps = page.locator('.dns-chain li');
+  await expect(steps).toHaveCount(4, {timeout: 15000});
+  await expect(page.locator('.dns-chain h3')).toContainText('2');
+  await expect(steps.nth(1)).toContainText('edge.example.net');
+  await expect(steps.last()).toHaveAttribute('data-step', 'answer');
+  await expect(steps.last()).toContainText('192.0.2.11');
+});
+
+test('global DNS draws a line from each probe to where its answer sits', async ({page}) => {
+  await page.route('**/api/tools/probes', route => route.fulfill({json: {id: 'dns2'}}));
+  await page.route('**/api/tools/probes/dns2', route => route.fulfill({json: {
+    id: 'dns2', type: 'dns', status: 'finished', target: 'example.com', createdAt: '2026-11-26T05:00:00Z', updatedAt: '2026-11-26T05:00:02Z',
+    results: [['Tokyo', 'JP', 35.7, 139.7, '23.35.1.1'], ['Frankfurt', 'DE', 50.1, 8.7, '2.22.1.1']].map(([city, country, latitude, longitude, ip]) =>
+      ({probe: {city, country, latitude, longitude}, result: {status: 'finished', statusCode: 0, timings: {total: 5}, answers: [{type: 'A', value: ip, ttl: 20}]}})),
+  }}));
+  await page.route('**/api/ip/bulk', route => {
+    const {ips} = JSON.parse(route.request().postData());
+    route.fulfill({json: {results: Object.fromEntries(ips.map(ip => [ip, {ip,
+      geo: ip.startsWith('23.') ? {cc: 'JP', city: 'Osaka', lat: 34.7, lon: 135.5} : {cc: 'NL', city: 'Amsterdam', lat: 52.4, lon: 4.9}}]))}});
+  });
+  await page.goto('/#tools/gdns');
+  await page.fill('#toolTarget', 'example.com');
+  await page.click('#measureSubmit');
+  const figure = page.locator('.probe-map');
+  await expect(figure).toHaveAttribute('data-linked', '2', {timeout: 15000});
+  await expect(figure.locator('path.probe-route-line')).toHaveCount(2);
+  await expect(figure.locator('circle.probe-target')).toHaveCount(2);
+});
+
+test('a port check across regions maps each probe and counts the connections', async ({page}) => {
+  let sent;
+  await page.route('**/api/tools/probes', route => { sent = JSON.parse(route.request().postData()); route.fulfill({json: {id: 'tcp1'}}); });
+  await page.route('**/api/tools/probes/tcp1', route => route.fulfill({json: {
+    id: 'tcp1', type: 'ping', status: 'finished', target: 'example.com', createdAt: '2026-11-26T05:00:00Z', updatedAt: '2026-11-26T05:00:02Z',
+    measurementOptions: {protocol: 'TCP', port: 443, packets: 3},
+    results: [['Tokyo', 'JP', 35.7, 139.7, 3], ['Frankfurt', 'DE', 50.1, 8.7, 3], ['Lagos', 'NG', 6.5, 3.4, 0]].map(([city, country, latitude, longitude, rcv]) =>
+      ({probe: {city, country, latitude, longitude}, result: {status: 'finished', resolvedAddress: '93.184.215.14', rawOutput: rcv ? 'ok' : 'timeout',
+        stats: {min: 2, avg: rcv ? 3 : null, max: 4, total: 3, rcv, drop: 3 - rcv, loss: rcv ? 0 : 100}, timings: rcv ? [{rtt: 2}, {rtt: 3}, {rtt: 4}] : []}})),
+  }}));
+  await page.goto('/#tools/port');
+  await page.fill('#toolTarget', 'example.com');
+  await page.selectOption('#probeRegion', 'world');
+  await page.click('#measureSubmit');
+  await expect(page.locator('.tcp-result-grid .tcp-result')).toHaveCount(3, {timeout: 15000});
+  expect(sent).toMatchObject({kind: 'port', scope: 'world', port: 443});
+  await expect(page.locator('.probe-map g')).toHaveCount(3);
+  await expect(page.locator('.probe-stats').first()).toContainText('2 / 3');
+  await expect(page).toHaveURL(/scope=world/);
 });
