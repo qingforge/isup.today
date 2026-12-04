@@ -1,89 +1,52 @@
-/* Color system and analysis components. Loaded last so it can refine the base stylesheets.
+/* Design system: tokens, surfaces, shell and analysis components. Loaded last, so it refines the base stylesheets.
  *
- * 1. Palette: hue tokens for light and dark themes.
- * 2. Section identity: each top-level section (status, checks, my network, tools, watch) has its own color,
- *    used for the active navigation pill, primary actions, eyebrows and card heading marks.
- * 3. Network categories: one color per network type (residential, mobile, relay, VPN, cloud, …).
- * 4. Components: network verdict, confidence meter, fact labels with source tags, factor pills, list summary.
+ * Principles (see docs/ui-redesign.zh-CN.md):
+ *  - Color carries meaning. Red, amber, green and blue are status; one accent marks what can be clicked or is selected.
+ *    Sections no longer have their own hues, cards no longer have colored top edges, nothing glows or uses gradients.
+ *  - One flat surface level: panels with a hairline border on a quiet page. Depth comes from spacing, not shadows.
+ *  - Answer first: each page leads with its conclusion; supporting detail follows or folds away.
+ *
+ * 1. Tokens: the only place colors are defined. Light and dark share names; status hues are tuned per theme for 4.5:1 text.
+ * 2. Network categories, verdicts, facts and score factors (data colors, not decoration).
+ * 3. Shell, surfaces and typography.
  */
 
-/* 1. Palette
- *    Light: cool off-white page, white panels, saturated hues (dark enough for 4.5:1 text on white).
- *    Dark: deep navy page and panels, the same hues lightened. */
+/* 1. Tokens */
 :root {
-  --page:#e8edf6; --panel:#ffffff; --line:#d3dbea; --soft:#edf1f9; --ink:#0b1226; --muted:#4a5470; --nav:rgb(255 255 255 / .86); --mapdim:#aab4c8;
-  --red:#dc2626; --green:#15803d; --amber:#b45309; --info:#0369a1;
-  --blue:#2563eb; --indigo:#4f46e5; --violet:#7c3aed; --teal:#0f766e; --cyan:#0e7490; --rose:#e11d48; --orange:#c2410c;
-  --accent:#4f46e5; --brand-2:#7c3aed;
-  /* Chart series (validated: colour-blind and normal-vision separation of stacked neighbours, light and dark). */
+  color-scheme:light;
+  --page:#f5f6f8; --panel:#ffffff; --soft:#eef0f3; --line:#e2e5ea; --line-strong:#cdd2da;
+  --ink:#10151c; --muted:#5a6370; --faint:#8a929e; --nav:#ffffff; --mapdim:#c3c9d2;
+  --red:#c8251d; --green:#17803d; --amber:#9a6200; --info:#0b62c4;
+  --blue:#1f63d6; --indigo:#4b4fd0; --violet:#7342c9; --teal:#0d7369; --cyan:#0b6f86; --rose:#c22a52; --orange:#b54708;
+  --accent:#3451d1; --accent-soft:#eceffd; --brand-2:#3451d1; --section:var(--accent);
   --series-1:#257de0; --series-2:#f47230; --series-3:#00b894; --series-4:#f2a600; --series-5:#6a4ce2; --series-6:#008a17; --series-other:#6b7385;
-  --card-shadow:0 0 0 1px rgb(15 23 42 / .04), 0 1px 2px rgb(15 23 42 / .06), 0 16px 34px -20px rgb(30 41 82 / .34);
+  --card-shadow:0 1px 2px rgb(16 21 28 / .04);
+  --radius:12px; --radius-sm:8px;
 }
 :root[data-theme="dark"] {
-  --page:#0a0f1e; --panel:#111a2e; --line:#243150; --soft:#1a2440; --ink:#e6ebf5; --muted:#9aa6c0; --nav:#0d1426; --mapdim:#334061;
-  --red:#f87171; --green:#4ade80; --amber:#fbbf24; --info:#7dd3fc;
-  --blue:#60a5fa; --indigo:#a5b4fc; --violet:#c4b5fd; --teal:#2dd4bf; --cyan:#67e8f9; --rose:#fb7185; --orange:#fdba74;
-  --accent:#a5b4fc; --brand-2:#c4b5fd;
+  color-scheme:dark;
+  --page:#0c0f13; --panel:#13171d; --soft:#1b2028; --line:#252b34; --line-strong:#353d48;
+  --ink:#e7eaee; --muted:#99a2ae; --faint:#6c7480; --nav:#0f1317; --mapdim:#2c333d;
+  --red:#f26d63; --green:#4cc472; --amber:#e0a43a; --info:#62a8f5;
+  --blue:#6ea4f7; --indigo:#9ea3f6; --violet:#b99af0; --teal:#3cc4b2; --cyan:#5cc6dc; --rose:#f17496; --orange:#f39a5b;
+  --accent:#8fa3ff; --accent-soft:#1d2440; --brand-2:#8fa3ff;
   --series-1:#338ced; --series-2:#e76624; --series-3:#00a888; --series-4:#d28e05; --series-5:#9887ef; --series-6:#0aac23; --series-other:#8b94a7;
-  --card-shadow:0 1px 2px rgb(0 0 0 / .3), 0 12px 30px -18px rgb(0 0 0 / .6);
+  --card-shadow:none;
 }
 @media (prefers-color-scheme: dark) {
   :root[data-theme="system"] {
-    --page:#0a0f1e; --panel:#111a2e; --line:#243150; --soft:#1a2440; --ink:#e6ebf5; --muted:#9aa6c0; --nav:#0d1426; --mapdim:#334061;
-    --red:#f87171; --green:#4ade80; --amber:#fbbf24; --info:#7dd3fc;
-    --blue:#60a5fa; --indigo:#a5b4fc; --violet:#c4b5fd; --teal:#2dd4bf; --cyan:#67e8f9; --rose:#fb7185; --orange:#fdba74;
-    --accent:#a5b4fc; --brand-2:#c4b5fd;
+    color-scheme:dark;
+    --page:#0c0f13; --panel:#13171d; --soft:#1b2028; --line:#252b34; --line-strong:#353d48;
+    --ink:#e7eaee; --muted:#99a2ae; --faint:#6c7480; --nav:#0f1317; --mapdim:#2c333d;
+    --red:#f26d63; --green:#4cc472; --amber:#e0a43a; --info:#62a8f5;
+    --blue:#6ea4f7; --indigo:#9ea3f6; --violet:#b99af0; --teal:#3cc4b2; --cyan:#5cc6dc; --rose:#f17496; --orange:#f39a5b;
+    --accent:#8fa3ff; --accent-soft:#1d2440; --brand-2:#8fa3ff;
     --series-1:#338ced; --series-2:#e76624; --series-3:#00a888; --series-4:#d28e05; --series-5:#9887ef; --series-6:#0aac23; --series-other:#8b94a7;
-    --card-shadow:0 1px 2px rgb(0 0 0 / .3), 0 12px 30px -18px rgb(0 0 0 / .6);
+    --card-shadow:none;
   }
 }
 
-/* 2. Section identity */
-:root { --section:var(--accent); --section-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 12h4l3-8 4 16 3-8h4'/%3E%3C/svg%3E"); }
-:root[data-section="status"] { --section:var(--blue); --section-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 12h4l3-8 4 16 3-8h4'/%3E%3C/svg%3E"); }
-:root[data-section="checks"] { --section:var(--teal); --section-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm-4 9.2 2.8 2.8L16.2 9.6'/%3E%3C/svg%3E"); }
-:root[data-section="mine"] { --section:var(--violet); --section-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0M12 20h.01'/%3E%3C/svg%3E"); }
-:root[data-section="tools"] { --section:var(--indigo); --section-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4Z'/%3E%3C/svg%3E"); }
-:root[data-section="about"] { --section:var(--cyan); --section-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 11v6M12 7.5h.01'/%3E%3C/svg%3E"); }
-:root[data-section="watch"] { --section:var(--orange); --section-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9Z'/%3E%3C/svg%3E"); }
-
-body {
-  background:
-    radial-gradient(ellipse 1100px 460px at 12% -12%, color-mix(in srgb,var(--section) 13%,transparent), transparent 62%),
-    radial-gradient(ellipse 900px 480px at 96% -6%, color-mix(in srgb,var(--teal) 9%,transparent), transparent 60%),
-    var(--page);
-}
-.nav-group:has([aria-current]) {
-  background:linear-gradient(135deg,var(--section),color-mix(in srgb,var(--section) 70%,var(--violet)));
-  color:#fff;
-  box-shadow:0 2px 10px color-mix(in srgb,var(--section) 30%,transparent);
-}
-.shell-sub a[aria-current] { background:color-mix(in srgb,var(--section) 13%,var(--panel)); color:var(--section); font-weight:650; }
-#bottomNav a[aria-current] { color:var(--section); }
-.eyebrow { color:var(--section); letter-spacing:.01em; }
-.primary, #networkView .primary {
-  background:linear-gradient(135deg,var(--section),color-mix(in srgb,var(--section) 72%,var(--violet)));
-  color:#fff; border-color:transparent; box-shadow:0 1px 2px color-mix(in srgb,var(--section) 30%,transparent);
-}
-.primary:hover:enabled, #networkView .primary:hover:enabled {
-  background:linear-gradient(135deg,color-mix(in srgb,var(--section) 85%,#000),color-mix(in srgb,var(--section) 60%,var(--violet)));
-  color:#fff;
-}
-:root[data-theme="dark"] .primary, :root[data-theme="dark"] #networkView .primary { color:#0b1020; }
-@media (prefers-color-scheme: dark) { :root[data-theme="system"] :is(.primary, #networkView .primary) { color:#0b1020; } }
-/* Card headings across every view get a colored mark (the status view already varies it per card). */
-main :is(.reading-head h2, .reading-head h3) { display:flex; align-items:center; gap:7px; }
-main :not(#cloudView) :is(.reading-head h2, .reading-head h3)::before {
-  content:""; flex:none; width:3px; height:12px; border-radius:2px; background:var(--card-color,var(--section));
-}
-.reading { border-top:2px solid color-mix(in srgb,var(--card-color,var(--section)) 22%,var(--line)); }
-#cloudView .reading { border-top-color:color-mix(in srgb,var(--cloud-section-color,var(--section)) 30%,var(--line)); }
-.score-card { --card-color:var(--green); }
-.assessment-grid .reading:nth-child(2) { --card-color:var(--blue); }
-.assessment-grid .reading:nth-child(3) { --card-color:var(--rose); }
-.connection-card { --card-color:var(--cyan); }
-
-/* 3. Network categories */
+/* 2. Data colors and analysis components */
 [data-category] { --cat:var(--muted); }
 [data-category="residential"] { --cat:var(--green); }
 [data-category="isp"] { --cat:var(--teal); }
@@ -158,11 +121,10 @@ main :not(#cloudView) :is(.reading-head h2, .reading-head h3)::before {
 .list-summary details .detail-metrics { margin-top:6px; }
 .list-summary-note { margin:0; color:var(--muted); font-size:.78rem; }
 
-/* Metric tiles pick up the section color instead of plain gray. */
-#overviewPane .egress-metrics > div, .probe-stats > div {
-  background:color-mix(in srgb,var(--section) 6%,var(--panel)); border-color:color-mix(in srgb,var(--section) 20%,var(--line));
-}
-#overviewPane .egress-metrics dd, .probe-stats strong { color:color-mix(in srgb,var(--section) 70%,var(--ink)); }
+
+/* Metric tiles stay neutral; the numbers carry the emphasis. */
+#overviewPane .egress-metrics > div, .probe-stats > div { background:var(--soft); border-color:var(--line); }
+#overviewPane .egress-metrics dd, .probe-stats strong { color:var(--ink); }
 
 /* Incidents: resolved incidents are compact rows until opened; long-running incidents use amber. */
 .service-status.long-running { color:var(--amber); background:color-mix(in srgb,var(--amber) 14%,var(--panel)); }
@@ -197,72 +159,31 @@ main :not(#cloudView) :is(.reading-head h2, .reading-head h3)::before {
   .device-card .detail-metrics { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:36px; }
   .device-card .detail-metrics > div:nth-last-child(2):nth-child(odd) { border-bottom:0; }
 }
-
-/* 5. Surfaces: cards lift off the page with a soft shadow and a clear colored top edge. */
-.reading, #networkView .card, #networkView .probe-card { box-shadow:var(--card-shadow); border-color:var(--line); }
-.reading { border-top:3px solid color-mix(in srgb,var(--card-color,var(--section)) 65%,var(--panel)); }
-#cloudView .reading { border-top-color:color-mix(in srgb,var(--cloud-section-color,var(--section)) 70%,var(--panel)); }
-main :not(#cloudView) :is(.reading-head h2, .reading-head h3)::before,
-#cloudView :is(.reading-head h2, #mapTitle)::before { width:8px; height:8px; border-radius:3px; }
-
-/* 6. Section header: icon tile in the section color, title, and a tinted band behind the intro. */
-main .section-intro { position:relative; }
-/* Every page title (by id; the region title has its own region dot). */
-:is(#cloudTitle,#incidentsTitle,#maintTitle,#aiTitle,#servicesTitle,#observeTitle,#watchTitle,#aboutTitle,#mineTitle,#networkTitle,#splitTitle,#toolsTitle,#notfoundTitle,#sharedTitle) { display:flex; align-items:center; gap:12px; }
-:is(#cloudTitle,#incidentsTitle,#maintTitle,#aiTitle,#servicesTitle,#observeTitle,#watchTitle,#aboutTitle,#mineTitle,#networkTitle,#splitTitle,#toolsTitle,#notfoundTitle,#sharedTitle)::before {
-  content:""; flex:none; width:40px; height:40px; border-radius:12px;
-  background:var(--section-icon) center/22px no-repeat, linear-gradient(135deg,var(--section),color-mix(in srgb,var(--section) 60%,var(--brand-2)));
-  box-shadow:0 6px 16px -6px color-mix(in srgb,var(--section) 60%,transparent);
-}
-.eyebrow { text-transform:none; font-weight:700; }
-
-/* 7. Colored icons */
-/* Main navigation and bottom tab bar: each section keeps its own color. */
-.nav-group:not(:has([aria-current])) a[data-nav="status"] { color:var(--blue); }
-.nav-group:not(:has([aria-current])) a[data-nav="checks"] { color:var(--teal); }
-.nav-group:not(:has([aria-current])) a[data-nav="mine"] { color:var(--violet); }
-.nav-group:not(:has([aria-current])) a[data-nav="tools"] { color:var(--indigo); }
-#bottomNav a[href="#cloud"] svg { color:var(--blue); }
-#bottomNav a[href="#network"] svg { color:var(--teal); }
-#bottomNav a[href="#mine/exit"] svg { color:var(--violet); }
-#bottomNav a[href="#tools"] svg { color:var(--indigo); }
-#bottomNav a[href="#watch"] svg { color:var(--orange); }
-#bottomNav a:not([aria-current]) svg { opacity:.75; }
-#bottomNav a[aria-current] { font-weight:750; }
-/* Header buttons. */
-#openSearch svg { color:var(--indigo); }
-.shell-button svg[class], .shell-button use { color:inherit; }
-button:has(> svg use[href="#shell-watch"]) svg { color:var(--amber); }
-#openSettings svg { color:var(--muted); }
-.site-header .brand svg { color:var(--indigo); }
-/* Tools menu: a colored icon tile per tool (replaces the monochrome images). */
+/* Tool links carry a monochrome icon in the text color. */
 :is(.tool-menu, .shell-sub) a[href^="#tools/"] { display:inline-flex; align-items:center; gap:7px; }
 .tool-menu a img { display:none; }
 :is(.tool-menu, .shell-sub) a[href^="#tools/"]::before {
-  content:""; flex:none; width:16px; height:16px; background:var(--tool-color,var(--section));
+  content:""; flex:none; width:16px; height:16px; background:currentColor;
   -webkit-mask:var(--tool-icon) center/contain no-repeat; mask:var(--tool-icon) center/contain no-repeat;
 }
-.tool-menu a[aria-current] { color:var(--tool-color,var(--section)); background:color-mix(in srgb,var(--tool-color,var(--section)) 10%,var(--panel));
-  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tool-color,var(--section)) 30%,transparent); }
-:is(.tool-menu, .shell-sub) a[href="#tools/ip"] { --tool-color:var(--blue); --tool-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 21s-6-5.3-6-11a6 6 0 0 1 12 0c0 5.7-6 11-6 11Zm0-8.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z'/%3E%3C/svg%3E"); }
-:is(.tool-menu, .shell-sub) a[href="#tools/dns"] { --tool-color:var(--indigo); --tool-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m12 3 9 5-9 5-9-5 9-5ZM3 12l9 5 9-5M3 16l9 5 9-5'/%3E%3C/svg%3E"); }
-:is(.tool-menu, .shell-sub) a[href="#tools/gdns"] { --tool-color:var(--cyan); --tool-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM3 12h18M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18'/%3E%3C/svg%3E"); }
-:is(.tool-menu, .shell-sub) a[href="#tools/whois"] { --tool-color:var(--violet); --tool-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3h9l4 4v14H6ZM14 3v5h5M9 12h7M9 16h7'/%3E%3C/svg%3E"); }
-:is(.tool-menu, .shell-sub) a[href="#tools/bgp"] { --tool-color:var(--rose); --tool-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM18 9a9 9 0 0 1-9 9'/%3E%3C/svg%3E"); }
-:is(.tool-menu, .shell-sub) a[href="#tools/gping"] { --tool-color:var(--teal); --tool-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 12a2 2 0 1 0 4 0 2 2 0 0 0-4 0M7.8 7.8a6 6 0 0 0 0 8.4M16.2 16.2a6 6 0 0 0 0-8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 19.1a10 10 0 0 0 0-14.2'/%3E%3C/svg%3E"); }
-:is(.tool-menu, .shell-sub) a[href="#tools/trace"] { --tool-color:var(--green); --tool-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM18 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM6 15V9a4 4 0 0 1 4-4h6M18 9v6a4 4 0 0 1-4 4H8'/%3E%3C/svg%3E"); }
-:is(.tool-menu, .shell-sub) a[href="#tools/mtr"] { --tool-color:var(--teal); --tool-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20V10M10 20V4M16 20v-8M21 20H3'/%3E%3C/svg%3E"); }
-:is(.tool-menu, .shell-sub) a[href="#tools/gtrace"] { --tool-color:var(--green); --tool-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM5 22a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM19 22a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM12 5v6l-6 8M12 11l6 8'/%3E%3C/svg%3E"); }
-:is(.tool-menu, .shell-sub) a[href="#tools/port"] { --tool-color:var(--orange); --tool-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0V8ZM12 18v4'/%3E%3C/svg%3E"); }
-:is(.tool-menu, .shell-sub) a[href="#tools/scan"] { --tool-color:var(--amber); --tool-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7V3h4M17 3h4v4M21 17v4h-4M7 21H3v-4M7 12h10'/%3E%3C/svg%3E"); }
-:is(.tool-menu, .shell-sub) a[href="#tools/http"] { --tool-color:var(--violet); --tool-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m8 9-4 3 4 3M16 9l4 3-4 3M13.5 6l-3 12'/%3E%3C/svg%3E"); }
-
+:is(.tool-menu, .shell-sub) a[href="#tools/ip"] { --tool-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 21s-6-5.3-6-11a6 6 0 0 1 12 0c0 5.7-6 11-6 11Zm0-8.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z'/%3E%3C/svg%3E"); }
+:is(.tool-menu, .shell-sub) a[href="#tools/dns"] { --tool-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m12 3 9 5-9 5-9-5 9-5ZM3 12l9 5 9-5M3 16l9 5 9-5'/%3E%3C/svg%3E"); }
+:is(.tool-menu, .shell-sub) a[href="#tools/gdns"] { --tool-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM3 12h18M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18'/%3E%3C/svg%3E"); }
+:is(.tool-menu, .shell-sub) a[href="#tools/whois"] { --tool-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3h9l4 4v14H6ZM14 3v5h5M9 12h7M9 16h7'/%3E%3C/svg%3E"); }
+:is(.tool-menu, .shell-sub) a[href="#tools/bgp"] { --tool-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM18 9a9 9 0 0 1-9 9'/%3E%3C/svg%3E"); }
+:is(.tool-menu, .shell-sub) a[href="#tools/gping"] { --tool-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 12a2 2 0 1 0 4 0 2 2 0 0 0-4 0M7.8 7.8a6 6 0 0 0 0 8.4M16.2 16.2a6 6 0 0 0 0-8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 19.1a10 10 0 0 0 0-14.2'/%3E%3C/svg%3E"); }
+:is(.tool-menu, .shell-sub) a[href="#tools/trace"] { --tool-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM18 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM6 15V9a4 4 0 0 1 4-4h6M18 9v6a4 4 0 0 1-4 4H8'/%3E%3C/svg%3E"); }
+:is(.tool-menu, .shell-sub) a[href="#tools/mtr"] { --tool-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20V10M10 20V4M16 20v-8M21 20H3'/%3E%3C/svg%3E"); }
+:is(.tool-menu, .shell-sub) a[href="#tools/gtrace"] { --tool-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM5 22a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM19 22a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM12 5v6l-6 8M12 11l6 8'/%3E%3C/svg%3E"); }
+:is(.tool-menu, .shell-sub) a[href="#tools/port"] { --tool-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0V8ZM12 18v4'/%3E%3C/svg%3E"); }
+:is(.tool-menu, .shell-sub) a[href="#tools/scan"] { --tool-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7V3h4M17 3h4v4M21 17v4h-4M7 21H3v-4M7 12h10'/%3E%3C/svg%3E"); }
+:is(.tool-menu, .shell-sub) a[href="#tools/http"] { --tool-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m8 9-4 3 4 3M16 9l4 3-4 3M13.5 6l-3 12'/%3E%3C/svg%3E"); }
 /* 8. Status colors: one vivid, consistent set in both modes. */
 .service-status.operational { color:var(--green); background:color-mix(in srgb,var(--green) 13%,var(--panel)); }
 .service-status.degraded { color:var(--red); background:color-mix(in srgb,var(--red) 12%,var(--panel)); }
 .service-status.unknown { color:var(--muted); background:var(--soft); }
 .active-total strong, .live-stats dd, .region-stats strong { font-variant-numeric:tabular-nums; }
-.live-stats dd { color:var(--section); }
+
 
 /* 9. Compact incident rows keep the key facts on one line (duration, region, services). */
 .incident-compact-meta { display:none; color:var(--muted); font-size:.8rem; margin-top:3px; }
@@ -272,9 +193,9 @@ button:has(> svg use[href="#shell-watch"]) svg { color:var(--amber); }
 .shell-sub a[href^="#tools/"]::before { width:14px; height:14px; }
 .shell-sub .nav-group-label { padding-inline:4px 2px; }
 
-/* Selected toggles and segments use the section color instead of black. */
+/* Selected toggles and segments use the accent. */
 .settings-segments input:checked + span, #badgeStyles [aria-pressed=true], #serviceCategories [aria-pressed=true] {
-  background:var(--section); color:#fff; border-color:transparent;
+  background:var(--accent); color:#fff; border-color:transparent;
 }
 :root[data-theme="dark"] :is(.settings-segments input:checked + span, #badgeStyles [aria-pressed=true], #serviceCategories [aria-pressed=true]) { color:#0b1020; }
 @media (prefers-color-scheme: dark) {
@@ -285,16 +206,6 @@ button:has(> svg use[href="#shell-watch"]) svg { color:var(--amber); }
 [data-category="blocklisted"] { --cat:var(--red); }
 .verdict-location { margin:6px 0 0; font-size:.82rem; font-weight:650; color:color-mix(in srgb,var(--cat) 75%,var(--ink)); }
 .verdict-location::before { content:"⌖ "; }
-
-/* 5. Depth and emphasis. Cards carry a saturated top accent and a crisp ring; page titles fade into the section
- *    color. Values come from the tokens above, so the dark theme keeps its own contrast. */
-.reading { border-top:3px solid color-mix(in srgb,var(--card-color,var(--section)) 62%,var(--line)); box-shadow:var(--card-shadow); }
-#cloudView .reading { border-top-color:color-mix(in srgb,var(--cloud-section-color,var(--section)) 62%,var(--line)); }
-:is(.cloud-hero, .section-intro, .network-intro) h1 {
-  background:linear-gradient(110deg,var(--ink) 35%,color-mix(in srgb,var(--section) 85%,var(--ink)));
-  -webkit-background-clip:text; background-clip:text; color:transparent;
-}
-.site-header, .shell-sub { backdrop-filter:saturate(1.6) blur(14px); -webkit-backdrop-filter:saturate(1.6) blur(14px); }
 
 /* 6. IP facts: grouped rows of label, value, a short source tag and one line of detail. */
 .ip-fact-groups { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:14px 0 6px; }
@@ -340,3 +251,90 @@ button:has(> svg use[href="#shell-watch"]) svg { color:var(--amber); }
 .egress-targets details { display:inline; }
 .egress-targets summary { display:inline; margin-inline-start:6px; color:var(--section); font-weight:600; cursor:pointer; }
 .egress-targets details[open] span { display:block; margin-top:4px; }
+
+/* 3. Shell, surfaces and typography */
+body { background:var(--page); color:var(--ink); }
+main.wrap { padding-bottom:40px; }
+a { color:var(--accent); text-underline-offset:3px; }
+:is(button,a,input,select,textarea,summary):focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+
+/* Header: one quiet bar. Sections are told apart by position and label, not by color. */
+.site-header { background:color-mix(in srgb,var(--nav) 88%,transparent); backdrop-filter:saturate(1.4) blur(12px); -webkit-backdrop-filter:saturate(1.4) blur(12px); border-bottom:1px solid var(--line); }
+.brand { color:var(--ink); text-decoration:none; }
+#brandGradient stop { stop-color:var(--ink); }
+.brand-mark-pulse { stroke:var(--page); }
+.global-nav { border:0; background:none; padding:0; gap:2px; }
+.nav-group { border-radius:8px; color:var(--muted); }
+.nav-group:hover { color:var(--ink); background:var(--soft); }
+.nav-group:has([aria-current]) { background:var(--soft); color:var(--ink); box-shadow:none; }
+.nav-group:has([aria-current]) a { font-weight:650; }
+.global-nav a, .global-nav a[aria-current] { padding:7px 4px 7px 10px; border-radius:8px; font-size:.84rem; }
+.shell-button { background:transparent; border-color:var(--line); border-radius:8px; }
+.shell-button:hover { background:var(--soft); color:var(--ink); }
+#openSearch { background:var(--soft); border-color:transparent; }
+#watchCount { background:var(--accent); color:#fff; }
+:root[data-theme="dark"] #watchCount { color:#0c0f13; }
+
+/* Section navigation: tabs with an accent underline, on the header's own surface. */
+.shell-sub { border-block:0; background:transparent; }
+.shell-sub nav { gap:0 2px; padding-block:0; min-height:40px; }
+.shell-sub a { position:relative; padding:10px 9px; border-radius:0; color:var(--muted); font-weight:550; background:none; }
+.shell-sub a:hover { color:var(--ink); background:none; }
+.shell-sub a[aria-current] { color:var(--ink); font-weight:650; background:none; }
+.shell-sub a[aria-current]::after { content:""; position:absolute; inset-inline:9px; bottom:0; height:2px; border-radius:2px 2px 0 0; background:var(--accent); }
+.subnav-group + .subnav-group { border-inline-start:1px solid var(--line); margin-inline-start:6px; padding-inline-start:6px; }
+.nav-group-label { color:var(--faint); font-size:.7rem; font-weight:600; letter-spacing:.02em; }
+.shell-mega { background:var(--panel); border-bottom:1px solid var(--line); box-shadow:0 18px 40px -24px rgb(0 0 0 / .35); }
+#bottomNav { background:color-mix(in srgb,var(--nav) 94%,transparent); backdrop-filter:blur(12px); }
+#bottomNav a[aria-current] { color:var(--accent); font-weight:650; }
+
+/* Page heading: eyebrow, title, one line of context. No icon tiles, no gradient text. */
+.eyebrow { color:var(--muted); font-size:.75rem; font-weight:600; letter-spacing:.01em; text-transform:none; }
+:is(.cloud-hero, .section-intro, .network-intro) h1 { color:var(--ink); background:none; -webkit-background-clip:border-box; background-clip:border-box;
+  font:700 clamp(1.45rem,2.6vw,1.8rem)/1.2 Inter,"PingFang SC","Microsoft YaHei",system-ui,sans-serif; letter-spacing:-.02em; }
+:is(.section-intro, .network-intro) p, .cloud-hero p { color:var(--muted); }
+
+/* Surfaces: one level, hairline border, consistent radius and padding. */
+.reading, #networkView .card, #networkView .probe-card, .incident-item, .status-map, .incidents-list, .cloud-table, .provider-details, .network-links {
+  background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--card-shadow);
+}
+.reading-head { gap:8px 12px; }
+.reading-head h2, .reading-head h3 { color:var(--ink); font-size:.9rem; font-weight:650; letter-spacing:-.005em; }
+.reading-head small { color:var(--muted); font-size:.75rem; }
+.reading-head > a, .reading-head > div > a { flex:none; font-size:.8rem; font-weight:550; text-decoration:none; }
+.reading-head > a:hover { text-decoration:underline; }
+
+/* Controls */
+.primary, #networkView .primary { background:var(--accent); color:#fff; border-color:transparent; box-shadow:none; }
+.primary:hover:enabled, #networkView .primary:hover:enabled { background:color-mix(in srgb,var(--accent) 86%,var(--ink)); color:#fff; }
+:root[data-theme="dark"] :is(.primary, #networkView .primary), :root[data-theme="dark"] :is(.primary, #networkView .primary):hover:enabled { color:#0c0f13; }
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] :is(.primary, #networkView .primary), :root[data-theme="system"] :is(.primary, #networkView .primary):hover:enabled { color:#0c0f13; }
+  :root[data-theme="system"] #watchCount { color:#0c0f13; }
+}
+.quiet-action, .secondary { border-radius:var(--radius-sm); }
+.settings-segments input:checked + span { background:var(--panel); color:var(--ink); box-shadow:0 0 0 1px var(--line-strong); }
+:root[data-theme="dark"] .settings-segments input:checked + span { color:var(--ink); }
+@media (prefers-color-scheme: dark) { :root[data-theme="system"] .settings-segments input:checked + span { color:var(--ink); } }
+
+/* Status pills: dot + word, quiet tint. The word, not the tint, carries the meaning. */
+.service-status { font-weight:600; font-size:.78rem; padding:2px 9px; gap:6px; border-radius:999px; }
+.service-status::before { width:7px; height:7px; }
+.service-status.operational { color:var(--green); background:color-mix(in srgb,var(--green) 10%,var(--panel)); }
+.service-status.degraded { color:var(--red); background:color-mix(in srgb,var(--red) 10%,var(--panel)); }
+.service-status.long-running { color:var(--amber); background:color-mix(in srgb,var(--amber) 12%,var(--panel)); }
+.service-status.unknown { color:var(--muted); background:var(--soft); }
+
+/* Numbers line up. */
+.live-stats dd, .active-total strong, .region-stats strong, .cloud-provider-foot small, .cloud-region-link small, .source-line small { font-variant-numeric:tabular-nums; }
+.service-status.maintenance { color:var(--info); background:color-mix(in srgb,var(--info) 10%,var(--panel)); }
+.service-status.maintenance::before { background:var(--info); }
+
+/* Incidents: day headings in the text face; long-running incidents marked by an amber edge, not an amber outline. */
+.incident-day, .incident-results .incident-day { font:600 .8rem/1.4 Inter,"PingFang SC",system-ui,sans-serif; color:var(--muted); letter-spacing:.01em; margin:18px 0 8px; }
+.incident-results .incident-item[data-chronic=true] { border-color:var(--line); border-inline-start:3px solid var(--amber); }
+
+/* Section tabs stay on one row on desktop: group separators remain, group labels live in the menus. */
+@media (min-width:641px) { .shell-sub .nav-group-label { display:none; } }
+/* The section tabs above already switch these panes; a second tab row repeated them. The links stay for the router. */
+#networkView .section-tabs { display:none; }

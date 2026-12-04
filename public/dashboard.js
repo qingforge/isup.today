@@ -27,9 +27,18 @@ function node(tag, content, className) {
   if (className) el.className = className;
   return el;
 }
+// Logos we ship; every other provider gets a monogram rather than a broken image.
+const logoFiles = {aws:'svg',azure:'svg',gcp:'svg',cloudflare:'svg',alibaba:'svg',tencent:'png','external-link':'svg'};
 function logo(id) {
+  if (!logoFiles[id]) {
+    const word = cloudName(id,'en').split(/\s+/)[0];
+    const capitals = word.match(/[A-Z]/g) || [];
+    const mark = node('span',(capitals.length>1?capitals[0]+capitals[1]:word.slice(0,2)).toUpperCase(),'provider-logo provider-monogram');
+    mark.setAttribute('aria-hidden','true');
+    return mark;
+  }
   const img = node('img', '', 'provider-logo');
-  img.src = '/media/' + id + (id === 'tencent' ? '.png' : '.svg');
+  img.src = '/media/' + id + '.' + logoFiles[id];
   img.alt = '';
   return img;
 }
@@ -70,7 +79,7 @@ function vendorStatus(source, events) {
   if (source.availability === 'stale') return status(t('dataStale'), 'unknown');
   if (events.some(outage)) return status(t('incidentReported'), 'degraded');
   if (selectedRegion && source.incidents.some(event => outage(event) && event.unspecified)) return status(t('unlocatedOutage'), 'unknown');
-  if (events.some(event => event.active)) return status(t('maintenance'), 'unknown');
+  if (events.some(event => event.active)) return status(t('maintenance'), 'maintenance');
   return status(t('noPublicOutage'), 'operational');
 }
 function official(provider, event) {

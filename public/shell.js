@@ -119,7 +119,8 @@ const tools = [
 const categories = ['assistant','api','cloud','dev'].map(category=>
   ['serviceCategory'+category[0].toUpperCase()+category.slice(1),services.filter(item=>item[3]===category)]);
 const menus = {
-  status: [[null,statusLinks],['navProviders',providers]],
+  // Providers live in the menu, search and the overview's provider list; the tab row stays one line of pages.
+  status: [[null,statusLinks]],
   checks: [[null,[overview]],['splitNav',split],['navServices',services],['navResources',[hosts]]],
   mine: [[null,mine]],
   tools,
