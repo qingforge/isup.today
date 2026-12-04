@@ -483,13 +483,9 @@ function navigate() {
   }
   if (view === 'network') {
     const isService = Object.hasOwn(serviceProfiles,service);
-    const pane = isService || service === 'hosts' ? 'hosts' : ['checks','rules'].includes(service) ? service : 'overview';
-    for (const link of document.querySelectorAll('[data-pane]')) {
-      const active = link.dataset.pane === pane;
-      byId(link.dataset.pane + 'Pane').hidden = !active;
-      if (active) link.setAttribute('aria-current', 'page');
-      else link.removeAttribute('aria-current');
-    }
+    const pane = isService || service === 'hosts' ? 'hosts' : service === 'checks' ? service : 'overview';
+    // The section navigation above the page picks the pane; the page carries no second row of tabs.
+    for (const id of ['overview','hosts','checks']) byId(id + 'Pane').hidden = id !== pane;
     if (isService) document.dispatchEvent(new CustomEvent('service-profile', {detail: service}));
   }
   void refreshIncidentArchive();
@@ -677,11 +673,15 @@ function showStatusTag(global=mapState(null)) {
     const relative = new Intl.RelativeTimeFormat(document.documentElement.lang,{numeric:'auto'});
     statusTag.append(' · ' + (seconds < 10 ? t('justNow') : seconds < 60 ? relative.format(-seconds,'second') : relative.format(-Math.floor(seconds/60),'minute')));
   }
-  if (last && !offline) statusTag.title=timeLabel(last);
-  else statusTag.removeAttribute('title');
+  byId('statusUpdated').textContent = last && !offline ? t('statusUpdatedAt',{time:timeLabel(last)}) : '';
   // A few stale service pages are normal; most of them failing, or any cloud feed, is worth a warning.
   statusTag.dataset.signal = offline ? 'bad' : loading ? 'loading' : !global.fresh ? 'bad' :
     global.fresh<providers.length || quota || serviceFresh<serviceSources.length*0.8 ? 'warn' : 'good';
+  // The header keeps only a dot and an info button; the count and age live in its popover and its label.
+  const info=byId('statusInfo');
+  info.dataset.signal=statusTag.dataset.signal;
+  info.setAttribute('aria-label',statusTag.textContent);
+  info.title=statusTag.textContent;
   return last;
 }
 document.addEventListener('isup-probe-quota',()=>showStatusTag());

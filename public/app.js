@@ -3,7 +3,6 @@ import {networkVerdict} from './network-verdict.js';
 import {egressConsistency} from './egress-pools.js';
 import './toolbox.js';
 import {mountDnsComparison} from './dns-compare.js';
-import {mountRuleExport} from './rule-export.js';
 import {mountSplit} from './split.js';
 import {t,formatTime} from './shell.js';
 import {route} from './routes.js';
@@ -232,7 +231,6 @@ for (const [id, service] of Object.entries(profiles)) {
   serviceCards.set(id,{row,cells,detail,choice,check,hosts:targets});
   choice.addEventListener('change',()=>updateServiceCards(batch || [...states.values()].some(record=>record.busy)));
 }
-mountRuleExport(hosts,profiles);
 
 const exitColors = ['var(--exit-blue)','var(--exit-orange)','var(--exit-green)','var(--exit-purple)'];
 const colorByIp = new Map();
@@ -362,11 +360,17 @@ function drawAssessment(rows, ip, multi) {
   $('scoreCoverage').textContent = multi ? t('scoreOnlyConsistency') : t('scoreCoverage',{n:evaluated,total:rows.length});
   const pill=(state,text)=>element('span',text,'factor-pill '+state);
   const details = [[t('exitConsistency'),multi ? pill('fail',t('scoreZero')) : pill('pass','✓ '+t('oneObservedExit'))]];
+  const deducted = multi ? [details[0]] : [];
   for (const [key,points,finding] of rows) {
-    details.push([t('factor_'+key)+' · '+factorSources[key],
-      finding == null ? pill('skip',t('scoreNotEvaluated')) : finding ? pill('fail','−'+points) : pill('pass','✓ '+t('scorePass'))]);
+    const row=[t('factor_'+key)+' · '+factorSources[key],
+      finding == null ? pill('skip',t('scoreNotEvaluated')) : finding ? pill('fail','−'+points) : pill('pass','✓ '+t('scorePass'))];
+    details.push(row);
+    if (finding) deducted.push(row);
   }
-  $('assessmentReasons').replaceChildren(responseDetails(details));
+  // Only what cost points stays in view; every factor and its source sits one click away.
+  const all=element('details',undefined,'score-factors');
+  all.append(element('summary',t('scoreFactorsDetails',{n:details.length})),responseDetails(details));
+  $('assessmentReasons').replaceChildren(...(deducted.length ? [responseDetails(deducted)] : []),all);
   const fixes = multi ? [t('fix_consistency')] : rows.filter(([, , finding])=>finding).map(([key])=>t('fix_'+key));
   $('assessmentFixes').hidden = !fixes.length;
   $('assessmentFixes').querySelector('div').replaceChildren(...fixes.map(text=>element('p',text)));
@@ -374,37 +378,47 @@ function drawAssessment(rows, ip, multi) {
   return score;
 }
 
+// The seven services sit in one row of logos on the single-check page, instead of a second row of tabs.
+function renderServicePicker(service) {
+  const picker = $('servicePicker');
+  picker.hidden = !service;
+  if (!service) return;
+  picker.replaceChildren(...Object.entries(profiles).map(([key, profile]) => {
+    const link = document.createElement('a');
+    link.href = '#network/' + key;
+    link.className = 'service-pill';
+    const logo = document.createElement('img');
+    logo.src = '/media/' + profile.logo + '.svg';
+    logo.alt = '';
+    logo.width = logo.height = 16;
+    link.append(logo, profile.name);
+    if (key === service) link.setAttribute('aria-current', 'page');
+    return link;
+  }));
+}
+
 function renderServiceAssessment() {
   const generation = ++assessmentGeneration;
   const panel = $('serviceAssessment');
   const {parts:[view,service]} = route();
   const current = view === 'network' && Object.hasOwn(profiles,service);
-  const exporting=view==='network' && service==='rules';
-  const overview=view==='network' && !current && !['hosts','checks','rules'].includes(service);
+  const overview=view==='network' && !current && !['hosts','checks'].includes(service);
   $('networkView').classList.toggle('service-overview-view',overview);
   const workspace=$(overview?'overviewHostSlot':'hostWorkspaceSlot');
   if ($('networkWorkspace').parentElement!==workspace) workspace.append($('networkWorkspace'));
   panel.hidden = !current;
   const slot = $(current ? 'serviceControls' : 'configurationSlot');
   if ($('detectionConfig').parentElement !== slot) slot.append($('detectionConfig'));
-  $('networkTitle').textContent = exporting?t('ruleExportHeading'):current?t('serviceHeading',{name:profiles[service].name}):t('networkTitle');
+  $('networkTitle').textContent = current?t('serviceHeading',{name:profiles[service].name}):t('networkTitle');
   $('networkView').classList.toggle('single-service-view',current);
-  $('networkView').classList.toggle('rule-export-view',exporting);
-  $('serviceCrumbs').hidden = !current;
-  $('serviceEyebrow').hidden = !(current || exporting);
-  $('serviceEyebrow').textContent=t(exporting?'ruleExportEyebrow':'singleCheck');
   $('runOverview').hidden = $('overviewRequestService').hidden = !overview;
-  // Rule export is already a tab and a sub-navigation link; a third link in the header only adds noise.
-  $('overviewRuleLink').hidden = true;
-  if (current) $('serviceCrumbName').textContent = profiles[service].name;
-  $('networkIntroText').textContent = exporting?t('ruleExportIntro'):current
+  $('networkIntroText').textContent = current
     ? profiles[service].core.join(' · ') + ' · ' + t('serviceHostCount',{n:hosts.filter(host=>host.profile===service).length})
     : t('networkOverviewIntro');
-  $('serviceRuleLink').hidden = !current;
   $('serviceShare').hidden=true;
+  renderServicePicker(current ? service : null);
   if (!current) return;
   renderServiceHostGroups(service);
-  $('serviceRuleLink').href = '#network/rules?svc=' + service;
   const candidates = hosts.filter(host=>host.profile === service).map(host=>host.host);
   const records = candidates.map(host=>states.get(host)).filter(record=>record?.ip);
   const groups = new Map();
@@ -600,7 +614,6 @@ function renderMineRoute() {
   $('mineTitle').textContent=title;
   $('mineEyebrow').textContent=t('mine')+' · '+label;
   $('mineIntro').textContent=t('mineIntro_'+active,{n:discovery.entries.length});
-  $('mineExport').hidden=active!=='dir';
   document.title=title+' · isup.today';
   if (active==='exit') renderMineExit(observedGroups());
   if (active==='device') void renderDevice();
@@ -862,7 +875,7 @@ function render() {
     ...batchProgress,label:t(batchProgress.label),
   }) : t('checkReady');
   const {parts:[view,slug]}=route();
-  const overview=view==='network' && !Object.hasOwn(profiles,slug) && !['hosts','checks','rules'].includes(slug);
+  const overview=view==='network' && !Object.hasOwn(profiles,slug) && !['hosts','checks'].includes(slug);
   const testing=overview || !(view==='mine' && slug==='dir') && tab==='hosts';
   const query=$('search').value.trim().toLowerCase().replace(/^(\S+)\.$/,'$1');
   $('hostsTab').setAttribute('aria-pressed',testing);

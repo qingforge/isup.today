@@ -334,7 +334,6 @@ a { color:var(--accent); text-underline-offset:3px; }
 /* Section tabs stay on one row on desktop: group separators remain, group labels live in the menus. */
 @media (min-width:641px) { .shell-sub .nav-group-label { display:none; } }
 /* The section tabs above already switch these panes; a second tab row repeated them. The links stay for the router. */
-#networkView .section-tabs { display:none; }
 
 /* Colored navigation. Each top-level section keeps its own hue, in the navigation only: the active section is a
  * gradient pill, the others are tinted text, and the section tabs, bottom tab bar and tool icons follow. Page content

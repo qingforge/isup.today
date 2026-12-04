@@ -4,6 +4,7 @@ import {t} from './shell.js';
 import {setToolShare} from './sharing.js';
 import {networkVerdict} from './network-verdict.js';
 import {ipFacts,listChips,renderFacts} from './ip-facts.js';
+import maps from './map-paths.js';
 
 const $=id=>document.getElementById(id);
 function node(tag,text,className) {
@@ -96,6 +97,34 @@ function verifyControls(ip) {
   return box;
 }
 
+// The database's coordinates on the site's dot map; anycast and unlocated addresses get no map.
+function locationMap(geo) {
+  if (!geo || geo.level==='anycast' || geo.anycast || !Number.isFinite(geo.lat) || !Number.isFinite(geo.lon)) return null;
+  const ns='http://www.w3.org/2000/svg';
+  const svg=(tag,attributes)=>{
+    const element=document.createElementNS(ns,tag);
+    for (const [key,value] of Object.entries(attributes)) element.setAttribute(key,value);
+    return element;
+  };
+  const x=(geo.lon+180)*1000/360, y=(80-geo.lat)*378/136;
+  if (x<0 || x>1000 || y<0 || y>378) return null;
+  const figure=node('figure',null,'probe-map ip-location-map');
+  const place=[geo.city,geo.region && !/^[A-Z]{2}-/.test(geo.region)?geo.region:'',geo.cc].filter(Boolean).join(' · ');
+  // A regional window around the point (a sixth of the world's width), kept inside the map.
+  const [w,h]=[300,113];
+  const left=Math.max(0,Math.min(1000-w,x-w/2)), top=Math.max(0,Math.min(378-h,y-h/2));
+  const map=svg('svg',{viewBox:`${left} ${top} ${w} ${h}`,role:'img','aria-label':t('ipLocationMap',{place})});
+  for (const dots of Object.values(maps)) map.append(svg('path',{d:dots}));
+  // Uncertainty ring: 1° of longitude is ~111 km at the equator, about 2.78 map units.
+  const ring=Number.isFinite(geo.radiusKm)?Math.max(4,Math.min(40,geo.radiusKm/111*1000/360)):5;
+  map.append(svg('circle',{cx:x,cy:y,r:ring,class:'ip-location-ring'}),svg('circle',{cx:x,cy:y,r:2.6,class:'ip-location-dot'}));
+  const flip=x-left>w*0.7;
+  const label=svg('text',{x:x+(flip?-6:6),y:y-5,'text-anchor':flip?'end':'start','aria-hidden':true});
+  label.textContent=place;
+  map.append(label);
+  figure.append(map,node('figcaption',[t('ipLocationMapNote'),Number.isFinite(geo.radiusKm)?'±'+geo.radiusKm+' km':''].filter(Boolean).join(' · '),'probe-map-legend'));
+  return figure;
+}
 function renderResult(ip,data,formatLocation,country) {
   const {network,registration,location,ptr,responses}=data;
   const record=responses?.ipdb || null;
@@ -113,6 +142,8 @@ function renderResult(ip,data,formatLocation,country) {
     fallback:{asns:data.asns,operators:data.operators,prefix:data.prefix,routingSource:data.routingSource,
       location:!ipdbLocation && location ? formatLocation(location) : '',locationSource:data.geoSource},
     extra:[{group:'location',row:['ipOperatorGeofeed',geofeedValue(geofeed),geofeed?.status==='found'?geofeed.entry?.prefix || '':'',feedSource]}]})));
+  const located=locationMap(record?.geo);
+  if (located) article.append(located);
   if (data.lists?.length) {
     const lists=node('section',null,'ip-fact-group ip-lists');
     lists.append(node('h3',t('ipListsTitle')),listChips(data.lists));

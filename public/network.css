@@ -116,8 +116,6 @@
 #networkView .workspace { grid-template-columns: minmax(205px,.34fr) minmax(0,1fr); gap: 14px; }
 
 #splitView { padding-block:20px 28px; }
-.split-crumbs { display:flex; gap:8px; align-items:baseline; height:auto; margin-bottom:18px; color:var(--muted); font-size:.82rem; }
-.split-crumbs a { color:var(--ink); }
 .split-intro { margin-bottom:20px; }
 .split-intro .quiet-action { flex-shrink:0; }
 .split-summary { display:grid; gap:16px; grid-template-columns:minmax(0,2fr) minmax(0,1fr); }
@@ -202,3 +200,9 @@
   .egress-metrics { gap: 5px; }
   .egress-metrics dt { font-size: .73rem; }
 }
+
+/* Single check: the services are one row of logos under the title. */
+.service-picker { flex-basis:100%; order:3; display:flex; flex-wrap:wrap; height:auto; gap:6px; margin-top:6px; }
+#networkView .service-picker .service-pill { padding:6px 12px; font-size:.84rem; gap:7px; }
+.service-picker .service-pill img { width:16px; height:16px; }
+#networkView .service-picker .service-pill[aria-current] { border-color:var(--accent); color:var(--accent); background:var(--soft); }

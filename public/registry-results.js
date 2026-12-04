@@ -48,6 +48,35 @@ function expiry(value) {
     .format(days<0?Math.floor(days):Math.ceil(days),'day');
   return base+' · '+relative;
 }
+// Registration lifecycle: created → today → expiry on one track, with the last change marked.
+function lifecycle(created,updated,expires) {
+  const start=Date.parse(created), end=Date.parse(expires), now=Date.now();
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end<=start) return null;
+  const at=value=>Math.max(0,Math.min(100,(value-start)/(end-start)*100));
+  const figure=node('figure',null,'registry-lifecycle');
+  const track=node('div',null,'lifecycle-track');
+  track.setAttribute('aria-hidden','true');
+  const elapsed=node('span',null,'lifecycle-elapsed');
+  elapsed.style.width=at(now)+'%';
+  track.append(elapsed);
+  const marks=[[now,'now']];
+  if (Number.isFinite(Date.parse(updated))) marks.unshift([Date.parse(updated),'updated']);
+  for (const [value,kind] of marks) {
+    const mark=node('i',null,'lifecycle-mark');
+    mark.dataset.mark=kind;
+    mark.style.left=at(value)+'%';
+    track.append(mark);
+  }
+  const years=Math.floor((now-start)/(365.25*86400000));
+  const days=Math.ceil((end-now)/86400000);
+  const labels=node('figcaption',null,'lifecycle-labels');
+  labels.append(node('span',t('registryCreated')+' · '+time(created)),
+    node('strong',[t('registryAge',{n:years}),days<0?t('registryLapsed'):t('registryRemaining',{n:days})].join(' · ')),
+    node('span',t('registryExpiry')+' · '+time(expires)));
+  figure.dataset.state=days<0?'expired':days<=30?'soon':'ok';
+  figure.append(track,labels);
+  return figure;
+}
 function registration(payload) {
   const {record,source,target:official}=payload;
   const entities=array(record.entities);
@@ -63,7 +92,10 @@ function registration(payload) {
     [item?.name?.type,item?.prePath,item?.postPath].some(value=>typeof value==='string' && /registrant/i.test(value)));
   const hasRegistrant=entities.some(entity=>array(entity?.roles).includes('registrant'));
   const panel=node('section',null,'registry-panel');
-  panel.append(title(record.ldhName.toLowerCase(),[badge(t('registryRegistered'),'operational')]),rows([
+  panel.append(title(record.ldhName.toLowerCase(),[badge(t('registryRegistered'),'operational')]));
+  const timeline=lifecycle(eventDate('registration'),eventDate('last changed'),eventDate('expiration'));
+  if (timeline) panel.append(timeline);
+  panel.append(rows([
     ['registryRegistrar',[registrarName,registrarID ? 'IANA '+registrarID:''].filter(Boolean).join(' · ')],
     ['registryCreated',time(eventDate('registration'))],['registryExpiry',expiry(eventDate('expiration'))],
     ['registryUpdated',time(eventDate('last changed'))],['serviceState',status],
@@ -88,6 +120,69 @@ function lines(entries,makeLine) {
     result.append(item);
   }
   return result;
+}
+// Sampled AS paths drawn as one graph: collectors' neighbours on the left, the origin on the right.
+const svgNS='http://www.w3.org/2000/svg';
+function svg(tag,attributes) {
+  const element=document.createElementNS(svgNS,tag);
+  for (const [key,value] of Object.entries(attributes)) element.setAttribute(key,value);
+  return element;
+}
+function pathGraph(samples) {
+  const paths=samples.map(sample=>array(sample.path).filter(asn=>Number.isInteger(Number(asn))).map(String))
+    .map(path=>path.filter((asn,index)=>asn!==path[index-1])).filter(path=>path.length>1);
+  if (!paths.length) return null;
+  const distance=new Map();
+  for (const path of paths) path.forEach((asn,index)=>{
+    const fromOrigin=path.length-1-index;
+    if (!distance.has(asn) || fromOrigin<distance.get(asn)) distance.set(asn,fromOrigin);
+  });
+  const depth=Math.max(...distance.values());
+  const columns=Array.from({length:depth+1},()=>[]);
+  for (const [asn,d] of distance) columns[d].push(asn);
+  // Each column follows the order of the column nearer the origin, so edges cross as little as possible.
+  const next=new Map();
+  for (const path of paths) path.slice(0,-1).forEach((asn,index)=>{
+    if (!next.has(asn)) next.set(asn,new Set());
+    next.get(asn).add(path[index+1]);
+  });
+  for (let d=1;d<=depth;d++) {
+    const order=new Map(columns[d-1].map((asn,index)=>[asn,index]));
+    const weight=asn=>{
+      const ranks=[...(next.get(asn) || [])].map(hop=>order.get(hop)).filter(Number.isFinite);
+      return ranks.length?ranks.reduce((sum,rank)=>sum+rank,0)/ranks.length:Infinity;
+    };
+    columns[d].sort((a,b)=>weight(a)-weight(b));
+  }
+  const rows=Math.max(...columns.map(column=>column.length));
+  const [w,h,gapX,gapY]=[92,26,48,12];
+  const width=(depth+1)*w+depth*gapX, height=rows*h+(rows-1)*gapY;
+  const place=new Map();
+  for (const [d,column] of columns.entries()) column.forEach((asn,index)=>{
+    const x=(depth-d)*(w+gapX);
+    const y=(height-(column.length*h+(column.length-1)*gapY))/2+index*(h+gapY);
+    place.set(asn,[x,y]);
+  });
+  const graph=svg('svg',{viewBox:`-2 -2 ${width+4} ${height+4}`,role:'img','aria-label':t('bgpPathGraph')});
+  graph.style.maxWidth=width+'px';
+  const edges=new Set();
+  for (const path of paths) for (let i=1;i<path.length;i++) edges.add(path[i-1]+'>'+path[i]);
+  for (const edge of edges) {
+    const [[x1,y1],[x2,y2]]=edge.split('>').map(asn=>place.get(asn));
+    const [ax,ay,bx,by]=x1<x2?[x1+w,y1+h/2,x2,y2+h/2]:[x1,y1+h/2,x2+w,y2+h/2];
+    const mid=(ax+bx)/2;
+    graph.append(svg('path',{d:`M${ax},${ay}C${mid},${ay} ${mid},${by} ${bx},${by}`,class:'bgp-edge'}));
+  }
+  for (const [asn,[x,y]] of place) {
+    const link=svg('a',{href:'#tools/bgp?target=AS'+asn,class:'bgp-node','data-origin':String(distance.get(asn)===0)});
+    const label=svg('text',{x:x+w/2,y:y+h/2+4,'text-anchor':'middle'});
+    label.textContent='AS'+asn;
+    link.append(svg('rect',{x,y,width:w,height:h,rx:7}),label);
+    graph.append(link);
+  }
+  const figure=node('figure',null,'bgp-graph');
+  figure.append(graph,node('figcaption',t('bgpPathGraphNote',{n:paths.length})));
+  return figure;
 }
 function routing(data) {
   const panel=node('section',null,'registry-panel');
@@ -131,7 +226,10 @@ function routing(data) {
     ...(asnQuery?[]:[['bgpVisibility',visibility.join(' · ')]]),
     ['bgpNeighbors',upstreams],...(asnQuery?[]:[['bgpPaths',paths]]),['bgpAnnounced',announcements],
     ...(Number.isFinite(Date.parse(data.observedAt))?[['bgpObservedAt',formatTime(data.observedAt,{dateStyle:'medium',timeStyle:'short'})]]:[]),
-  ]),node('p',t('bgpEvidence'),'tool-result-note'),dataLink('RIPEstat ↗','https://stat.ripe.net/'+encodeURIComponent(data.prefix || data.resource)));
+  ]));
+  const graph=asnQuery?null:pathGraph(array(data.paths));
+  if (graph) panel.querySelector('.registry-rows').before(graph);
+  panel.append(node('p',t('bgpEvidence'),'tool-result-note'),dataLink('RIPEstat ↗','https://stat.ripe.net/'+encodeURIComponent(data.prefix || data.resource)));
   if (data.errors?.length) panel.append(node('p',t('bgpPartial'),'tool-result-note'));
   if (data.origins?.length>data.originInfo?.length) panel.append(node('p',t('bgpLimited',{n:data.originInfo.length,total:data.origins.length}),'tool-result-note'));
   return panel;

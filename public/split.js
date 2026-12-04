@@ -135,12 +135,9 @@ export function mountSplit({readEcho,openManual,exitColor,egressMetadata}) {
     const manualVerified=allItems.filter(item=>item[4] && records.get(item[1])?.ip).length;
     const total=autoItems.length+manualVerified;
     const missing=[...records.values()].filter(record=>record.state==='failed').length;
-    const title=country?'splitCountry':'splitMajor';
-    byId('splitCrumb').textContent=t(title);
     byId('splitTitle').textContent=t(country?'splitCountryTitle':'splitMajorTitle');
     document.title=byId('splitTitle').textContent+' · isup.today';
     byId('splitIntroText').textContent=t(country?'splitCountryIntro':'splitMajorIntro');
-    byId('splitExport').href='#network/rules?split='+kind;
     byId('splitHeadline').textContent=t(running===kind?'splitRunning':!records.size?'splitWaiting':
       !verified?'splitUnverified':exits.length>1?'splitMultiple':verified===1?'splitOnlyOne':'splitSame',{n:exits.length});
     byId('splitCoverage').textContent=records.size?t('splitCoverage',{verified,missing,total}):t('splitWaitingHint',{total});

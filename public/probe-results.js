@@ -1,6 +1,6 @@
 import {t} from './shell.js';
 import maps from './map-paths.js';
-import {address} from './ip-address.js';
+import {address,publicAddress} from './ip-address.js';
 
 const svgNS='http://www.w3.org/2000/svg';
 const entries=value=>Array.isArray(value)?value:[];
@@ -88,7 +88,7 @@ function raw(result,id) {
   return details;
 }
 function level(delay) {return delay===null?'none':delay<30?'fast':delay<80?'moderate':delay<=150?'slow':'high';}
-function map(results) {
+function map(results,valueOf=result=>result.stats?.avg) {
   const wrap=node('figure',null,'probe-map');
   const svg=svgNode('svg',{viewBox:'0 0 1000 378',role:'img','aria-label':t('probeMap')});
   for (const dots of Object.values(maps)) svg.append(svgNode('path',{d:dots}));
@@ -99,7 +99,7 @@ function map(results) {
     const x=(probe.longitude+180)*1000/360;
     const y=(80-probe.latitude)*378/136;
     if (x<0 || x>1000 || y<0 || y>378) continue;
-    const avg=number(result.stats?.avg);
+    const avg=number(valueOf(result));
     const mark=svgNode('g',{'data-delay':level(avg)});
     const title=svgNode('title',{});
     title.textContent=place(probe)+' · '+ms(avg);
@@ -194,23 +194,135 @@ function dns(results) {
       records.map(answer=>Number.isInteger(answer.ttl) && answer.ttl>=0?answer.ttl+' s':'—').join('\n') || '—',
       ms(result.timings?.total),state];
   });
-  return [heading,coverage,table(['probeLocation','probeResolver','probeDnsAddresses','probeDnsTtl','probeLatency','probeResponse'],rows,'probe-dns-table'),
+  return [heading,coverage,map(results,result=>dnsReplied(result)?result.timings?.total:null),table(['probeLocation','probeResolver','probeDnsAddresses','probeDnsTtl','probeLatency','probeResponse'],rows,'probe-dns-table'),
     node('p',t('probeDnsCaveat'),'tool-result-note')];
+}
+
+// Hop owners and places come from the site's IP database (POST /api/ip/bulk, ten addresses a request). Cached per
+// page so a re-render or a second path through the same backbone asks once.
+const hopLookups=new Map();
+function lookupHops(ips) {
+  const missing=[...new Set(ips)].filter(ip=>!hopLookups.has(ip));
+  for (let i=0;i<missing.length;i+=10) {
+    const batch=missing.slice(i,i+10);
+    const request=fetch('/api/ip/bulk',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',
+      referrerPolicy:'no-referrer',body:JSON.stringify({ips:batch}),signal:AbortSignal.timeout(9000)})
+      .then(response=>response.ok?response.json():null).then(body=>body?.results || {}).catch(()=>({}));
+    for (const ip of batch) hopLookups.set(ip,request.then(results=>{
+      const record=results[ip];
+      if (!record || record.error || record.deferred) { hopLookups.delete(ip); return null; }
+      return record;
+    }));
+  }
+  return Promise.all(ips.map(ip=>hopLookups.get(ip)));
+}
+const hopOwner=(record,hop)=>{
+  const origin=entries(record?.routing?.origins)[0];
+  const asn=origin?.asn?'AS'+origin.asn:asnsAt(hop);
+  const name=origin?.org || origin?.name || record?.network?.org || '';
+  return [asn,name].filter(Boolean).join(' · ');
+};
+const hopPlace=record=>{
+  const geo=record?.geo;
+  if (!geo) return '';
+  if (geo.level==='anycast' || geo.anycast) return 'Anycast';
+  return [geo.city,geo.cc].filter(Boolean).join(' · ');
+};
+const project=(lon,lat)=>[(lon+180)*1000/360,(80-lat)*378/136];
+function hopCells(hop) {
+  const ip=hop.resolvedAddress;
+  const owner=node('span',ip && publicAddress(ip)?'…':ip?t('probePrivateHop'):'—','probe-hop-owner');
+  const where=node('span',ip && publicAddress(ip)?'…':'—','probe-hop-place'+(ip && publicAddress(ip)?'':' is-empty'));
+  if (ip && publicAddress(ip)) owner.dataset.hopIp=where.dataset.hopIp=ip;
+  else if (asnsAt(hop)) owner.textContent=asnsAt(hop);
+  owner.hop=hop;
+  return [owner,where];
+}
+// Fills owner and place cells once the lookups answer, then draws the located hops on the path map.
+function annotateHops(root,probe,hops) {
+  const ips=[...new Set(hops.map(hop=>hop.resolvedAddress).filter(ip=>ip && publicAddress(ip)))];
+  if (!ips.length) { finishRouteMap(root,probe,hops,new Map()); return; }
+  void lookupHops(ips).then(records=>{
+    const found=new Map(ips.map((ip,index)=>[ip,records[index]]));
+    for (const cell of root.querySelectorAll('.probe-hop-owner[data-hop-ip]')) {
+      cell.textContent=hopOwner(found.get(cell.dataset.hopIp),cell.hop || {}) || '—';
+    }
+    for (const cell of root.querySelectorAll('.probe-hop-place[data-hop-ip]')) {
+      const where=hopPlace(found.get(cell.dataset.hopIp));
+      cell.textContent=where || '—';
+      cell.classList.toggle('is-empty',!where);
+    }
+    finishRouteMap(root,probe,hops,found);
+  });
+}
+function routeMap() {
+  const wrap=node('figure',null,'probe-map probe-route-map');
+  const svg=svgNode('svg',{viewBox:'0 0 1000 378',role:'img','aria-label':t('probeRouteMap')});
+  for (const dots of Object.values(maps)) svg.append(svgNode('path',{d:dots}));
+  svg.append(svgNode('g',{class:'probe-route'}));
+  wrap.append(svg,node('figcaption',t('probeRouteLocating'),'probe-map-legend'));
+  return wrap;
+}
+function finishRouteMap(root,probe,hops,found) {
+  const figure=root.querySelector('.probe-route-map');
+  if (!figure) return;
+  const layer=figure.querySelector('.probe-route');
+  const stops=[];
+  if (Number.isFinite(probe?.longitude) && Number.isFinite(probe?.latitude)) {
+    stops.push({point:project(probe.longitude,probe.latitude),label:probe.city || probe.country || '',kind:'start'});
+  }
+  let located=0;
+  for (const [index,hop] of hops.entries()) {
+    const geo=found.get(hop.resolvedAddress)?.geo;
+    if (!geo || geo.level==='anycast' || geo.anycast || !Number.isFinite(geo.lat) || !Number.isFinite(geo.lon)) continue;
+    located++;
+    const point=project(geo.lon,geo.lat);
+    const last=stops.at(-1);
+    // Consecutive hops in one city collapse into one stop that names the hop range.
+    if (last && Math.hypot(last.point[0]-point[0],last.point[1]-point[1])<6) { last.to=index+1; continue; }
+    stops.push({point,label:geo.city || geo.cc || '',from:index+1,to:index+1,delay:number(hop.stats?.avg ?? entries(hop.timings)[0]?.rtt)});
+  }
+  if (stops.length) stops.at(-1).kind=stops.length>1?'end':stops.at(-1).kind;
+  // Legs longer than half the map cross the date line: they leave one edge and come back in at the other.
+  const legs=stops.slice(1).map((stop,index)=>{
+    const [[x1,y1],[x2,y2]]=[stops[index].point,stop.point];
+    if (Math.abs(x2-x1)<=500) return `M${x1},${y1}L${x2},${y2}`;
+    const exit=x1<x2?0:1000;
+    const span=(x1<x2?x1:1000-x1)+(x1<x2?1000-x2:x2);
+    const y=y1+(y2-y1)*(Math.abs(exit-x1)/span);
+    return `M${x1},${y1}L${exit},${y}M${1000-exit},${y}L${x2},${y2}`;
+  });
+  const line=svgNode('path',{d:legs.join(''),class:'probe-route-line'});
+  const marks=stops.map(stop=>{
+    const mark=svgNode('g',{'data-stop':stop.kind || 'hop','data-delay':level(stop.delay ?? null)});
+    const title=svgNode('title',{});
+    const hopsLabel=stop.from?(stop.from===stop.to?'#'+stop.from:'#'+stop.from+'–'+stop.to):t('probeRouteStart');
+    title.textContent=hopsLabel+' · '+stop.label+(stop.delay!=null?' · '+ms(stop.delay):'');
+    const label=svgNode('text',{x:stop.point[0]+7,y:stop.point[1]-6,'aria-hidden':true});
+    label.textContent=(stop.from?hopsLabel:t('probeRouteStart'))+' '+stop.label;
+    mark.append(title,svgNode('circle',{cx:stop.point[0],cy:stop.point[1],r:stop.kind?5.5:4}),label);
+    return mark;
+  });
+  layer.replaceChildren(line,...marks);
+  figure.querySelector('figcaption').textContent=located?t('probeRouteNote',{n:located}):t('probeRouteUnlocated');
 }
 
 const asnsAt=hop=>entries(hop.asn).filter(asn=>Number.isInteger(asn) && asn>0).map(asn=>'AS'+asn).join('/');
 function hopRows(hops,kind) {
-  if (kind==='gtrace') return table(['probeHop','probeAddress','probeAsn','probeLatency'],hops.map((hop,index)=>[
-    index+1,hop.resolvedAddress || t('probeNoReply'),asnsAt(hop) || '—',ms(hop.stats?.avg),
-  ]));
-  if (kind==='mtr') return table(['probeHop','probeAddress','probeAsn','probeLoss','probePacketsSent','probeLast','probeAverage','probeBest','probeWorst','probeDeviation'],
+  // Global paths sit in narrow cards: operator and place share one cell.
+  if (kind==='gtrace') return table(['probeHop','probeAddress','probeOperator','probeLatency'],hops.map((hop,index)=>{
+    const cell=node('span',null,'probe-hop-stack');
+    cell.append(...hopCells(hop));
+    return [index+1,hop.resolvedAddress || t('probeNoReply'),cell,ms(hop.stats?.avg)];
+  }));
+  if (kind==='mtr') return table(['probeHop','probeAddress','probeOperator','probeHopPlace','probeLoss','probePacketsSent','probeLast','probeAverage','probeBest','probeWorst','probeDeviation'],
     hops.map((hop,index)=>[
-      index+1,hop.resolvedAddress || t('probeNoReply'),asnsAt(hop) || '—',
+      index+1,hop.resolvedAddress || t('probeNoReply'),...hopCells(hop),
       lossBadge(hop.stats?.loss),number(hop.stats?.total)??'—',ms(entries(hop.timings).at(-1)?.rtt),ms(hop.stats?.avg),
       ms(hop.stats?.min),ms(hop.stats?.max),ms(hop.stats?.stDev),
     ]));
-  return table(['probeHop','probeAddress','probeHostname','probeLatency'],hops.map((hop,index)=>[
-    index+1,hop.resolvedAddress || t('probeNoReply'),hop.resolvedHostname || '—',
+  return table(['probeHop','probeAddress','probeHostname','probeOperator','probeHopPlace','probeLatency'],hops.map((hop,index)=>[
+    index+1,hop.resolvedAddress || t('probeNoReply'),hop.resolvedHostname || '—',...hopCells(hop),
     entries(hop.timings).map(timing=>ms(timing.rtt)).join(' / ') || '—',
   ]));
 }
@@ -222,6 +334,8 @@ function pathOverview(probe,result) {
   header.append(labels,node('span',t(reached?'probeReached':'probeUnconfirmed'),'service-status '+(reached?'operational':'unknown')));
   return header;
 }
+const destinationDelay=result=>arrived(result)?
+  entries(result.hops).findLast(hop=>hop.resolvedAddress===result.resolvedAddress)?.stats?.avg:null;
 function globalPaths(results) {
   const grid=node('div',null,'probe-path-grid');
   for (const [index,{probe,result}] of results.entries()) {
@@ -247,8 +361,9 @@ function globalPaths(results) {
       raw(result,'raw-'+index));
     card.append(detail);
     grid.append(card);
+    if (hops.length) annotateHops(card,probe,hops);
   }
-  return [grid];
+  return [map(results,destinationDelay),grid];
 }
 function paths(results,kind,data) {
   return results.map(({probe,result},index)=>{
@@ -258,7 +373,7 @@ function paths(results,kind,data) {
     if (kind==='mtr' && Number.isInteger(data.measurementOptions?.packets)) {
       header.append(node('small',t('probeMtrRounds',{n:data.measurementOptions.packets})));
     }
-    card.append(header,hops.length?hopRows(hops,kind):node('p',t('probeNoReply')));
+    card.append(header,...(hops.length?[routeMap(),hopRows(hops,kind)]:[node('p',t('probeNoReply'))]));
     if (kind==='mtr' && hops.length) {
       const obscured=hops.some(hop=>hop.duplicate)?[]:hops.flatMap(({stats},index)=>{
         const loss=number(stats?.loss);
@@ -270,6 +385,7 @@ function paths(results,kind,data) {
       card.append(node('p',note,'tool-result-note probe-icmp-note'));
     }
     card.append(raw(result,'raw-'+index));
+    if (hops.length) annotateHops(card,probe,hops);
     return card;
   });
 }
