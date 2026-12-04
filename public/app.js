@@ -643,7 +643,7 @@ function baselineRow(cell,version,url) {
 
 // What the site knows about one egress address: the network verdict, then routing, location, registration and
 // host facts from the IP database. Egress cards show the identifying rows; the local egress page shows them all.
-function egressMetadata(ip,traces=[],leading=[],{full=false}={}) {
+function egressMetadata(ip,traces=[],leading=[],{full=false,compact=false}={}) {
   const wrapper=element('div',undefined,'egress-profile');
   let verdict=networkVerdict(null);
   let facts=element('p',t('ipLookupRunning'),'egress-pending');
@@ -658,10 +658,20 @@ function egressMetadata(ip,traces=[],leading=[],{full=false}={}) {
         operators:info.operator?[info.operator]:[],prefix:info.prefix,
         location:recorded || (traceCountries ? traceCountries+t('traceLocationSource') : ''),locationSource:'RIPEstat · MaxMind GeoLite'}});
     if (leading.length) groups[0].rows.unshift(...leading.filter(([,value])=>value).map(([label,value])=>[{text:label},value,'','']));
-    const next=renderFacts(groups,{headings:full});
+    let next=renderFacts(groups,{headings:full});
     const more=element('a',t('ipFullDetails')+' →','egress-more');
     more.href='#tools/ip?target='+encodeURIComponent(ip);
     next.append(more);
+    // Overview: one line (origin AS, operator, place) with the fact table one click away.
+    if (compact) {
+      const origin=record?.routing?.origins?.[0];
+      const asn=origin?.asn?'AS'+origin.asn:String(info.asns || '').split('、')[0];
+      const operator=origin?.org || origin?.name || info.operator;
+      const place=record?.geo?.cc?[countryLabel(record.geo.cc),record.geo.city].filter(Boolean).join(' · '):recorded;
+      const details=element('details',undefined,'egress-facts');
+      details.append(element('summary',[asn,operator,place].filter(Boolean).join(' · ') || t('ipFullDetails')),next);
+      next=details;
+    }
     facts.replaceWith(next);
     facts=next;
     const nextVerdict=networkVerdict(info.profile);
@@ -672,13 +682,13 @@ function egressMetadata(ip,traces=[],leading=[],{full=false}={}) {
 }
 
 // The hosts that reported an egress address: the first few inline, the rest one click away.
-function egressTargets(names) {
+function egressTargets(names,shown=6) {
   const box=element('div',undefined,'egress-targets');
   const separator=listSeparator(document.documentElement.lang);
-  box.append(names.slice(0,6).join(separator));
-  if (names.length>6) {
+  box.append(names.slice(0,shown).join(separator));
+  if (names.length>shown) {
     const more=element('details');
-    more.append(element('summary',t('moreHosts',{n:names.length-6})),element('span',names.slice(6).join(separator)));
+    more.append(element('summary',t('moreHosts',{n:names.length-shown})),element('span',names.slice(shown).join(separator)));
     box.append(more);
   }
   return box;
@@ -859,14 +869,14 @@ function renderOverview(busy) {
     const [host, result] = matches[0];
     entry.append(button(ip,'ip-result mono',()=>openDetails(ip,host,result)),
       element('div',tags.join(' · '),'egress-tags'),
-      egressTargets(matches.map(([name])=>name)));
+      egressTargets(matches.map(([name])=>name),3));
     const scopes=[...new Set(matches.map(([target])=>hosts.find(host=>host.host===target)?.scope).filter(Boolean))];
     const labelsByScope={global:'publicEndpoints',us:'us',europe:'europe',apac:'apac'};
     const colos=[...new Set(matches.map(([,trace])=>trace.colo).filter(Boolean))];
     entry.append(egressMetadata(ip,matches.map(([,trace])=>trace),[
       [t('serviceEndpointScope'),scopes.map(scope=>t(labelsByScope[scope])).join(' · ')],
       [t('traceColo'),colos.join(' · ')],
-    ]));
+    ],{compact:true}));
     return entry;
   }));
 }

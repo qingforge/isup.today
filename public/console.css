@@ -1352,3 +1352,24 @@ main [id] { scroll-margin-top:112px; }
   .probe-node-list li,.probe-asn-distribution li { grid-template-columns:minmax(0,1fr) auto; }
   .probe-node-bar,.probe-node-list small { grid-column:1/-1; text-align:start; }
 }
+/* Global HTTP: one row per region, phases stacked on a shared time axis. */
+.probe-web-legend { display:flex; flex-wrap:wrap; gap:6px 14px; margin:4px 0 8px; color:var(--muted); font-size:.76rem; }
+.probe-web-legend span::before { content:""; display:inline-block; width:10px; height:8px; margin-inline-end:5px; border-radius:3px; background:var(--accent); }
+.probe-web-legend [data-phase=dns]::before { background:#22b9a5; }
+.probe-web-legend [data-phase=tls]::before { background:#a78bfa; }
+.probe-web-legend [data-phase=firstByte]::before { background:#f3bc23; }
+.probe-web-legend [data-phase=download]::before { background:var(--green); }
+.probe-web-rows { list-style:none; margin:0 0 10px; padding:0; }
+.probe-web-rows li { display:grid; grid-template-columns:minmax(120px,190px) 58px minmax(80px,1fr) 70px; align-items:center; gap:4px 12px; padding:7px 0; border-bottom:1px solid var(--line); font-size:.83rem; }
+.probe-web-place small { display:block; color:var(--muted); font-size:.72rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.probe-web-code { font:650 .78rem var(--mono); }
+.probe-web-code[data-state=ok] { color:var(--green); }
+.probe-web-code[data-state=redirect] { color:var(--accent); }
+.probe-web-code[data-state=error],.probe-web-code[data-state=none] { color:var(--red); }
+.probe-web-bar { position:relative; display:block; height:12px; border-radius:20px; background:var(--soft); overflow:hidden; }
+.probe-web-total { text-align:end; font-variant-numeric:tabular-nums; }
+@media(max-width:600px) { .probe-web-rows li { grid-template-columns:minmax(0,1fr) auto auto; } .probe-web-bar { grid-column:1/-1; grid-row:2; } }
+/* ASN distribution. */
+.asn-map circle.asn-bubble { fill:color-mix(in srgb,var(--rose,#f43f5e) 45%,transparent); stroke:color-mix(in srgb,var(--rose,#f43f5e) 75%,var(--panel)); stroke-width:1.2; }
+.asn-distribution .probe-stats { margin:12px 0; }
+.asn-city-list li { grid-template-columns:minmax(120px,1fr) minmax(0,1.2fr) minmax(60px,1fr) 90px; }

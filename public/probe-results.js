@@ -16,6 +16,7 @@ const dnsCode={0:'NOERROR',1:'FORMERR',2:'SERVFAIL',3:'NXDOMAIN',4:'NOTIMP',5:'R
 
 export function probeReplied(kind,result) {
   if (!result) return false;
+  if (kind==='ghttp' || kind==='cdn') return Number.isInteger(result.statusCode);
   if (kind==='gdns') return dnsReplied(result);
   if (kind==='gping') return number(result.stats?.avg)!==null;
   if (kind==='port') return result.stats?.rcv>0 && entries(result.timings).some(timing=>number(timing.rtt)!==null);
@@ -88,7 +89,8 @@ function raw(result,id) {
   return details;
 }
 function level(delay) {return delay===null?'none':delay<30?'fast':delay<80?'moderate':delay<=150?'slow':'high';}
-function map(results,valueOf=result=>result.stats?.avg) {
+// scale stretches the latency bands (ping-sized by default) for slower measurements such as a full HTTP request.
+function map(results,valueOf=result=>result.stats?.avg,scale=1) {
   const wrap=node('figure',null,'probe-map');
   const svg=svgNode('svg',{viewBox:'0 0 1000 378',role:'img','aria-label':t('probeMap')});
   for (const dots of Object.values(maps)) svg.append(svgNode('path',{d:dots}));
@@ -100,7 +102,7 @@ function map(results,valueOf=result=>result.stats?.avg) {
     const y=(80-probe.latitude)*378/136;
     if (x<0 || x>1000 || y<0 || y>378) continue;
     const avg=number(valueOf(result));
-    const mark=svgNode('g',{'data-delay':level(avg)});
+    const mark=svgNode('g',{'data-delay':level(avg===null?null:avg/scale)});
     const title=svgNode('title',{});
     title.textContent=place(probe)+' · '+ms(avg);
     mark.append(title,svgNode('circle',{cx:x,cy:y,r:4.7}));
@@ -119,7 +121,8 @@ function map(results,valueOf=result=>result.stats?.avg) {
   }
   svg.append(...marks);
   const legend=node('figcaption',null,'probe-map-legend');
-  for (const [label,tone] of [['< 30 ms','fast'],['30–79 ms','moderate'],['80–150 ms','slow'],['> 150 ms','high'],[t('probeNoReply'),'none']]) {
+  const [a,b,c]=[30,80,150].map(value=>value*scale);
+  for (const [label,tone] of [['< '+a+' ms','fast'],[a+'–'+(b-1)+' ms','moderate'],[b+'–'+c+' ms','slow'],['> '+c+' ms','high'],[t('probeNoReply'),'none']]) {
     const item=node('span',label);
     item.dataset.delay=tone;
     legend.append(item);
@@ -147,6 +150,112 @@ function ping(results) {
     if (delay!==null) bar.style.setProperty('--capacity',Math.max(0,Math.min(delay/maxDelay*100,100))+'%');
     return [place(probe),network(probe),[stats.min,stats.avg,stats.max].map(ms).join(' / '),lossBadge(stats.loss),bar];
   }))];
+}
+
+// Global HTTP: one bar per region, split into the request phases, on one shared time axis.
+const webPhases=[['dns','DNS'],['tcp','TCP'],['tls','TLS'],['firstByte','httpFirstByte'],['download','httpDownload']];
+const webTotal=result=>number(result.timings?.total);
+function webTimes(results) {
+  const sorted=[...results].sort((a,b)=>(webTotal(a.result)??Infinity)-(webTotal(b.result)??Infinity));
+  const answered=sorted.filter(({result})=>Number.isInteger(result.statusCode));
+  const ok=answered.filter(({result})=>result.statusCode<400);
+  const fastest=answered[0], slowest=answered.at(-1);
+  const longest=Math.max(1,...sorted.map(({result})=>webTotal(result) ?? 0));
+  const legend=node('p',null,'probe-web-legend');
+  for (const [key,label] of webPhases) {
+    const item=node('span',t(label));
+    item.dataset.phase=key;
+    legend.append(item);
+  }
+  const rows=node('ul',null,'probe-web-rows');
+  for (const {probe,result} of sorted) {
+    const item=node('li');
+    const where=node('span',place(probe),'probe-web-place');
+    where.append(node('small',network(probe)));
+    const code=Number.isInteger(result.statusCode)?String(result.statusCode):t('probeWebFailed');
+    const state=node('span',code,'probe-web-code');
+    if (!Number.isInteger(result.statusCode)) state.title=t('httpNoResponse');
+    state.dataset.state=!Number.isInteger(result.statusCode)?'none':result.statusCode<300?'ok':result.statusCode<400?'redirect':'error';
+    const bar=node('span',null,'probe-web-bar');
+    bar.setAttribute('aria-hidden','true');
+    let offset=0;
+    for (const [key] of webPhases) {
+      const value=number(result.timings?.[key]);
+      if (!value || value<0) continue;
+      const fill=node('span',null,'http-fill');
+      fill.dataset.phase=key;
+      fill.style.setProperty('--phase-start',offset/longest*100+'%');
+      fill.style.setProperty('--phase-length',value/longest*100+'%');
+      bar.append(fill);
+      offset+=value;
+    }
+    const total=webTotal(result);
+    item.title=webPhases.map(([key,label])=>t(label)+' '+ms(number(result.timings?.[key]))).join(' · ');
+    item.append(where,state,bar,node('span',total===null?'—':Math.round(total)+' ms','probe-web-total'));
+    rows.append(item);
+  }
+  return [metrics([
+    [t('probeWebOk'),ok.length+' / '+results.length,ok.length===results.length?'good':'caution'],
+    [t('probeFastest'),fastest?place(fastest.probe)+' · '+Math.round(webTotal(fastest.result))+' ms':'—','good'],
+    [t('probeSlowest'),slowest?place(slowest.probe)+' · '+Math.round(webTotal(slowest.result))+' ms':'—','caution'],
+    [t('probeWebFailed'),results.length-answered.length],
+  ]),map(results,result=>Number.isInteger(result.statusCode)?webTotal(result):null,4),legend,rows,
+  node('p',t('probeWebNote'),'tool-result-note')];
+}
+
+// CDN edges: the node each region was served from, read from the edge's own response headers.
+const iata=/^[A-Z]{3}$/;
+function edgeOf(headers) {
+  const get=name=>{
+    const value=Object.entries(headers || {}).find(([key])=>key.toLowerCase()===name)?.[1];
+    return Array.isArray(value)?value.join(', '):typeof value==='string'?value:'';
+  };
+  const ray=get('cf-ray').match(/-([A-Z]{3})\b/);
+  if (ray) return {cdn:'Cloudflare',code:ray[1],header:'cf-ray'};
+  const pop=get('x-amz-cf-pop').match(/^([A-Z]{3})/);
+  if (pop) return {cdn:'Amazon CloudFront',code:pop[1],header:'x-amz-cf-pop'};
+  const fastly=get('x-served-by').match(/cache-[a-z0-9-]*?-([A-Z]{3})(?:,|$)/);
+  if (fastly) return {cdn:'Fastly',code:fastly[1],header:'x-served-by'};
+  const vercel=get('x-vercel-id').match(/^([a-z]{3})\d/);
+  if (vercel) return {cdn:'Vercel',code:vercel[1].toUpperCase(),header:'x-vercel-id'};
+  const bunny=get('server').match(/^BunnyCDN-([A-Z]{2,3})\d*/);
+  if (bunny) return {cdn:'Bunny CDN',code:bunny[1],header:'server'};
+  const akamai=get('x-akamai-request-id') || /akamai/i.test(get('server'))?{cdn:'Akamai',code:'',header:'server'}:null;
+  if (akamai) return akamai;
+  const server=get('server');
+  return server?{cdn:'',code:'',header:'server',server}:null;
+}
+function edges(results) {
+  const rows=results.map(({probe,result})=>({probe,result,edge:edgeOf(result.headers)}));
+  const providers=[...new Set(rows.map(row=>row.edge?.cdn).filter(Boolean))];
+  const codes=new Set(rows.map(row=>row.edge?.code).filter(code=>code && iata.test(code)));
+  const heading=node('div',null,'probe-dns-heading');
+  heading.append(node('h3',providers.length?t('cdnDetected',{cdn:providers.join(' · '),n:codes.size}):t('cdnNone')),
+    node('span',providers.length?t('cdnFromHeaders'):t('cdnUnknown'),'service-status '+(providers.length?'operational':'unknown')));
+  const figure=map(results,result=>Number.isInteger(result.statusCode)?webTotal(result):null,4);
+  const addresses=[...new Set(rows.map(({result})=>result.resolvedAddress).filter(ip=>ip && publicAddress(ip)))];
+  // Where each edge address sits (the database places anycast addresses as anycast, so only unicast edges get lines).
+  if (addresses.length) void lookupHops(addresses).then(records=>{
+    const located=new Map(addresses.map((ip,index)=>[ip,records[index]]));
+    const svg=figure.querySelector('svg');
+    for (const {probe,result} of rows) {
+      const geo=located.get(result.resolvedAddress)?.geo;
+      if (!geo || geo.level==='anycast' || !Number.isFinite(geo.lat) || !Number.isFinite(probe?.latitude)) continue;
+      const [x1,y1]=project(probe.longitude,probe.latitude), [x2,y2]=project(geo.lon,geo.lat);
+      svg.insertBefore(svgNode('path',{d:`M${x1},${y1}L${x2},${y2}`,class:'probe-route-line'}),svg.querySelector('g'));
+    }
+  });
+  const body=rows.map(({probe,result,edge})=>{
+    const node_=node('span',edge?.code || (edge?.server ? edge.server : '—'),'mono');
+    const source=edge?.header?node('small',edge.cdn?edge.cdn+' · '+edge.header:edge.header):null;
+    const cellBox=node('span',null,'probe-hop-stack');
+    cellBox.append(node_);
+    if (source) cellBox.append(source);
+    return [place(probe),cellBox,result.resolvedAddress || '—',
+      Number.isInteger(result.statusCode)?String(result.statusCode):t('httpNoResponse'),ms(webTotal(result))];
+  });
+  return [heading,figure,table(['probeLocation','cdnEdge','probeAddress','cdnStatus','probeLatency'],body),
+    node('p',t('cdnNote'),'tool-result-note')];
 }
 
 function lossBadge(loss) {
@@ -498,6 +607,7 @@ export function probeResults(data,kind,port) {
   upstream.rel='noopener noreferrer';
   source.append(t('probeSource')+' · ',upstream);
   const content=kind==='gping'?ping(results):kind==='gdns'?dns(results):kind==='port'?tcp(results,port):
+    kind==='ghttp'?webTimes(results):kind==='cdn'?edges(results):
     kind==='gtrace'?globalPaths(results):paths(results,kind,data);
   const elapsed=(Date.parse(data.updatedAt)-Date.parse(data.createdAt))/1000;
   const duration=Number.isFinite(elapsed) && elapsed>=0?' · '+t('probeElapsed',{n:elapsed.toFixed(1)}):'';

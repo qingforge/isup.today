@@ -67,7 +67,16 @@
 @media(prefers-color-scheme:dark) {
   :root[data-theme=system] #egressProfiles :is([data-service=claude],[data-service=chatgpt],[data-service=openai]) img { filter:invert(1); }
 }
-#networkView #overviewPane #egressGroups { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+#networkView #overviewPane #egressGroups { display:grid; grid-template-columns:repeat(auto-fill,minmax(320px,1fr)); gap:12px; }
+/* Overview ownership: the verdict and one summary line; the fact table opens on demand. */
+#networkView #overviewPane .egress-group { grid-template-columns:minmax(0,1fr); gap:4px; }
+#networkView #overviewPane .egress-group .ip-result { justify-self:start; white-space:nowrap; }
+#networkView #overviewPane .egress-tags,#networkView #overviewPane .egress-targets { color:var(--muted); font-size:.8rem; }
+#networkView #overviewPane .egress-profile { margin-top:6px; }
+.egress-facts { margin-top:8px; font-size:.82rem; }
+.egress-facts > summary { cursor:pointer; color:var(--ink); font-weight:600; overflow-wrap:anywhere; }
+.egress-facts > summary::marker { color:var(--muted); }
+.egress-facts[open] > summary { margin-bottom:6px; }
 #networkView #overviewPane .egress-group {
   min-width:0; padding:15px; border:1px solid color-mix(in srgb,var(--exit-color) 43%,var(--line)); border-radius:13px;
   background:radial-gradient(ellipse at top right,color-mix(in srgb,var(--exit-color) 15%,transparent),transparent 75%),var(--panel);

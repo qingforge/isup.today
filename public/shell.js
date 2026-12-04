@@ -111,10 +111,10 @@ const split = [['splitCountry','#split/country','navCountryHint'],['splitMajor',
 const hosts = ['hostList','#network/hosts'];
 const mine = [['exit','#mine/exit'],['speed','#mine/speed'],['leaks','#mine/leak'],['device','#mine/device'],['directory','#mine/dir']];
 const tools = [
-  ['navQuery',[['ip','#tools/ip'],['dns','#tools/dns'],['gdns','#tools/gdns'],['whois','#tools/whois'],['bgp','#tools/bgp']]],
+  ['navQuery',[['ip','#tools/ip'],['dns','#tools/dns'],['gdns','#tools/gdns'],['whois','#tools/whois'],['bgp','#tools/bgp'],['asnTool','#tools/asn']]],
   ['navProbes',[['gping','#tools/gping'],['trace','#tools/trace'],['mtr','#tools/mtr'],['gtrace','#tools/gtrace']]],
   ['navPorts',[['port','#tools/port'],['scan','#tools/scan']]],
-  ['navWeb',[['http','#tools/http']]],
+  ['navWeb',[['http','#tools/http'],['ghttp','#tools/ghttp'],['cdn','#tools/cdn']]],
 ];
 const categories = ['assistant','api','cloud','dev'].map(category=>
   ['serviceCategory'+category[0].toUpperCase()+category.slice(1),services.filter(item=>item[3]===category)]);

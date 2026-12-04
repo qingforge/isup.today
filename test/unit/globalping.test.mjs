@@ -24,3 +24,16 @@ test('private, loopback and malformed targets are rejected', () => {
   assert.equal(measurementBody({kind: 'port', target: 'example.com', port: 70000}), null);
   assert.equal(measurementBody({kind: 'nmap', target: 'example.com'}), null);
 });
+
+test('global HTTP and CDN checks ask one probe per area; CDN only needs headers', () => {
+  const web = measurementBody({kind: 'ghttp', target: 'https://example.com/a'}, 'EU');
+  assert.equal(web.type, 'http');
+  assert.equal(web.measurementOptions.request.method, 'GET');
+  assert.equal(web.measurementOptions.request.path, '/a');
+  assert.ok(web.locations.length > 3 && web.locations.every(location => location.limit === 1));
+  const edge = measurementBody({kind: 'cdn', target: 'example.com', scope: 'asia'});
+  assert.equal(edge.measurementOptions.request.method, 'HEAD');
+  assert.deepEqual(edge.locations, [{continent: 'AS', limit: 1}]);
+  assert.equal(measurementBody({kind: 'ghttp', target: 'http://localhost/'}), null);
+  assert.equal(measurementBody({kind: 'cdn', target: 'example.com', scope: 'mars'}), null);
+});

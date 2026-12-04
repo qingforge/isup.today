@@ -7,7 +7,9 @@ const areas={
   'north-america':[{continent:'NA',limit:4}],europe:[{continent:'EU',limit:4}],asia:[{continent:'AS',limit:4}],
 };
 const countries=new Set(['US','DE','SG','JP']);
-const kinds=new Set(['gping','gdns','trace','gtrace','mtr','port','http']);
+const kinds=new Set(['gping','gdns','trace','gtrace','mtr','port','http','ghttp','cdn']);
+// Web requests from many regions: ghttp times a full GET; cdn only needs the edge's response headers.
+const webKinds=new Set(['http','ghttp','cdn']);
 const measurementId=/^[a-zA-Z0-9_-]{10,80}$/;
 
 function ipv4Public(ip) {
@@ -45,22 +47,22 @@ const continents=new Set(['AF','AS','EU','NA','OC','SA']);
 export function measurementBody(input,visitorContinent) {
   if (!input || !kinds.has(input.kind)) return null;
   const {kind}=input;
-  const url=kind==='http'?httpTarget(input.target):null;
-  if (kind==='http' && !url) return null;
+  const url=webKinds.has(kind)?httpTarget(input.target):null;
+  if (webKinds.has(kind) && !url) return null;
   const target=measurementTarget(url?.hostname ?? input.target,kind==='gdns');
   if (!target) return null;
-  const global=['gping','gdns','gtrace'].includes(kind);
+  const global=['gping','gdns','gtrace','ghttp','cdn'].includes(kind);
   const requested=global?areas[input.scope || 'world']:null;
   if (global && !Array.isArray(requested)) return null;
   if (!global && input.scope && !countries.has(input.scope)) return null;
-  const type=kind==='http'?'http':kind==='gdns'?'dns':['mtr','gtrace'].includes(kind)?'mtr':kind==='trace'?'traceroute':'ping';
+  const type=webKinds.has(kind)?'http':kind==='gdns'?'dns':['mtr','gtrace'].includes(kind)?'mtr':kind==='trace'?'traceroute':'ping';
   let options={protocol:'ICMP'};
   if (kind==='gping') options.packets=3;
   if (kind==='mtr') options.packets=10;
   if (kind==='gtrace') options.packets=1;
   if (kind==='gdns') options={query:{type:'A'},protocol:'UDP'};
   if (url) {
-    options={protocol:url.protocol==='https:'?'HTTPS':'HTTP',request:{method:'GET',path:url.pathname}};
+    options={protocol:url.protocol==='https:'?'HTTPS':'HTTP',request:{method:kind==='cdn'?'HEAD':'GET',path:url.pathname}};
     if (url.port) options.port=Number(url.port);
     if (url.search) options.request.query=url.search.slice(1);
   }

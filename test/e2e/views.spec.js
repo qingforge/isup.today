@@ -134,3 +134,67 @@ test('global DNS lists the nodes each region resolves to, with their operator an
   await expect(nodes.first()).toContainText('Tokyo · JP');
   await expect(nodes.first()).toContainText('JP SG');
 });
+
+const webProbes = [['Los Angeles', 'US', 34.05, -118.24, 'LAX', [2, 2, 6, 20, 4]], ['Tokyo', 'JP', 35.7, 139.7, 'NRT', [8, 104, 106, 110, 14]],
+  ['Johannesburg', 'ZA', -26.2, 28, 'JNB', null]];
+const webMeasurement = method => ({id: 'w1', type: 'http', status: 'finished', target: 'example.com',
+  createdAt: '2026-11-26T05:00:00Z', updatedAt: '2026-11-26T05:00:05Z', measurementOptions: {protocol: 'HTTPS', request: {method, path: '/'}},
+  results: webProbes.map(([city, country, latitude, longitude, code, p]) => ({probe: {city, country, latitude, longitude, network: 'ISP', asn: 64500},
+    result: p ? {status: 'finished', statusCode: 200, statusCodeName: 'OK', resolvedAddress: '104.16.1.1',
+      headers: {'cf-ray': '8f1c2a3b4c5d6e7f-' + code, server: 'cloudflare'},
+      timings: {dns: p[0], tcp: p[1], tls: p[2], firstByte: p[3], download: p[4], total: p.reduce((a, b) => a + b, 0)}}
+      : {status: 'failed', rawOutput: 'TLS timeout', timings: {}}}))});
+
+async function mockWeb(page, method) {
+  let sent;
+  await page.route('**/api/tools/probes', route => { sent = JSON.parse(route.request().postData()); route.fulfill({json: {id: 'w1'}}); });
+  await page.route('**/api/tools/probes/w1', route => route.fulfill({json: webMeasurement(method)}));
+  await page.route('**/api/ip/bulk', route => {
+    const {ips} = JSON.parse(route.request().postData());
+    route.fulfill({json: {results: Object.fromEntries(ips.map(ip => [ip, {ip, geo: {level: 'anycast', cc: 'US'}}]))}});
+  });
+  return () => sent;
+}
+
+test('global HTTP compares each region\'s timing phases on one axis', async ({page}) => {
+  const sent = await mockWeb(page, 'GET');
+  await page.goto('/#tools/ghttp');
+  await page.fill('#toolTarget', 'https://example.com/');
+  await page.click('#measureSubmit');
+  const rows = page.locator('.probe-web-rows li');
+  await expect(rows).toHaveCount(3, {timeout: 15000});
+  expect(sent()).toMatchObject({kind: 'ghttp'});
+  // Fastest first; the probe that got no answer goes last.
+  await expect(rows.first()).toContainText('Los Angeles');
+  await expect(rows.first().locator('.probe-web-code')).toHaveText('200');
+  await expect(rows.last().locator('.probe-web-code')).toHaveAttribute('data-state', 'none');
+  await expect(rows.first().locator('.http-fill')).toHaveCount(5);
+  await expect(page).toHaveURL(/#tools\/ghttp\?target=.*measurement=w1/);
+});
+
+test('CDN nodes reads the edge location each region is served from', async ({page}) => {
+  await mockWeb(page, 'HEAD');
+  await page.goto('/#tools/cdn');
+  await page.fill('#toolTarget', 'example.com');
+  await page.click('#measureSubmit');
+  const table = page.locator('.probe-table tbody tr');
+  await expect(table).toHaveCount(3, {timeout: 15000});
+  await expect(table.first()).toContainText('Cloudflare');
+  await expect(table.filter({hasText: 'Tokyo'})).toContainText('NRT');
+  await expect(table.filter({hasText: 'Los Angeles'})).toContainText('LAX');
+});
+
+test('ASN distribution maps an operator\'s announced prefixes by place', async ({page}) => {
+  await page.route(/stat\.ripe\.net\/data\/maxmind-geo-lite-announced-by-as/, route => route.fulfill({json: {status: 'ok', data: {located_resources: [
+    {resource: '1.1.1.0/24', locations: [{country: 'US', city: 'San Francisco', latitude: 37.77, longitude: -122.4, covered_percentage: 100}]},
+    {resource: '104.16.0.0/13', locations: [{country: 'US', city: 'San Francisco', latitude: 37.77, longitude: -122.4, covered_percentage: 80},
+      {country: 'DE', city: 'Frankfurt', latitude: 50.1, longitude: 8.7, covered_percentage: 20}]},
+    {resource: '2606:4700::/32', locations: [{country: 'US', city: 'San Francisco', latitude: 37.77, longitude: -122.4, covered_percentage: 100}]}]}}}));
+  await page.route(/stat\.ripe\.net\/data\/as-overview/, route => route.fulfill({json: {status: 'ok', data: {holder: 'CLOUDFLARENET - Cloudflare, Inc.'}}}));
+  await page.goto('/#tools/asn?target=13335');
+  const map = page.locator('.asn-map');
+  await expect(map).toBeVisible({timeout: 15000});
+  await expect(map.locator('circle.asn-bubble')).toHaveCount(2);
+  await expect(page.locator('.tool-workbench')).toContainText('CLOUDFLARENET');
+  await expect(page.locator('.asn-city-list li').first()).toContainText('San Francisco');
+});
