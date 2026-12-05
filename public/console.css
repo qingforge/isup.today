@@ -1388,3 +1388,14 @@ main [id] { scroll-margin-top:112px; }
 .tcp-result-grid .tcp-probe { margin-top:0; }
 .tcp-result-grid .tcp-result > .tool-result-note { display:none; }
 .tcp-result-grid .probe-stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
+/* Vendor logos (logos.js): a white tile in both themes, so dark marks stay legible on the dark theme. */
+.vendor-logo { display:grid; place-items:center; flex:none; overflow:hidden; }
+.vendor-logo:not([data-text]) { background:#fff; box-shadow:inset 0 0 0 1px var(--line); }
+.vendor-logo img { display:block; width:70%; height:70%; object-fit:contain; }
+.provider-logo.vendor-logo { width:32px; height:32px; border-radius:8px; }
+.cloud-provider-link .provider-logo.vendor-logo { width:24px; height:24px; border-radius:6px; }
+.incident-item summary .provider-logo.vendor-logo { width:28px; height:28px; }
+@media (max-width:640px) {
+  .vendor-button .provider-logo.vendor-logo { width:24px; height:24px; border-radius:6px; }
+  .incident-item summary .provider-logo.vendor-logo { width:22px; height:22px; border-radius:6px; }
+}

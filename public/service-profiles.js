@@ -22,7 +22,7 @@ export const serviceProfiles={
     docs:'https://docs.aws.amazon.com/general/latest/gr/bedrock.html'},
   vertex:{name:'Vertex AI',category:'cloud',logo:'google',provider:'google',core:[vertex[0].host],endpoints:vertex,echo:googleEcho,
     docs:'https://docs.cloud.google.com/gemini-enterprise-agent-platform/machine-learning/general/locations'},
-  copilot:{name:'GitHub Copilot',category:'dev',logo:'activity',provider:'github',component:'Copilot',core:['api.githubcopilot.com'],echo:githubEcho,
+  copilot:{name:'GitHub Copilot',category:'dev',logo:'logos/copilot',provider:'github',component:'Copilot',core:['api.githubcopilot.com'],echo:githubEcho,
     docs:'https://docs.github.com/en/copilot/reference/copilot-allowlist-reference'},
 };
 

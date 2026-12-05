@@ -1,0 +1,7 @@
+Vendor logos, used only to identify each vendor next to its name.
+
+SVG files: brand marks from Simple Icons (https://simpleicons.org, CC0 1.0), in each brand's colour as Simple Icons lists it.
+PNG files (cohere, coreweave, groq, heroku, ibm, kingsoft, lambda, nebius, oracle, slack, together, twilio, volcengine):
+the vendor's own site icon, scaled to at most 64 px.
+
+All names and logos are trademarks of their respective owners; their use here implies no endorsement.
