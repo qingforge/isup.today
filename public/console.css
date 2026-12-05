@@ -359,7 +359,7 @@ kbd { background:var(--soft); border-radius:4px; color:var(--muted); padding:0 4
 .upstream-fold > summary { cursor:pointer; color:var(--muted); font-size:.86rem; }
 .service-outages { color:var(--red); }
 @media(max-width:760px) {
-  .dir-chips { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; margin-inline:-16px; padding-inline:16px; }
+  .dir-chips { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; margin-inline:-14px; padding-inline:14px; }
   .dir-chips::-webkit-scrollbar { display:none; }
   .dir-chip { flex:none; }
   .dir-head { display:none; }
@@ -1259,6 +1259,7 @@ kbd { background:var(--soft); border-radius:4px; color:var(--muted); padding:0 4
 .tcp-result .probe-stats { margin-block:14px 10px; }
 
 .about-card { border-radius:20px; background:linear-gradient(180deg,color-mix(in srgb,var(--ink) 3%,var(--panel)),var(--panel)); }
+.about-health dd .service-status { max-width:100%; white-space:normal; }
 .about-health dd small { display:block; margin-top:6px; color:var(--muted); font-size:.75rem; }
 .about-card[id] { scroll-margin-top:82px; }
 

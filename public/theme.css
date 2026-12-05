@@ -16,7 +16,7 @@
   color-scheme:light;
   --page:#f5f6f8; --panel:#ffffff; --soft:#eef0f3; --line:#e2e5ea; --line-strong:#cdd2da;
   --ink:#10151c; --muted:#5a6370; --faint:#8a929e; --nav:#ffffff; --mapdim:#c3c9d2;
-  --red:#c8251d; --green:#17803d; --amber:#9a6200; --info:#0b62c4;
+  --red:#c8251d; --green:#137236; --amber:#8a5800; --info:#0b62c4;
   --blue:#1f63d6; --indigo:#4b4fd0; --violet:#7342c9; --teal:#0d7369; --cyan:#0b6f86; --rose:#c22a52; --orange:#b54708;
   --accent:#3451d1; --accent-soft:#eceffd; --brand-2:#3451d1; --section:var(--accent);
   --series-1:#257de0; --series-2:#f47230; --series-3:#00b894; --series-4:#f2a600; --series-5:#6a4ce2; --series-6:#008a17; --series-other:#6b7385;
@@ -284,7 +284,7 @@ a { color:var(--accent); text-underline-offset:3px; }
 .shell-sub a[aria-current] { color:var(--ink); font-weight:650; background:none; }
 .shell-sub a[aria-current]::after { content:""; position:absolute; inset-inline:9px; bottom:0; height:2px; border-radius:2px 2px 0 0; background:var(--section); }
 .subnav-group + .subnav-group { border-inline-start:1px solid var(--line); margin-inline-start:6px; padding-inline-start:6px; }
-.nav-group-label { color:var(--faint); font-size:.7rem; font-weight:600; letter-spacing:.02em; }
+.nav-group-label { color:var(--muted); font-size:.7rem; font-weight:600; letter-spacing:.02em; }
 .shell-mega { background:var(--panel); border-bottom:1px solid var(--line); box-shadow:0 18px 40px -24px rgb(0 0 0 / .35); }
 #bottomNav { background:color-mix(in srgb,var(--nav) 94%,transparent); backdrop-filter:blur(12px); }
 
