@@ -217,3 +217,4 @@
 #networkView .service-picker .service-pill[aria-current] { border-color:var(--accent); color:var(--accent); background:var(--soft); }
 .split-title { display:inline-flex; align-items:center; gap:8px; min-width:0; }
 .split-logo { width:22px; height:22px; border-radius:6px; }
+.split-logo[data-text] { background:var(--soft); color:var(--muted); font:700 .58rem/1 Inter,system-ui,sans-serif; }
