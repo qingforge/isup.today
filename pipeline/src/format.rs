@@ -1,4 +1,4 @@
-//! IPDB v2 file writer and reader. The byte layout is specified in docs/ipdb-format.md; keep both in sync with
+//! IPDB v2 file writer and reader. This file defines the byte layout; keep both in sync with
 //! worker/ipdb-format.mjs, which reads the same files in the Worker.
 
 use crate::addr::Family;

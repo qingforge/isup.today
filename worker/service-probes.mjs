@@ -8,7 +8,7 @@
 //
 // A scheduled run executes in whichever Cloudflare data centre the platform picks, so every conclusion here is "from
 // there". Responses from Cloudflare-fronted services name that data centre in their cf-ray header ("…-FRA"); each run
-// records it, so the site can say where its probes came from (docs/global-design.zh-CN.md, P0-4).
+// records it, so the site can say where its probes came from.
 import {probeTargets} from '../public/service-catalog.js';
 
 const timeout = 8000;

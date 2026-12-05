@@ -20,7 +20,7 @@
   "d1_databases": [
     {"binding":"OBSERVATIONS","database_name":"isup-observations","database_id":"00000000-0000-0000-0000-000000000002"}
   ],
-  // Bucket holding the IP database (docs/ipdb-format.md), built daily by .github/workflows/ipdb.yml. Keep it private: no
+  // Bucket holding the IP database (format: pipeline/src/format.rs), built daily by .github/workflows/ipdb.yml. Keep it private: no
   // r2.dev access, no custom domain. It contains RIR whois data, which RIPE's terms do not allow redistributing in bulk.
   "r2_buckets": [{"binding":"IPDB","bucket_name":"isup-ipdb"}],
   // One object per Cloudflare location hint runs the multi-region probe experiment (worker/vantage.mjs). SQLite-backed

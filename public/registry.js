@@ -45,7 +45,7 @@ export const siteRegions = [
 ];
 export const siteRegionIds = siteRegions.map(region=>region.id);
 // Sub-regions where network conditions differ enough inside one site region to be worth telling apart
-// (docs/global-design.zh-CN.md §3.3). Each belongs to one parent; a parent without sub-regions is not split. The site
+// (tested in test/unit/region-classification.test.mjs). Each belongs to one parent; a parent without sub-regions is not split. The site
 // regions stay what maps, totals and alerts use; sub-regions narrow a region page. "cn" is the same mainland China as
 // the reachability matrix (public/service-catalog.js reachRegions); Hong Kong, Macao and Taiwan are East Asia.
 export const subRegions = [

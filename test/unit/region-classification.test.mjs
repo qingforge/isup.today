@@ -65,3 +65,30 @@ test('incident filters accept sub-regions, for new events and for archived ones 
   assert.deepEqual(['cn', 'eastasia'].map(id => matchesRegion(archived, id)), [false, true]);
   assert.ok(matchesRegion(everywhere, 'africa'), 'global events concern every sub-region');
 });
+
+// A location is in one place. A pattern that puts it in two distant site regions has matched a word it should not
+// ("wales" in "New South Wales", "jersey" in "New Jersey"), which a new sub-region's patterns easily do.
+test('no location lands in two site regions', () => {
+  const labels = new Set(['Australia East (New South Wales)', 'Australia Southeast (Victoria)', 'Asia Pacific (Sydney)',
+    'Asia Pacific (Melbourne)', 'New Jersey', 'New Mexico', 'New South Wales', 'New Caledonia', 'US East (N. Virginia)',
+    'Canada (Montreal)', 'Mexico (Central)', 'South America (São Paulo)', 'Europe (Frankfurt)', 'Europe (Zurich)',
+    'Middle East (UAE)', 'Israel (Tel Aviv)', 'Africa (Cape Town)', 'Asia Pacific (Jakarta)', 'Asia Pacific (Hong Kong)']);
+  const collect = value => {
+    if (Array.isArray(value)) value.forEach(collect);
+    else if (value && typeof value === 'object') {
+      for (const [field, inner] of Object.entries(value)) {
+        if (field === 'locations') [].concat(inner).forEach(label => typeof label === 'string' && labels.add(label));
+        collect(inner);
+      }
+    }
+  };
+  for (const name of ['status.json', 'ai-status.json', 'region-history.json', 'maintenance.json']) {
+    collect(JSON.parse(readFileSync(new URL(`../fixtures/${name}`, import.meta.url), 'utf8')));
+  }
+  assert.ok(labels.size > 100, 'fixtures still carry locations');
+  for (const label of labels) {
+    const {regions, subregions} = areas([label]);
+    assert.ok(regions.length <= 1, `${label}: ${regions.join(' + ')}`);
+    for (const id of subregions) assert.ok(regions.includes(subRegionParent(id)), `${label}: ${id} outside ${regions}`);
+  }
+});

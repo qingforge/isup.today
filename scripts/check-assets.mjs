@@ -136,6 +136,16 @@ for (const [, tag, attributes, text] of html.replace(/<head>[\s\S]*?<\/head>/, '
     if (han.test(value) && !has('-' + name)) errors.push(`index.html: <${tag}> ${name} "${value.slice(0, 30)}" has no data-copy-${name} key`);
   }
 }
+// Han text and Latin letters or digits are separated by a space ("Microsoft Teams 的", "共 3 项"), as every string
+// already is; placeholders and markup are left out of the comparison.
+for (const id of languageIds) {
+  for (const [key, text] of Object.entries(dictionaries[id])) {
+    if (typeof text !== 'string') continue;
+    const plain = text.replace(/\{[^}]*\}/g, '{}').replace(/<[^>]+>/g, '');
+    const tight = /\p{Script=Han}[A-Za-z0-9]|[A-Za-z0-9]\p{Script=Han}/u.exec(plain);
+    if (tight) errors.push(`i18n: ${id}.json "${key}" needs a space between Han and Latin text at "${tight[0]}"`);
+  }
+}
 for (const match of html.matchAll(/data-copy(?:-initial)?(?:-placeholder|-aria-label)?="([^"]+)"/g)) {
   if (!Object.hasOwn(en, match[1])) errors.push(`i18n: index.html uses unknown key "${match[1]}"`);
 }

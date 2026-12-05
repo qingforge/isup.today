@@ -1,6 +1,6 @@
 // IP database endpoints: GET /api/ip/{ip} and POST /api/ip/bulk.
 //
-// The database is one file per version in the private R2 bucket bound as IPDB (docs/ipdb-format.md). A lookup
+// The database is one file per version in the private R2 bucket bound as IPDB (format: pipeline/src/format.rs). A lookup
 // reads the index region once per isolate, then single blocks by HTTP range. Compressed blocks are kept in the
 // colo's Cache API (immutable, keyed by build id); decompressed blocks are kept in a small byte-budgeted LRU of
 // Uint8Array only, so the isolate never holds parsed copies of the data (Workers isolates have 128 MB).

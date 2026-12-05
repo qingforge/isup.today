@@ -1,4 +1,5 @@
-// IPDB v2 reader. Byte layout: docs/ipdb-format.md (the Rust writer is pipeline/src/format.rs).
+// IPDB v2 reader. Byte layout: defined by the Rust writer, pipeline/src/format.rs; both readers are checked against
+// test/fixtures/ipdb-mini.{bin,expect.json}.
 //
 // Pure module: the caller supplies `loadBlock(section, blockNo)`, which resolves to the block's decompressed bytes.
 // Everything here works on Uint8Array/DataView in place; only the single dictionary entry a lookup hits is decoded.
@@ -114,7 +115,7 @@ export async function record(index,sectionId,i,loadBlock) {
   return new DataView(u8.buffer,u8.byteOffset+o,section.recordSize);
 }
 
-// Decodes an R4/R6 route record (layout in docs/ipdb-format.md).
+// Decodes an R4/R6 route record (layout in pipeline/src/format.rs).
 function routeFields(view,v6) {
   const start=v6?(view.getBigUint64(0,true)<<64n)|view.getBigUint64(8,true):view.getUint32(0,true);
   const o=v6?16:4;

@@ -1,6 +1,6 @@
 /* Design system: tokens, surfaces, shell and analysis components. Loaded last, so it refines the base stylesheets.
  *
- * Principles (see docs/ui-redesign.zh-CN.md):
+ * Principles:
  *  - Color carries meaning. Red, amber, green and blue are status; one accent marks what can be clicked or is selected.
  *    Sections no longer have their own hues, cards no longer have colored top edges, nothing glows or uses gradients.
  *  - One flat surface level: panels with a hairline border on a quiet page. Depth comes from spacing, not shadows.

@@ -1,7 +1,7 @@
 //! Address parsing and the key space used by the interval sections.
 //!
 //! IPv4 keys are the 32-bit address. IPv6 keys are the upper 64 bits of the address, so IPv6 intervals have /64
-//! granularity (see docs/ipdb-format.md). Keys are carried as u128 so that `end + 1` never overflows.
+//! granularity (see format.rs). Keys are carried as u128 so that `end + 1` never overflows.
 
 use std::net::IpAddr;
 

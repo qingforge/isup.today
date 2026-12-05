@@ -1,5 +1,5 @@
 //! Geolocation layer: city databases (DB-IP Lite, IP2Location LITE), IPinfo Lite countries and operator geofeeds
-//! (RFC 8805), fused per interval by the rules in docs/ip-intelligence-plan.zh-CN.md (§10, P2 subset).
+//! (RFC 8805), fused per interval by the rules below.
 //!
 //! Locations are interned per source, so millions of rows share a few hundred thousand points.
 

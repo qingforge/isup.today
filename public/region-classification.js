@@ -48,8 +48,8 @@ export function areas(values,{exact=false}={}) {
       const match=pattern.exec(label);
       return match && (!exact || match[0]===label);
     });
-    // The AWS Sydney code must not also match the generic AWS Asia rule.
-    const exactOceania = /\bap-southeast-[246]\b/i.test(label);
+    // An Oceania code or place inside an "Asia Pacific" label ("ap-southeast-2", "Asia Pacific (Sydney)") is Oceania only.
+    const exactOceania = /\bap-southeast-[246]\b|\b(?:sydney|melbourne|auckland|australia|new zealand)\b/i.test(label);
     for (const [id] of matches) {
       if (!(id === 'asia' && exactOceania)) ids.add(id);
     }

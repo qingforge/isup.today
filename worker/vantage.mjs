@@ -1,4 +1,4 @@
-// Multi-region cloud-edge probes, as an experiment inside the Workers Free limits (docs/global-design.zh-CN.md §3.2).
+// Multi-region cloud-edge probes, as an experiment inside the Workers Free limits.
 //
 // The every-minute edge probes (service-probes.mjs) run wherever Cloudflare schedules the cron, so they see the
 // internet from one place. Here, one Durable Object per location hint (western North America, Europe, Asia-Pacific…)

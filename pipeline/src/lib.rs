@@ -1,4 +1,4 @@
-//! Builder for the isup.today IP database. See docs/ipdb-format.md and docs/ip-intelligence-plan.zh-CN.md.
+//! Builder for the isup.today IP database. The file format is defined in format.rs.
 
 pub mod addr;
 pub mod format;

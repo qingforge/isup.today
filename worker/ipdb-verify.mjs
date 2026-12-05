@@ -1,4 +1,4 @@
-// Measured checks of the IP database's location (docs/ip-intelligence-plan.zh-CN.md §10.2), plus visitor feedback.
+// Measured checks of the IP database's location, plus visitor feedback.
 //
 //   POST /api/ip/{ip}/verify    ping the address from Globalping probes and judge the database's location
 //   POST /api/ip/{ip}/feedback  {"cc":"DE","city":"Berlin"}: report where the address really is

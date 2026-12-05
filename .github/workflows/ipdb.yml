@@ -1,6 +1,6 @@
 name: IP database
 
-# Builds the IP database (docs/ipdb-format.md) from IANA, RIR, cloud-provider, RIS/RouteViews, RPKI, whois and
+# Builds the IP database (format: pipeline/src/format.rs) from IANA, RIR, cloud-provider, RIS/RouteViews, RPKI, whois and
 # PeeringDB data and publishes it to the
 # private R2 bucket read by the Worker. Pull requests that touch the builder only run the tests.
 on:
