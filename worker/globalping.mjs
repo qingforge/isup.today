@@ -56,10 +56,13 @@ export function measurementBody(input,visitorContinent) {
   const requested=global?areas[input.scope || 'world']:null;
   if (global && !Array.isArray(requested)) return null;
   if (!global && input.scope && !countries.has(input.scope)) return null;
-  const type=webKinds.has(kind)?'http':kind==='gdns'?'dns':['mtr','gtrace'].includes(kind)?'mtr':kind==='trace'?'traceroute':'ping';
+  // Traceroute runs as MTR: Globalping's probes cap traceroute at 20 hops and MTR at 30. Three packets a hop keep
+  // the three timings traceroute gave.
+  const type=webKinds.has(kind)?'http':kind==='gdns'?'dns':['mtr','gtrace','trace'].includes(kind)?'mtr':'ping';
   let options={protocol:'ICMP'};
   if (kind==='gping') options.packets=3;
   if (kind==='mtr') options.packets=10;
+  if (kind==='trace') options.packets=3;
   if (kind==='gtrace') options.packets=1;
   if (kind==='gdns') options={query:{type:'A'},protocol:'UDP'};
   if (url) {

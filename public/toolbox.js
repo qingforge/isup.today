@@ -40,7 +40,7 @@ const registryModes = new Set(['whois','bgp']);
 
 const remoteModes=new Set(['gping','gdns','trace','mtr','gtrace','port','scan','http','ghttp','cdn']);
 const resultId=/^[a-zA-Z0-9_-]{10,80}$/;
-const resumableProbes={gping:'ping',gdns:'dns',trace:'traceroute',mtr:'mtr',gtrace:'mtr',port:'ping',ghttp:'http',cdn:'http'};
+const resumableProbes={gping:'ping',gdns:'dns',trace:'mtr',mtr:'mtr',gtrace:'mtr',port:'ping',ghttp:'http',cdn:'http'};
 const scopes={
   global:[['world','probeWorld'],['north-america','northAmerica'],['europe','europe'],['asia','asia']],
   single:[['','probeAuto'],['US','probeUS'],['DE','probeDE'],['SG','probeSG'],['JP','probeJP']],
@@ -370,12 +370,16 @@ function matchesMeasurement(kind,target,data,port) {
       // Globalping's result does not always echo the request options; check the method only when it does.
       [undefined,kind==='cdn'?'HEAD':'GET'].includes(options?.request?.method);
   }
-  if (data?.status!=='finished' || data.type!==resumableProbes[kind] || typeof data.target!=='string' ||
+  // Traceroute links made before it ran as MTR point at traceroute measurements.
+  const types=kind==='trace'?['mtr','traceroute']:[resumableProbes[kind]];
+  if (data?.status!=='finished' || !types.includes(data.type) || typeof data.target!=='string' ||
     normalizedTarget(data.target,kind==='gdns')!==normalizedTarget(target,kind==='gdns')) return false;
   if (kind==='port') return options?.protocol==='TCP' && (options.port ?? 80)===port && [1,3].includes(options.packets ?? 3);
   if (kind==='gdns') return (options?.query?.type || 'A')==='A' && options?.trace!==true;
   if (kind==='gping') return (options?.protocol || 'ICMP')==='ICMP' && (options?.packets ?? 3)===3;
   if (kind==='mtr' || kind==='gtrace') return options?.packets===(kind==='mtr'?10:1);
+  // Three packets is MTR's default, which Globalping may leave out of the echoed options.
+  if (kind==='trace' && data.type==='mtr') return (options?.packets ?? 3)===3;
   return true;
 }
 function restoreHttp(target,measurements) {

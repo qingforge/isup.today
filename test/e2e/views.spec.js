@@ -44,11 +44,13 @@ test('route tracing names each hop\'s operator and place and draws the located p
   let looked = [];
   await page.route('**/api/tools/probes', route => route.fulfill({json: {id: 'trace1'}}));
   await page.route('**/api/tools/probes/trace1', route => route.fulfill({json: {
-    id: 'trace1', type: 'traceroute', status: 'finished', target: '1.1.1.1',
+    // Traceroute runs as MTR (30 hops rather than traceroute's 20).
+    id: 'trace1', type: 'mtr', status: 'finished', target: '1.1.1.1',
     createdAt: '2026-11-26T05:00:00Z', updatedAt: '2026-11-26T05:00:04Z', measurementOptions: {},
     results: [{probe: {city: 'Shanghai', country: 'CN', latitude: 31.2, longitude: 121.5, network: 'China Telecom', asn: 4812},
       result: {status: 'finished', resolvedAddress: '1.1.1.1', rawOutput: 'raw',
-        hops: traceHops.map(([ip, rtts]) => ({resolvedAddress: ip, resolvedHostname: ip, timings: rtts.map(rtt => ({rtt}))}))}}],
+        hops: traceHops.map(([ip, rtts]) => ({resolvedAddress: ip, resolvedHostname: ip, asn: [], timings: rtts.map(rtt => ({rtt})),
+          stats: {min: rtts[0] ?? 0, avg: rtts[0] ?? 0, max: rtts[0] ?? 0, total: 3, rcv: rtts.length ? 3 : 0, drop: rtts.length ? 0 : 3, loss: rtts.length ? 0 : 100}}))}}],
   }}));
   await page.route('**/api/ip/bulk', route => {
     const {ips} = JSON.parse(route.request().postData());
