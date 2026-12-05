@@ -196,13 +196,14 @@
 .shell-sub a[href^="#tools/"]::before { width:14px; height:14px; }
 .shell-sub .nav-group-label { padding-inline:4px 2px; }
 
-/* Selected toggles and segments use the accent. */
-.settings-segments input:checked + span, #badgeStyles [aria-pressed=true], #serviceCategories [aria-pressed=true] {
+/* Selected toggles use the accent. (The settings segments are styled below; keeping them out of this :is() matters:
+   :is() takes its strongest argument's specificity, so the ids here would override their colour in the dark theme.) */
+#badgeStyles [aria-pressed=true], #serviceCategories [aria-pressed=true] {
   background:var(--accent); color:#fff; border-color:transparent;
 }
-:root[data-theme="dark"] :is(.settings-segments input:checked + span, #badgeStyles [aria-pressed=true], #serviceCategories [aria-pressed=true]) { color:#0b1020; }
+:root[data-theme="dark"] :is(#badgeStyles [aria-pressed=true], #serviceCategories [aria-pressed=true]) { color:#0b1020; }
 @media (prefers-color-scheme: dark) {
-  :root[data-theme="system"] :is(.settings-segments input:checked + span, #badgeStyles [aria-pressed=true], #serviceCategories [aria-pressed=true]) { color:#0b1020; }
+  :root[data-theme="system"] :is(#badgeStyles [aria-pressed=true], #serviceCategories [aria-pressed=true]) { color:#0b1020; }
 }
 
 /* High-risk netblocks (Spamhaus DROP) and stated locations in verdicts. */
