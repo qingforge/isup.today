@@ -60,7 +60,7 @@ export default [
     languageOptions: {ecmaVersion: 2025, sourceType: 'module', globals: {...globals.serviceworker, HTMLRewriter: 'readonly'}},
   },
   {
-    files: ['scripts/**/*.mjs', 'pipeline/**/*.mjs', 'test/**/*.{js,mjs}', '*.config.js'],
+    files: ['scripts/**/*.mjs', 'pipeline/**/*.mjs', 'test/**/*.{js,mjs}', 'eval/**/*.mjs', '*.config.js'],
     languageOptions: {ecmaVersion: 2025, sourceType: 'module', globals: {...globals.node}},
   },
   {
