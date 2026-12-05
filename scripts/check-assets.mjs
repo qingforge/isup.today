@@ -5,7 +5,9 @@
 //  3. the service worker cache name equals a content hash of the precached files (run with --fix to update it);
 //  4. every /data/*.json path written in a module exists;
 //  5. every i18n dictionary has English's keys, no key twice, plural forms its language has, and every key referenced by
-//     data-copy* attributes.
+//     data-copy* attributes;
+//  6. stylesheets: design tokens are declared only in theme.css, no gradient-clipped text, and animations stop for
+//     readers who ask for reduced motion.
 import {createHash} from 'node:crypto';
 import {existsSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import {dirname, join, relative} from 'node:path';
@@ -137,6 +139,25 @@ for (const [, tag, attributes, text] of html.replace(/<head>[\s\S]*?<\/head>/, '
 for (const match of html.matchAll(/data-copy(?:-initial)?(?:-placeholder|-aria-label)?="([^"]+)"/g)) {
   if (!Object.hasOwn(en, match[1])) errors.push(`i18n: index.html uses unknown key "${match[1]}"`);
 }
+
+// 6. Stylesheets.
+// Colors are tokens declared once, in theme.css (loaded last, light and dark side by side). Another stylesheet declaring
+// the same custom property either does nothing or silently forks the palette, so it is refused.
+const css = Object.fromEntries(styles.map(file => [file, read(file).replace(/\/\*[\s\S]*?\*\//g, '')]));
+const declared = text => new Set([...text.matchAll(/(?:^|[{;\s])(--[\w-]+)\s*:/g)].map(match => match[1]));
+const tokens = declared(css['theme.css'] ?? '');
+if (!tokens.size) errors.push('theme.css declares no design tokens');
+for (const [file, text] of Object.entries(css)) {
+  if (file === 'theme.css') continue;
+  for (const name of declared(text)) if (tokens.has(name)) errors.push(`${file}: redeclares design token ${name} (tokens live in theme.css)`);
+}
+for (const [file, text] of Object.entries(css)) {
+  // Large numbers and titles are solid colour: gradient-clipped text fails contrast checks and forced-colours modes.
+  if (/background-clip\s*:\s*text/i.test(text)) errors.push(`${file}: uses background-clip:text (use a solid colour)`);
+}
+const animated = Object.entries(css).filter(([, text]) => /(?:^|[{;\s])animation(?:-name)?\s*:\s*(?!none)/.test(text)).map(([file]) => file);
+const calmed = Object.values(css).some(text => /@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)\s*\{[^{}]*\*[^{}]*\{[^}]*animation\s*:\s*none/.test(text));
+if (animated.length && !calmed) errors.push(`${animated.join(', ')} animate, but no prefers-reduced-motion rule turns animation off for every element`);
 
 if (errors.length) {
   console.error(errors.map(error => '✗ ' + error).join('\n'));

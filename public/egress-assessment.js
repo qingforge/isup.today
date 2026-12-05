@@ -15,6 +15,17 @@ export function assessmentRows({ip, hosting, rtc, country, zones, languageMatch,
   return Object.entries(assessmentDeductions).map(([key,points])=>[key,points,flags[key]]);
 }
 
+// The trust score is isup.today's own estimate, not a provider's rating. Two or more exits seen by one service's
+// echoing hosts zero it outright; otherwise each finding deducts its points from 100. Unevaluated factors deduct
+// nothing, and the grade is given only once every factor has been evaluated.
+export function trustScore(rows, multipleExits) {
+  const evaluated = rows.filter(([, , finding])=>finding != null).length;
+  if (multipleExits) return {score:0, evaluated, grade:'scoreRisk'};
+  const score = evaluated ? Math.max(0,100-rows.reduce((sum,[,points,finding])=>sum+(finding ? points : 0),0)) : null;
+  return {score, evaluated, grade:score == null || evaluated < rows.length ? null : trustGrade(score)};
+}
+export const trustGrade = score => score >= 85 ? 'scoreClean' : score >= 70 ? 'scoreGood' : score >= 50 ? 'scoreFair' : 'scoreRisk';
+
 export function readEgressHistory() {
   try {
     const rows = JSON.parse(localStorage.getItem(historyKey) || '[]');

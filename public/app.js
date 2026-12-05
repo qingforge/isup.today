@@ -8,7 +8,7 @@ import {t,formatTime} from './shell.js';
 import {route} from './routes.js';
 import {countryName,listSeparator,withNote} from './registry.js';
 import {browserEnvironment,displayFingerprints,readConnectionDetails} from './device-info.js';
-import {assessmentRows,rememberEgress,egressHistory,clearEgressHistory} from './egress-assessment.js';
+import {assessmentRows,trustScore,rememberEgress,egressHistory,clearEgressHistory} from './egress-assessment.js';
 import {catalog} from './catalog.js';
 import {discovery} from './discovery.js';
 import {probeDns,probeWebRtc} from './probes.js';
@@ -290,7 +290,6 @@ let selectedAssessmentIp;
 let assessmentGeneration = 0;
 let regionHeuristics;
 
-const gradeKey = score => score >= 85 ? 'scoreClean' : score >= 70 ? 'scoreGood' : score >= 50 ? 'scoreFair' : 'scoreRisk';
 const factorSources = {hosting:'RIPEstat / ASN / CIDR',rtc:'Cloudflare STUN',timezone:'Intl / IANA tzdb',dns:'DNS Leak',language:'Navigator / Unicode CLDR',relay:'Mullvad / Tor / Apple'};
 
 function renderHistory(targets, output = 'serviceHistory', clear = 'clearServiceHistory') {
@@ -344,9 +343,7 @@ function listSummary(findings) {
 }
 
 function drawAssessment(rows, ip, multi) {
-  const evaluated = rows.filter(([, , finding])=>finding != null).length;
-  const score = multi ? 0 : evaluated ? Math.max(0,100-rows.reduce((sum,[,points,finding])=>sum+(finding ? points : 0),0)) : null;
-  const grade = score == null || (!multi && evaluated < rows.length) ? null : gradeKey(score);
+  const {score, evaluated, grade} = trustScore(rows, multi);
   const scoreValue = $('scoreValue');
   scoreValue.replaceChildren(document.createTextNode(score == null ? '—' : String(score)));
   if (grade) scoreValue.append(element('small',t(grade)));

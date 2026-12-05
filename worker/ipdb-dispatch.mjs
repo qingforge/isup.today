@@ -1,7 +1,7 @@
 // Fallback trigger for the daily IP database build. GitHub's own schedule (ipdb.yml, 02:17 UTC) can be delayed or
 // dropped; once a day, an hour after that slot, the Worker starts the build through the GitHub API unless a run
 // already succeeded in the last 20 hours. Needs the Worker secret GITHUB_DISPATCH_TOKEN: a fine-grained token for
-// this repository with "Actions: read and write" (docs/ipdb-infra-setup.md).
+// this repository with "Actions: read and write".
 
 const REPO='qingforge/isup-today', WORKFLOW='ipdb.yml', RECENT_MS=20*3600*1000;
 const STATUS_KEY='ipdb:dispatch:last';

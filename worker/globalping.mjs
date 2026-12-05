@@ -137,6 +137,7 @@ export async function runGlobalping(request,env,id) {
         }
         raw+=decoder.decode(value,{stream:true});
       }
+      // eslint-disable-next-line no-restricted-syntax -- measurements default to a probe on the visitor's continent; this picks where to measure from, not a language or view.
       try { body=measurementBody(JSON.parse(raw+decoder.decode()),request.cf?.continent); } catch {}
       if (!body) return reply({error:'probeInvalid'},400);
     }

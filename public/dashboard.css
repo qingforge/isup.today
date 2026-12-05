@@ -1,11 +1,4 @@
 :root {
-  --page: #faf7f5;
-  --ink: #19152f;
-  --muted: #58526a;
-  --line: #ded7e5;
-  --accent: #5239bb;
-  --soft: #ede7fb;
-  --panel: #fdfaf8;
   font-family: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
 }
 .wrap { width: min(1160px, calc(100% - 48px)); }

@@ -61,6 +61,8 @@ export async function runVantageProbes(env,{now=Date.now(),hints=Object.keys(van
   const body = JSON.stringify(vantageUrls(targets));
   const answers = await Promise.all(hints.map(async hint=>{
     try {
+      // A location hint applies only when the object is first created; it never moves afterwards. To place one
+      // again, give it a new name.
       const stub = namespace.get(namespace.idFromName('vantage-' + hint),{locationHint:hint});
       const response = await stub.fetch('https://vantage.internal/probe',{method:'POST',body,signal:AbortSignal.timeout(callTimeout)});
       return response.ok ? await response.json() : null;

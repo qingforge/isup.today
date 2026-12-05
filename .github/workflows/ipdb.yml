@@ -24,7 +24,7 @@ concurrency:
 jobs:
   build:
     name: Build and publish
-    # IPDB_RUNNER=self-hosted moves the build to the runner labelled "ipdb" (docs/ipdb-infra-setup.md).
+    # IPDB_RUNNER=self-hosted moves the build to the runner labelled "ipdb".
     runs-on: ${{ vars.IPDB_RUNNER == 'self-hosted' && fromJSON('["self-hosted","ipdb"]') || 'ubuntu-latest' }}
     timeout-minutes: 60
     env:

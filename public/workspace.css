@@ -1,11 +1,4 @@
 :root {
-  --page: #f8f6f3;
-  --panel: #fffefa;
-  --ink: #262238;
-  --muted: #645f70;
-  --line: #e0dce3;
-  --soft: #eee8f9;
-  --accent: #58409c;
   --rail-width: 180px;
 }
 .site-header { background: #f4f1ed; }
