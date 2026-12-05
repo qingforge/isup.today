@@ -25,6 +25,7 @@ export const siteLogo = host=>siteLogos[host] || (siteVector.has(host) || siteRa
 // The country routing check's local sites: their own site icons (four from Simple Icons), filed by host in /media/sites.
 const siteVector = new Set(['techcrunch.com', 'www.namu.wiki', 'www.pixiv.net', 'www.rte.ie']);
 const siteRaster = new Set([
+  'novayagazeta.ru',
   'dou.ua','mothership.sg','mybroadband.co.za','propakistani.pk','tinhte.vn','www.20minutes.fr','www.adnoc.ae','www.ahram.org.eg',
   'www.ais.th','www.alza.cz','www.canadacomputers.com','www.cansumer.ca','www.carousell.sg','www.conoha.jp','www.discuss.com.hk',
   'www.doctolib.fr','www.dumpert.nl','www.eleconomista.com.mx','www.enter.co','www.gamer.com.tw','www.gamestar.de','www.geektime.co.il',

@@ -24,7 +24,7 @@ const groupsByKind={
       ['NL','www.dumpert.nl'],['IT','www.hwupgrade.it'],['ES','www.pccomponentes.com'],['PL','www.x-kom.pl'],
       ['SE','www.inet.se'],['CH','www.nzz.ch'],['NO','www.prisjakt.no'],['FI','www.jimms.fi'],
       ['DK','www.proshop.dk'],['BE','www.standaard.be'],['AT','www.willhaben.at'],['IE','www.rte.ie'],
-      ['PT','www.observador.pt'],['CZ','www.alza.cz'],['UA','dou.ua'],['RU','www.tjournal.ru'],['TR','www.ntv.com.tr'],
+      ['PT','www.observador.pt'],['CZ','www.alza.cz'],['UA','dou.ua'],['RU','novayagazeta.ru'],['TR','www.ntv.com.tr'],
     ]],
     ['splitAmericas',[
       ['US','www.wired.com'],['US','www.cloudflare.com'],['US','techcrunch.com'],
@@ -206,7 +206,7 @@ export function mountSplit({readEcho,openManual,exitColor,egressMetadata}) {
         if (record?.ip) card.style.setProperty('--exit-color',exitColor(record.ip));
         const caption=node('div',null,'split-caption');
         const title=node('strong',name(kind,item));
-        // Every site gets a tile: its logo, or two letters of its domain when no icon could be had.
+        // Every site gets a tile: its logo, or two letters of its domain if a site is ever added without an icon file.
         const domain=primary.replace(/^(www|api|myip|open|hub|registry)\./,'').split('.')[0];
         title.classList.add('split-title');
         title.prepend(vendorMark(siteLogo(primary) || 'site:'+primary,domain.slice(0,2).toUpperCase(),'split-logo'));
