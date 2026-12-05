@@ -206,11 +206,10 @@ export function mountSplit({readEcho,openManual,exitColor,egressMetadata}) {
         if (record?.ip) card.style.setProperty('--exit-color',exitColor(record.ip));
         const caption=node('div',null,'split-caption');
         const title=node('strong',name(kind,item));
-        const vendor=siteLogo(primary);
-        if (vendor) {
-          title.classList.add('split-title');
-          title.prepend(vendorMark(vendor,'','split-logo'));
-        }
+        // Every site gets a tile: its logo, or two letters of its domain when no icon could be had.
+        const domain=primary.replace(/^(www|api|myip|open|hub|registry)\./,'').split('.')[0];
+        title.classList.add('split-title');
+        title.prepend(vendorMark(siteLogo(primary) || 'site:'+primary,domain.slice(0,2).toUpperCase(),'split-logo'));
         caption.append(title,node('small',country?label:t(domestic?'splitDomestic':'splitOverseas')));
         const link=node('button',t('manualEcho'),'link split-trace');
         link.type='button';

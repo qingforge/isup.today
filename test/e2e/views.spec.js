@@ -291,5 +291,11 @@ test('vendors show their official logo, never a broken image', async ({page}) =>
   await expect(cards.first()).toBeVisible({timeout: 15000});
   await expect(page.locator('.split-card:not(:has(.split-logo))')).toHaveCount(0);
   await expect(page.locator('.split-card:has-text("Netflix") .split-logo img')).toHaveAttribute('src', '/media/logos/netflix.svg');
+  // So do the country check's local sites; tjournal.ru, whose site is gone, keeps two letters.
+  await page.goto('/#split/country');
+  await expect(page.locator('.split-card').first()).toBeVisible({timeout: 15000});
+  await expect(page.locator('.split-card:not(:has(.split-logo))')).toHaveCount(0);
+  await expect(page.locator('.split-logo[data-text]')).toHaveText(['TJ']);
+  await expect(page.locator('.split-card:has-text("www.pixiv.net") .split-logo img')).toHaveAttribute('src', '/media/sites/www.pixiv.net.svg');
   expect(missing).toEqual([]);
 });
