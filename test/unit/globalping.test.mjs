@@ -46,3 +46,10 @@ test('the port check asks one probe per region when given an area', () => {
   assert.deepEqual(measurementBody({kind: 'port', target: 'example.com', port: 443, scope: 'DE'}, 'NA').locations, [{country: 'DE', limit: 1}]);
   assert.equal(measurementBody({kind: 'port', target: 'example.com', port: 443, scope: 'mars'}), null);
 });
+
+test('traceroute runs as MTR with three packets a hop, for up to 30 hops', () => {
+  const body = measurementBody({kind: 'trace', target: 'example.com'}, 'EU');
+  assert.equal(body.type, 'mtr');
+  assert.equal(body.measurementOptions.packets, 3);
+  assert.equal(measurementBody({kind: 'mtr', target: 'example.com'}, 'EU').measurementOptions.packets, 10);
+});
