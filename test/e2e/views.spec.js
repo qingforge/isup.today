@@ -285,5 +285,11 @@ test('vendors show their official logo, never a broken image', async ({page}) =>
     await image.scrollIntoViewIfNeeded();
     await expect.poll(() => image.evaluate(element => element.complete && element.naturalWidth > 0)).toBe(true);
   }
+  // The routing check's sites carry their logos too.
+  await page.goto('/#split/major');
+  const cards = page.locator('.split-card');
+  await expect(cards.first()).toBeVisible({timeout: 15000});
+  await expect(page.locator('.split-card:not(:has(.split-logo))')).toHaveCount(0);
+  await expect(page.locator('.split-card:has-text("Netflix") .split-logo img')).toHaveAttribute('src', '/media/logos/netflix.svg');
   expect(missing).toEqual([]);
 });
