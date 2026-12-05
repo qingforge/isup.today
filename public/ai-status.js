@@ -3,6 +3,7 @@ import {route} from './routes.js';
 import {incidentPath} from './incident-path.js';
 import {t,formatTime,isFollowed,toggleFollow} from './shell.js';
 import {serviceProfiles} from './service-profiles.js';
+import {vendorMark} from './logos.js';
 import {probeOnlyCatalog,reachRegions,reachTargets,serviceCatalog,serviceCategories,serviceHref,serviceNames as names} from './service-catalog.js';
 
 const $ = id=>document.getElementById(id);
@@ -188,9 +189,7 @@ function buildCards(ids,heading='h2') {
     card.dataset.service = id;
     card.tabIndex = -1;
     const header = node('div',null,'ai-card-header');
-    const mark = node('span',serviceCatalog[id].mark,'ai-mark');
-    mark.setAttribute('aria-hidden','true');
-    mark.dataset.vendor = id;
+    const mark = vendorMark(id,serviceCatalog[id].mark,'ai-mark');
     const identity = node('div',null,'ai-identity');
     identity.append(node(heading,name));
     if (source?.url) identity.append(official(source));
@@ -281,8 +280,7 @@ function probeOnlyCard(id) {
   card.dataset.service = id;
   card.tabIndex = -1;
   const header = node('div',null,'ai-card-header');
-  const mark = node('span',entry.mark,'ai-mark');
-  mark.setAttribute('aria-hidden','true');
+  const mark = vendorMark(id,entry.mark,'ai-mark');
   const identity = node('div',null,'ai-identity');
   identity.append(node('h3',displayName(id)),official({url:entry.url}));
   header.append(mark,identity,probeBadge(probe));
@@ -363,9 +361,7 @@ function directoryRow(id) {
   toggle.type = 'button';
   toggle.setAttribute('aria-expanded',String(expanded.has(id)));
   toggle.setAttribute('aria-controls','service-detail-'+id);
-  const mark = node('span',isProbeOnly(id) ? probeOnlyCatalog[id].mark : serviceCatalog[id].mark,'ai-mark');
-  mark.setAttribute('aria-hidden','true');
-  mark.dataset.vendor = id;
+  const mark = vendorMark(id,isProbeOnly(id) ? probeOnlyCatalog[id].mark : serviceCatalog[id].mark,'ai-mark');
   const label = node('span',null,'dir-name');
   label.append(node('strong',displayName(id)),node('small',t('serviceGroup_'+categoryOf(id))));
   toggle.append(mark,label);

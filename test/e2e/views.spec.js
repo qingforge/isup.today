@@ -265,3 +265,25 @@ test('a port check across regions maps each probe and counts the connections', a
   await expect(page.locator('.probe-stats').first()).toContainText('2 / 3');
   await expect(page).toHaveURL(/scope=world/);
 });
+
+test('vendors show their official logo, never a broken image', async ({page}) => {
+  const missing = [];
+  page.on('response', response => { if (/\/media\//.test(response.url()) && response.status() >= 400) missing.push(response.url()); });
+  await page.goto('/');
+  const clouds = page.locator('.provider-logo.vendor-logo');
+  await expect(clouds.first()).toBeVisible({timeout: 15000});
+  await expect(page.locator('.provider-logo.vendor-logo[data-vendor="oracle"] img')).toHaveAttribute('src', '/media/logos/oracle.png');
+  await expect(page.locator('.provider-logo.vendor-logo[data-text]')).toHaveCount(0);
+  await page.goto('/#services');
+  await page.getByText(/显示全部/).first().click();
+  const marks = page.locator('.ai-mark.vendor-logo');
+  await expect(marks.first()).toBeVisible();
+  await expect(page.locator('.ai-mark.vendor-logo[data-text]')).toHaveCount(0);
+  await expect(page.locator('.ai-mark[data-vendor="github"] img')).toHaveAttribute('src', '/media/logos/github.svg');
+  const images = page.locator('.ai-mark.vendor-logo img');
+  for (const image of await images.all()) {
+    await image.scrollIntoViewIfNeeded();
+    await expect.poll(() => image.evaluate(element => element.complete && element.naturalWidth > 0)).toBe(true);
+  }
+  expect(missing).toEqual([]);
+});

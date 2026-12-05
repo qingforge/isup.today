@@ -10,6 +10,7 @@ import {openIncidentShare} from './sharing.js';
 import {calendarDays,regionalEvent} from './region-history.js';
 import {eventTime,regionColors,renderIncidentTrend,trendData,vendorColors} from './incident-trends.js';
 import {serviceProfiles} from './service-profiles.js';
+import {vendorMark} from './logos.js';
 const providers = cloudProviders.map(({id,name,names,url})=>({id,name,names,url}));
 const regions = siteRegions.map(({id,labelKey,lon,lat})=>({id,label:labelKey,lon,lat}));
 const byId = id => document.getElementById(id);
@@ -27,20 +28,17 @@ function node(tag, content, className) {
   if (className) el.className = className;
   return el;
 }
-// Logos we ship; every other provider gets a monogram rather than a broken image.
-const logoFiles = {aws:'svg',azure:'svg',gcp:'svg',cloudflare:'svg',alibaba:'svg',tencent:'png','external-link':'svg'};
+// The provider's official logo (logos.js); a provider without one keeps a two-letter monogram.
 function logo(id) {
-  if (!logoFiles[id]) {
-    const word = cloudName(id,'en').split(/\s+/)[0];
-    const capitals = word.match(/[A-Z]/g) || [];
-    const mark = node('span',(capitals.length>1?capitals[0]+capitals[1]:word.slice(0,2)).toUpperCase(),'provider-logo provider-monogram');
-    mark.setAttribute('aria-hidden','true');
-    return mark;
+  if (id==='external-link') {
+    const img = node('img', '', 'provider-logo');
+    img.src = '/media/external-link.svg';
+    img.alt = '';
+    return img;
   }
-  const img = node('img', '', 'provider-logo');
-  img.src = '/media/' + id + '.' + logoFiles[id];
-  img.alt = '';
-  return img;
+  const word = cloudName(id,'en').split(/\s+/)[0];
+  const capitals = word.match(/[A-Z]/g) || [];
+  return vendorMark(id,(capitals.length>1?capitals[0]+capitals[1]:word.slice(0,2)).toUpperCase(),'provider-logo provider-monogram');
 }
 const specialRegions=[{id:'global',label:'regionGlobalOnly'},{id:'unspecified',label:'regionUnspecified'}];
 const regionName = region => t(region?.label || 'worldwide');
