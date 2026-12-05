@@ -215,3 +215,5 @@
 #networkView .service-picker .service-pill { padding:6px 12px; font-size:.84rem; gap:7px; }
 .service-picker .service-pill img { width:16px; height:16px; }
 #networkView .service-picker .service-pill[aria-current] { border-color:var(--accent); color:var(--accent); background:var(--soft); }
+.split-title { display:inline-flex; align-items:center; gap:8px; min-width:0; }
+.split-logo { width:22px; height:22px; border-radius:6px; }

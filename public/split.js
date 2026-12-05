@@ -1,6 +1,7 @@
 import {route} from './routes.js';
 import {t} from './shell.js';
 import {countryName,listSeparator} from './registry.js';
+import {siteLogo,vendorMark} from './logos.js';
 
 const groupsByKind={
   country:[
@@ -204,7 +205,13 @@ export function mountSplit({readEcho,openManual,exitColor,egressMetadata}) {
         card.dataset.state=record?.state || (manualOnly?'manual':'unchecked');
         if (record?.ip) card.style.setProperty('--exit-color',exitColor(record.ip));
         const caption=node('div',null,'split-caption');
-        caption.append(node('strong',name(kind,item)),node('small',country?label:t(domestic?'splitDomestic':'splitOverseas')));
+        const title=node('strong',name(kind,item));
+        const vendor=siteLogo(primary);
+        if (vendor) {
+          title.classList.add('split-title');
+          title.prepend(vendorMark(vendor,'','split-logo'));
+        }
+        caption.append(title,node('small',country?label:t(domestic?'splitDomestic':'splitOverseas')));
         const link=node('button',t('manualEcho'),'link split-trace');
         link.type='button';
         link.dataset.splitHost=host;
