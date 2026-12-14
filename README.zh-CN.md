@@ -43,7 +43,7 @@
 | [`/status/ai`](https://isup.today/status/ai?lang=zh) · [`/status/maintenance`](https://isup.today/status/maintenance?lang=zh) | 🤖 AI 服务状态 · 🛠️ 未来 7 天维护日历（`/maintenance.ics`） |
 | [`/status/services`](https://isup.today/status/services?lang=zh) | 🧱 服务状态目录：所有服务一个列表，异常置顶，可搜索、按类别筛选、只看异常或只看关注（`/status/ai` 打开即筛选为 AI） |
 | [`/check`](https://isup.today/check?lang=zh) · [`/check/claude`](https://isup.today/check/claude?lang=zh) | 🛰️ 全部服务或单项服务的出口 IP 检测 |
-| [`/check/split/country`](https://isup.today/check/split/country?lang=zh) · [`/check/rules`](https://isup.today/check/rules?lang=zh) | 🔀 分流检测 · 📤 Clash／Mihomo 规则导出 |
+| [`/check/split/country`](https://isup.today/check/split/country?lang=zh) · [`/check/split/major`](https://isup.today/check/split/major?lang=zh) | 🔀 按国家和按主要服务的分流检测 |
 | [`/me`](https://isup.today/me?lang=zh) · [`/me/leak`](https://isup.today/me/leak?lang=zh) · [`/me/speed`](https://isup.today/me/speed?lang=zh) | 🏠 本机出口 · 🕵️ 泄露检测 · ⚡ 测速 |
 | [`/tools/ip`](https://isup.today/tools/ip?target=1.1.1.1&lang=zh) … [`/tools/http`](https://isup.today/tools/http?lang=zh) | 🧰 网络工具 |
 | [`/watch`](https://isup.today/watch?lang=zh) · [`/about`](https://isup.today/about?lang=zh) | 🔔 关注、提醒、徽章与 RSS · 📚 数据与方法、API、隐私 |
@@ -236,11 +236,13 @@ node -e 'const {generateKeyPairSync}=require("node:crypto"); const {x,y,d}=gener
 public/            单页应用：HTML、CSS、ES 模块、i18n/、data/、media/、sw.js
 worker/            Cloudflare Worker：API、页面路由、定时任务、提醒队列
 migrations/        D1 数据库迁移
+pipeline/          IP 数据库构建程序（Rust）及其数据，由 .github/workflows/ipdb.yml 运行
+docs/              自部署指南
 scripts/           check-assets.mjs、check-gateway-egress.py
 test/unit/         node:test 单元测试
 test/e2e/          Playwright 端到端测试
 test/fixtures/     端到端测试使用的生产接口快照
-.github/workflows/ ci.yml、deploy.yml
+.github/workflows/ ci.yml、deploy.yml、ipdb.yml、dco.yml
 ```
 
 ## 🙏 数据来源与致谢

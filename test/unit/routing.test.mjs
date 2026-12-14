@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {incidentIdFromPath, incidentPath} from '../../public/incident-path.js';
-import {headTags, pageLanguage, pageRoute, robots, sitemap, sitemapPaths} from '../../worker/pages.mjs';
+import {headTags, pageLanguage, pageResponse, pageRoute, robots, sitemap, sitemapPaths} from '../../worker/pages.mjs';
 
 test('incident permalinks never contain a colon and round-trip', () => {
   const arn = 'aws:arn:aws:health:me-central-1::event/MULTIPLE_SERVICES/AWS_MULTIPLE_SERVICES_OPERATIONAL_ISSUE/X_5E6B8_EF2498889B5';
@@ -34,6 +34,16 @@ test('known page routes resolve, unknown ones do not', () => {
   }
   assert.equal(pageRoute('/r/abc').indexable, false);
   assert.match(pageRoute('/check/claude').meta.zh.title, /Claude/);
+});
+
+test('the retired rule export redirects to the service overview and leaves the sitemap', async () => {
+  assert.equal(pageRoute('/check/rules'), null);
+  assert.ok(!sitemapPaths.includes('/check/rules'));
+  for (const path of ['/check/rules', '/check/rules/']) {
+    const response = await pageResponse(new Request('https://isup.today' + path + '?lang=zh'), {});
+    assert.equal(response.status, 301, path);
+    assert.equal(response.headers.get('Location'), 'https://isup.today/check?lang=zh');
+  }
 });
 
 test('every sitemap path is a known, indexable page', () => {

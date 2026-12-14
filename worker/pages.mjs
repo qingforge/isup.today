@@ -99,7 +99,7 @@ export function pageRoute(pathname) {
     return {key: 'split', meta: meta.split, indexable: true};
   }
   match = /^\/check\/([a-z]+)$/.exec(path);
-  if (match && (Object.hasOwn(serviceProfiles, match[1]) || ['hosts', 'checks', 'rules'].includes(match[1]))) {
+  if (match && (Object.hasOwn(serviceProfiles, match[1]) || ['hosts', 'checks'].includes(match[1]))) {
     const service = serviceProfiles[match[1]];
     return {key: 'network', meta: service ? named(meta.network, {zh: service.name + ' 出口 IP 检测', en: service.name + ' egress IP check',
       es: 'IP de salida de ' + service.name}) : meta.network,
@@ -125,7 +125,7 @@ export const sitemapPaths = [
   '/', '/status/incidents', '/status/maintenance', '/status/ai', '/status/services', '/status/observe',
   ...regionIds.filter(id => id !== 'unspecified').map(id => '/status/region/' + id),
   ...subRegions.map(({id, parent}) => '/status/region/' + parent + '/' + id),
-  '/check', '/check/split/country', '/check/split/major', ...Object.keys(serviceProfiles).map(id => '/check/' + id), '/check/rules',
+  '/check', '/check/split/country', '/check/split/major', ...Object.keys(serviceProfiles).map(id => '/check/' + id),
   '/me', '/me/leak', '/me/speed', '/me/device',
   ...Object.keys(toolNames).filter(id => id !== 'ping').map(id => '/tools/' + id),
   '/watch', '/about',
@@ -204,6 +204,8 @@ export async function pageResponse(request, env, {loadCloud} = {}) {
     const id = incidentIdFromPath(url.pathname);
     if (id) return Response.redirect(new URL(incidentPath(id) + url.search, url).href, 301);
   }
+  // Rule export was retired (public/routes.js); its address moves to the service overview.
+  if (/^\/check\/rules\/?$/.test(url.pathname)) return Response.redirect(new URL('/check' + url.search, url).href, 301);
   const page = pageRoute(url.pathname);
   const lang = pageLanguage(url, request.headers.get('Accept-Language') || '');
   let {title, description} = (page?.meta ?? meta.notfound)[lang] ?? (page?.meta ?? meta.notfound)[defaultLanguage];

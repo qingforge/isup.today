@@ -43,7 +43,7 @@
 | [`/status/ai`](https://isup.today/status/ai) · [`/status/maintenance`](https://isup.today/status/maintenance) | 🤖 AI service status · 🛠️ 7-day maintenance calendar (`/maintenance.ics`) |
 | [`/status/services`](https://isup.today/status/services) | 🧱 Service status directory: every service in one list, problems first, with search, category filters, "problems only" and "followed" (`/status/ai` opens it filtered to AI) |
 | [`/check`](https://isup.today/check) · [`/check/claude`](https://isup.today/check/claude) | 🛰️ Egress IP checks for all services or one service |
-| [`/check/split/country`](https://isup.today/check/split/country) · [`/check/rules`](https://isup.today/check/rules) | 🔀 Split-routing checks · 📤 Clash/Mihomo rule export |
+| [`/check/split/country`](https://isup.today/check/split/country) · [`/check/split/major`](https://isup.today/check/split/major) | 🔀 Split-routing checks by country and by major service |
 | [`/me`](https://isup.today/me) · [`/me/leak`](https://isup.today/me/leak) · [`/me/speed`](https://isup.today/me/speed) | 🏠 My egress · 🕵️ Leak tests · ⚡ Speed test |
 | [`/tools/ip`](https://isup.today/tools/ip?target=1.1.1.1) … [`/tools/http`](https://isup.today/tools/http) | 🧰 Network tools |
 | [`/watch`](https://isup.today/watch) · [`/about`](https://isup.today/about) | 🔔 Watch & alerts, badges, RSS · 📚 Data, methods, API, privacy |
@@ -236,11 +236,13 @@ Use `--allow-private-http` for trusted private HTTP interfaces and `--include-pu
 public/            SPA: HTML, CSS, ES modules, i18n/, data/, media/, sw.js
 worker/            Cloudflare Worker: API, page routing, cron jobs, alert queue
 migrations/        D1 schema migrations
+pipeline/          IP database builder (Rust) and its data; run by .github/workflows/ipdb.yml
+docs/              Self-hosting guide
 scripts/           check-assets.mjs, check-gateway-egress.py
 test/unit/         node:test unit tests
 test/e2e/          Playwright end-to-end tests
 test/fixtures/     Production API snapshots used by e2e tests
-.github/workflows/ ci.yml, deploy.yml
+.github/workflows/ ci.yml, deploy.yml, ipdb.yml, dco.yml
 ```
 
 ## 🙏 Data & credits

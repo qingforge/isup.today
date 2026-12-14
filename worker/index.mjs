@@ -19,7 +19,7 @@ import {portScan} from './port-scan.mjs';
 import {isSharePage,shareRequest} from './shares.mjs';
 import {observationsEnabled,observeResponse,recordObservations} from './observations.mjs';
 import {cloudPayload,readCloudSources,refreshCloudSources} from './cloud-store.mjs';
-import {matchesRegion,refreshRegionHistory,regionHistoryResponse} from './region-history.mjs';
+import {matchesRegion,refreshRegionHistory,regionArchive,regionHistoryResponse} from './region-history.mjs';
 import {siteHealth} from './site-health.mjs';
 import {serviceSuggestion} from './service-suggestions.mjs';
 import {providerVotes} from './provider-votes.mjs';
@@ -299,7 +299,10 @@ export default {
     if (request.method !== 'GET') return new Response(null, {status: 405, headers: {Allow: 'GET'}});
     const cache = globalThis.caches?.default;
     if (url.pathname === '/api/region-history') {
-      return edgeCached(request,context,{ttl:45000,compute:()=>regionHistoryResponse(request,env.OBSERVATIONS)});
+      // One shared copy of the archive rows per data centre; each region's answer is filtered from it.
+      const loadArchive=async()=>(await edgeCached(new Request(new URL('/api/region-history/archive',url)),context,
+        {ttl:45000,compute:async()=>Response.json(await regionArchive(env.OBSERVATIONS))})).json();
+      return edgeCached(request,context,{ttl:45000,compute:()=>regionHistoryResponse(request,env.OBSERVATIONS,{loadArchive})});
     }
     if (url.pathname === '/api/maintenance') {
       const sources=await maintenanceSources(cache,url.origin);

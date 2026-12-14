@@ -45,7 +45,17 @@ export async function archiveVendor(db,vendor,events,sampledAt) {
     WHERE excluded.sampled_at >= status_history_sources.sampled_at`).bind(vendor,sampledAt,sampledAt,maxGap);
   await db.batch([...statements,update]);
 }
-export async function regionHistoryResponse(request,db) {
+// The archive rows every region is filtered from. The query does not depend on the region, so the caller caches one
+// copy per data centre (worker/index.mjs) instead of scanning the table once per region.
+export async function regionArchive(db,now=Date.now()) {
+  const [sources,events]=await db.batch([
+    db.prepare('SELECT provider,coverage_start,sampled_at FROM status_history_sources'),
+    db.prepare(`SELECT provider,sampled_at,payload FROM status_history_events
+      WHERE event_time>=? OR (active=1 AND sampled_at>=?) ORDER BY event_time DESC`).bind(now-retention,now-retention),
+  ]);
+  return {sources:sources.results,events:events.results};
+}
+export async function regionHistoryResponse(request,db,{loadArchive=()=>regionArchive(db)}={}) {
   const params=new URL(request.url).searchParams;
   const region=params.get('region');
   const headers={'Cache-Control':'public, max-age=45','X-Content-Type-Options':'nosniff'};
@@ -62,17 +72,12 @@ export async function regionHistoryResponse(request,db) {
     }
   }
   if (!regions.has(region)) return Response.json({error:'Invalid region'},{status:400,headers});
-  const now=Date.now();
   try {
-    const [sources,events]=await db.batch([
-      db.prepare('SELECT provider,coverage_start,sampled_at FROM status_history_sources'),
-      db.prepare(`SELECT provider,sampled_at,payload FROM status_history_events
-        WHERE event_time>=? OR (active=1 AND sampled_at>=?) ORDER BY event_time DESC`).bind(now-retention,now-retention),
-    ]);
-    const read=new Map(sources.results.map(row=>[row.provider,{
+    const {sources,events}=await loadArchive();
+    const read=new Map(sources.map(row=>[row.provider,{
       id:row.provider,coverageStart:row.coverage_start,sampledAt:row.sampled_at,events:[],
     }]));
-    for (const row of events.results) {
+    for (const row of events) {
       const event=JSON.parse(row.payload);
       const source=read.get(row.provider);
       if (!source || !matchesRegion(event,region)) continue;
