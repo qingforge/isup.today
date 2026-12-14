@@ -932,7 +932,18 @@ function render() {
   for (const item of rows.slice(start,end)) list.append(testing?hostRow(item):discoveryRow(item));
   if (!rows.length) list.append(element('p',t(!testing?'directoryNoMatch':scope==='done'&&!obtained?'checkNoDoneRows':'checkNoRows'),'empty'));
   $('results').replaceChildren(list);
+  announceBrowserChecks();
 }
+// The service page's diagnosis panel (ai-status.js) shows what this browser saw for the open service's hosts. The
+// records stay in the page; nothing is sent anywhere.
+function announceBrowserChecks() {
+  document.dispatchEvent(new CustomEvent('isup-browser-checks',{detail:{service:profile,
+    records:profileHosts().map(({host})=>{
+      const record=states.get(host);
+      return record && {ip:Boolean(record.ip),busy:Boolean(record.busy),message:record.message,manual:Boolean(record.manual),time:record.time};
+    })}}));
+}
+document.addEventListener('isup-browser-checks-request',announceBrowserChecks);
 function save(host, fields, source) {
   rememberEgress(host,fields.ip,source);
   states.set(host,{...fields,source,time:Date.now()});

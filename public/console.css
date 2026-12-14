@@ -385,6 +385,18 @@ kbd { background:var(--soft); border-radius:4px; color:var(--muted); padding:0 4
 .ai-links { display:flex; gap:10px; flex-wrap:wrap; margin-top:12px; }
 #serviceOfficial { display:flex; gap:8px 12px; align-items:center; flex-wrap:wrap; padding-block:10px; font-size:.84rem; }
 .service-official-note { color:var(--muted); }
+.service-diagnosis h2 { margin:0; font-size:1rem; }
+.diagnosis-note { margin:4px 0 8px; color:var(--muted); font-size:.84rem; }
+.diagnosis-rows { list-style:none; margin:0; padding:0; }
+.diagnosis-row { display:grid; grid-template-columns:minmax(150px,.38fr) minmax(0,1fr); gap:4px 16px; padding:10px 0; border-top:1px solid var(--line); font-size:.84rem; }
+.diagnosis-label, .diagnosis-reading, .diagnosis-target { display:flex; flex-wrap:wrap; align-items:center; gap:2px 8px; min-width:0; }
+.diagnosis-label { flex-direction:column; align-items:flex-start; }
+.diagnosis-place, .diagnosis-detail, .diagnosis-time { color:var(--muted); overflow-wrap:anywhere; }
+.diagnosis-detail:empty { display:none; }
+.diagnosis-target { flex-basis:100%; }
+.diagnosis-target + .diagnosis-target { padding-top:6px; }
+.diagnosis-host { font-family:var(--mono); }
+@media (max-width:640px) { .diagnosis-row { grid-template-columns:1fr; } }
 #serviceOfficial .ai-external { margin-inline-start:auto; }
 .connection-card .detail-metrics { margin-top:8px; }
 .ai-card { display:flex; flex-direction:column; min-width:0; overflow-wrap:anywhere; }

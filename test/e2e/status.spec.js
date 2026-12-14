@@ -266,3 +266,24 @@ test('a sub-region says how many of its region\'s incidents name no more specifi
   await expect(page.locator('#regionLocations')).toContainText('asia-northeast1');
   await expect(page.locator('#regionHistoryNote')).toContainText('1 more incident in Asia in the last 30 days names no more specific place');
 });
+
+test('a service check page lays out each source with where it was observed, without a verdict', async ({page}) => {
+  await mockApis(page);
+  await page.goto('/check/claude');
+  const panel = page.locator('#serviceDiagnosis');
+  await expect(panel.locator('h2')).toHaveText('连不上 Claude？各来源分别看到了什么');
+  await expect(panel.locator('.diagnosis-note')).toContainText('请分别看待');
+  const rows = panel.locator('.diagnosis-row');
+  await expect(rows).toHaveCount(4);
+  await expect(rows.locator('.diagnosis-place')).toHaveText([
+    '服务商自报 · status.claude.com', '来自某个 Cloudflare 机房 · api.anthropic.com',
+    '最多七个地区的 Globalping 探针 · api.anthropic.com', '来自本设备，经过它当前的网络、代理或 VPN']);
+  await expect(panel.locator('[data-row=official] .diagnosis-time')).toContainText('观测于');
+  // The fixture has no edge probe for Anthropic: the row says so instead of showing a placeholder.
+  await expect(panel.locator('[data-row=edge] .diagnosis-reading')).toHaveText('无数据');
+  // Every mainland answer was HTTP 403: a likely regional restriction, not "unreachable".
+  const reach = panel.locator('[data-row=reach]');
+  await expect(reach).toContainText('中国大陆返回 HTTP 403，可能受地区限制');
+  await expect(reach).toContainText('中国大陆 · ');
+  await expect(panel.locator('[data-row=browser] .service-status')).toHaveText('尚未检测');
+});

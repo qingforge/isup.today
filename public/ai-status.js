@@ -5,6 +5,7 @@ import {t,formatTime,isFollowed,toggleFollow} from './shell.js';
 import {serviceProfiles} from './service-profiles.js';
 import {vendorMark} from './logos.js';
 import {probeOnlyCatalog,reachRegions,reachTargets,serviceCatalog,serviceCategories,serviceHref,serviceNames as names} from './service-catalog.js';
+import {diagnosisRows,reachOverview} from './service-diagnosis.js';
 
 const $ = id=>document.getElementById(id);
 const healthy = new Set(['none','noReports']);
@@ -14,6 +15,8 @@ let sources;
 let probeOnly;
 let reach;
 let upstream;
+// This browser's checks of the open service's hosts, from app.js (`isup-browser-checks`).
+let browserChecks = {service:null,records:[]};
 let request;
 let lastRequest = 0;
 // The list and the home page need only the summary; component lists and per-probe details load with the full payload
@@ -86,17 +89,6 @@ const probeDown = probe=>probe?.state === 'down';
 const reachTone = {reachable:'operational',mixed:'degraded',partial:'degraded',blocked:'degraded',stale:'unknown',unknown:'unknown',waiting:'unknown'};
 const regionLabel = region=>t(region==='cn' ? 'reachRegion_cn' : 'navRegion_'+region);
 const listRegions = regions=>regions.map(regionLabel).join(listSeparator(document.documentElement.lang));
-// A host across all regions: which regions it is unreachable from, partly reachable from, or refused in.
-function reachOverview(entry) {
-  const measured = reachRegions.filter(region=>entry?.regions?.[region]?.total);
-  const of = state=>measured.filter(region=>entry.regions[region].state===state);
-  const blocked = measured.length ? of('blocked') : [];
-  const partial = measured.length ? of('partial') : [];
-  const forbidden = measured.filter(region=>entry.regions[region].forbidden);
-  const state = !entry ? 'waiting' : measured.some(region=>entry.regions[region].state==='stale') ? 'stale' : !measured.length ? 'unknown' :
-    blocked.length===measured.length ? 'blocked' : blocked.length || partial.length ? 'mixed' : 'reachable';
-  return {state,measured,blocked,partial,forbidden};
-}
 function reachBadge(state) {
   return node('span',t('reachState_'+state),'service-status '+(reachTone[state] || 'unknown'));
 }
@@ -554,6 +546,83 @@ function homeLists() {
   line.hidden = !sources || !issues.length;
   line.textContent = issues.length ? t('homeServiceIssues',{n:issues.length}) : '';
 }
+const noData = ()=>node('span',t('diagnosisNoData'),'service-status unknown');
+const observedAt = time=>time ? node('small',t('diagnosisObserved',{time:formatTime(time,{dateStyle:'medium',timeStyle:'short'})}),'diagnosis-time') : null;
+const browserTone = {reached:'operational',partial:'degraded',failed:'degraded',manual:'unknown',running:'unknown'};
+function diagnosisReading(row) {
+  const reading = node('div',null,'diagnosis-reading');
+  const add = (...items)=>reading.append(...items.filter(Boolean));
+  if (row.id==='official') {
+    if (row.state==='none') add(noData());
+    else add(badge(row.status),row.stale ? node('small',t('stale'),'diagnosis-detail') : null,observedAt(row.time));
+  } else if (row.id==='edge') {
+    if (row.state==='none') add(noData());
+    else add(probeBadge(row.probe),node('small',row.probe.state==='up' || row.probe.state==='stale' ? t('edgeProbeLatency',{ms:row.probe.ms}) :
+      row.probe.state==='suspect' ? t('probeFailedOnce',{reason:probeReason(row.probe)}) :
+      t('probeFailedRun',{n:row.probe.fails,reason:probeReason(row.probe),time:formatTime(row.probe.since || row.probe.checkedAt,{timeStyle:'short'})}),'diagnosis-detail'),
+    observedAt(row.time));
+  } else if (row.id==='reach') {
+    if (row.state==='none') add(noData(),row.tracked ? null : node('small',t('diagnosisReachUntracked'),'diagnosis-detail'));
+    for (const target of row.targets) {
+      const line = node('div',null,'diagnosis-target');
+      line.append(...[row.targets.length>1 ? node('span',target.host,'diagnosis-host') : null,reachBadge(target.overview.state),
+        node('small',reachSummaryText(target.overview),'diagnosis-detail'),
+        target.cn ? node('small',regionLabel('cn')+' · '+t('reachProbes',{n:target.cn.reachable,total:target.cn.total}),'diagnosis-detail') : null,
+        observedAt(target.time)].filter(Boolean));
+      reading.append(line);
+    }
+  } else {
+    if (row.state==='none') add(node('span',t('diagnosisBrowser_none'),'service-status unknown'),node('small',t('diagnosisBrowserHint'),'diagnosis-detail'));
+    else {
+      const parts = [t('diagnosisBrowserAnswered',{n:row.answered,total:row.total})];
+      if (row.timedOut) parts.push(t('diagnosisBrowserTimedOut',{n:row.timedOut}));
+      if (row.unreadable) parts.push(t('diagnosisBrowserUnreadable',{n:row.unreadable}));
+      if (row.manual) parts.push(t('diagnosisBrowserManual',{n:row.manual}));
+      add(node('span',t('diagnosisBrowser_'+row.state),'service-status '+(browserTone[row.state] || 'unknown')),
+        node('small',parts.join(' · '),'diagnosis-detail'),observedAt(row.time));
+    }
+  }
+  return reading;
+}
+function diagnosisPlace(row) {
+  if (row.id==='official') return t('diagnosisOfficialPlace',{host:row.host || '—'});
+  if (row.id==='edge') return (row.colo ? t('diagnosisEdgePlaceColo',{colo:row.colo}) : t('diagnosisEdgePlace'))+(row.host ? ' · '+row.host : '');
+  if (row.id==='reach') return row.targets.length===1 ? t('diagnosisReachPlace',{host:row.targets[0].host}) : t('diagnosisReachPlaceMany');
+  return t('diagnosisBrowserPlace');
+}
+const diagnosisLabels = {official:'aiOfficialLabel',edge:'probeLabel',reach:'diagnosisReach',browser:'diagnosisBrowser'};
+// The service page's evidence panel (public/service-diagnosis.js): four rows, each with where and when it was seen.
+function renderDiagnosis(service,profile,source,status) {
+  const rows = diagnosisRows({profile,source,status,reach,
+    browser:browserChecks.service===service ? browserChecks.records : []});
+  const list = node('ul',null,'diagnosis-rows');
+  for (const row of rows) {
+    const item = node('li',null,'diagnosis-row');
+    item.dataset.row = row.id;
+    const label = node('div',null,'diagnosis-label');
+    label.append(node('strong',t(diagnosisLabels[row.id])),node('small',diagnosisPlace(row),'diagnosis-place'));
+    item.append(label,diagnosisReading(row));
+    list.append(item);
+  }
+  $('serviceDiagnosis').replaceChildren(node('h2',t('diagnosisTitle',{name:profile.name})),node('p',t('diagnosisNote'),'diagnosis-note'),list);
+}
+// The provider's source, and its status scoped to the service's component when the profile names one.
+function officialStatus(profile) {
+  const source = sources?.get(profile.provider);
+  const component = profile.component && source?.components?.find(item=>item.name===profile.component);
+  return {source,status:profile.component && source ? {...source,state:component?.status} : source};
+}
+// Only the panel redraws: browser checks update many times a second during a batch.
+document.addEventListener('isup-browser-checks',event=>{
+  browserChecks = event.detail;
+  const [page,service] = route().parts;
+  const profile = page==='network' && service===browserChecks.service ? serviceProfiles[service] : null;
+  if (!profile?.provider) return;
+  const {source,status} = officialStatus(profile);
+  renderDiagnosis(service,profile,source,status);
+});
+// app.js ran first; ask it for the checks it already has.
+document.dispatchEvent(new CustomEvent('isup-browser-checks-request'));
 function render() {
   if (sources) document.dispatchEvent(new CustomEvent('isup-ai-data',{detail:[...sources.values()]}));
   const active=document.activeElement;
@@ -581,18 +650,18 @@ function render() {
   const profile=page==='network' && Object.hasOwn(serviceProfiles,service)?serviceProfiles[service]:null;
   const provider=profile?.provider;
   strip.hidden = !provider;
+  $('serviceDiagnosis').hidden = !provider;
   if (!provider) {
     assessment.replaceChildren(node('span',t('aiOfficialLabel')),node('span',t('scoreUnknown'),'service-status unknown'));
     return;
   }
-  const source = sources?.get(provider);
+  const {source,status} = officialStatus(profile);
   const scoped=profile.component;
-  const component=scoped && source?.components?.find(item=>item.name===scoped);
-  const status=scoped && source ? {...source,state:component?.status} : source;
   const text = providerText('span',scoped?'':source?.headline || source?.description || '', 'service-official-note');
   strip.replaceChildren(node('strong',(scoped?profile.name:names[provider])+' · '+t('aiOfficialLabel')),badge(status),text);
   assessment.replaceChildren(node('span',(scoped?profile.name:names[provider])+' · '+t('aiOfficialLabel')),badge(status));
   if (source?.url) strip.append(official(source));
+  renderDiagnosis(service,profile,source,status);
 }
 function relevant() {
   const [page,service] = route().parts;

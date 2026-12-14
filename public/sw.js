@@ -1,4 +1,4 @@
-const shellCache = 'isup-shell-854ada2c2e22';
+const shellCache = 'isup-shell-b60d3031fd2f';
 const statusCache = 'isup-public-status-v1';
 const statusPath = '/api/status';
 const shell = [
@@ -6,7 +6,7 @@ const shell = [
   '/style.css', '/dashboard.css', '/network.css', '/workspace.css', '/console.css', '/theme.css',
   '/app.js', '/atlas.js', '/catalog.js', '/console-state.js', '/routes.js', '/shell.js',
   '/dashboard.js', '/map-paths.js', '/about.js', '/ai-status.js', '/maintenance.js', '/watch.js', '/watch-targets.js', '/watch-alerts.js', '/split.js',
-  '/sharing.js', '/share-model.js', '/service-profiles.js', '/service-catalog.js', '/registry.js', '/translate.js',
+  '/sharing.js', '/share-model.js', '/service-profiles.js', '/service-catalog.js', '/service-diagnosis.js', '/registry.js', '/translate.js',
   '/observe.js',
   '/region-detail.js', '/region-history.js', '/region-classification.js',
   '/incident-trends.js',
