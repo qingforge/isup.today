@@ -32,10 +32,10 @@ jobs:
       PUBLISH: ${{ github.event_name != 'pull_request' }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Cache Cargo
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry
@@ -61,7 +61,7 @@ jobs:
         run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
       - name: Cache geolocation databases
         if: env.PUBLISH == 'true'
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ipdb-geo
           key: ipdb-geo-${{ steps.geo-month.outputs.month }}
@@ -82,7 +82,7 @@ jobs:
         run: pipeline/target/release/ipdb discover --src "$RUNNER_TEMP/src"
       - name: Restore the geofeed crawl cache
         if: env.PUBLISH == 'true'
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ipdb-geofeeds
           key: ipdb-geofeeds-${{ github.run_id }}
