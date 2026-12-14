@@ -13,6 +13,8 @@ What no check can decide for you:
 - Claim only what the evidence shows, and say where it was observed from: a failed probe is "unreachable from <place>",
   answers that are all HTTP 403 are a likely regional refusal, not a block.
 - Addresses a visitor checks stay in their browser unless they share them; the server neither logs nor stores addresses
-  it is asked about.
+  it is asked about. The one exception is a location measurement the visitor starts (`POST /api/ip/{ip}/verify`): the
+  page says next to the button that the address, its network and the result are kept for 90 days, and nothing else may
+  be stored without the same notice and a retention limit.
 - The per-section navigation colours are the owner's choice; everywhere else colour means status.
 - A shipped migration is never edited; add the next numbered one.

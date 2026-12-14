@@ -93,7 +93,7 @@ function verifyControls(ip) {
     send.disabled=false;
   };
   report.append(form,done);
-  box.append(measure,output,report);
+  box.append(measure,node('small',t('ipVerifyStored'),'ip-verify-note'),output,report);
   return box;
 }
 

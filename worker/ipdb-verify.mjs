@@ -183,15 +183,24 @@ export async function lastSamplingRun(env) {
   try { return JSON.parse(await env.SHARE_RESULTS?.get(SAMPLING_STATUS_KEY) || 'null'); } catch { return null; }
 }
 
+// Addresses a visitor asked to measure (POST /api/ip/{ip}/verify, rows without a feed) are kept this long. The page says
+// so next to the button (ipVerifyStored), and the build only reads the last 90 days (pipeline/feedback-export.mjs).
+export const VISITOR_CHECK_RETENTION=90*24*3600*1000;
+
 // 6 samples x 5 probes, four times an hour: 120 probe results an hour, within Globalping's anonymous 250.
-export async function consumeGeoQueue(env,batch=6) {
+export async function consumeGeoQueue(env,batch=6,now=Date.now()) {
   if (!env.OBSERVATIONS) return {measured:0};
+  try {
+    await env.OBSERVATIONS.prepare('DELETE FROM geo_checks WHERE feed IS NULL AND measured_at<?').bind(now-VISITOR_CHECK_RETENTION).run();
+  } catch (error) { console.warn('geo_checks retention failed',error.message); }
   const run=await consumeBatch(env,batch).catch(error=>({measured:0,error:String(error.message).slice(0,200)}));
   return recordRun(env,run);
 }
 
-// Below the Free plan's 50, leaving room for the KV write that records the run.
-const SUBREQUEST_BUDGET=45;
+// The Free plan's 50 subrequests, D1 and KV included: the retention delete, the queue read and the KV write that records
+// the run take three, and each sample's two writes come out of what is left before Globalping gets the rest.
+const SUBREQUESTS=50;
+export const samplingFetchBudget=picked=>SUBREQUESTS-3-2*picked;
 
 async function consumeBatch(env,batch) {
   let rows;
@@ -203,7 +212,7 @@ async function consumeBatch(env,batch) {
     return {measured:0};
   }
   let measured=0, failed=0, quota=0;
-  const errors=[], budget={left:SUBREQUEST_BUDGET};
+  const errors=[], budget={left:samplingFetchBudget(rows.length)};
   await Promise.all(rows.map(async row=>{
     let claim=null;
     try { claim=JSON.parse(row.claim); } catch {}

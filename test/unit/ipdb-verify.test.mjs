@@ -104,19 +104,21 @@ test('measurements of IPv6 addresses send no ipVersion, which Globalping refuses
 test('a sampling run stays within the subrequest budget and leaves unfinished samples pending', async () => {
   const {consumeGeoQueue}=await import('../../worker/ipdb-verify.mjs');
   const updates=[];
-  let calls=0;
+  let calls=0, d1=0, kv=0;
   const rows=Array.from({length:6},(_,i)=>({id:i,network:'203.0.113.0/24',ip:'203.0.113.'+(i+1),feed:'f',claim:'{}'}));
   const db={prepare(sql) { return {bind(...args) { return {
-    all:async()=>({results:rows}),
-    run:async()=>{ if (sql.startsWith('UPDATE')) updates.push(args[0]); },
+    all:async()=>{ d1++; return {results:rows}; },
+    run:async()=>{ d1++; if (sql.startsWith('UPDATE')) updates.push(args[0]); },
   }; }}; }};
+  const kvStore={put:async()=>{ kv++; }};
   const realFetch=globalThis.fetch, realTimeout=globalThis.setTimeout;
   globalThis.setTimeout=(fn)=>realTimeout(fn,0);
   // Measurements never finish, so every sample polls until the shared budget is spent.
   globalThis.fetch=async(url,init)=>{ calls++; return init?.method==='POST' ? Response.json({id:'m'}) : Response.json({status:'in-progress'}); };
   try {
-    const run=await consumeGeoQueue({OBSERVATIONS:db});
-    assert.ok(calls<=45,`made ${calls} subrequests`);
+    const run=await consumeGeoQueue({OBSERVATIONS:db,SHARE_RESULTS:kvStore});
+    // Every finished sample would add two D1 writes; none finished here, so reserve them as the budget does.
+    assert.ok(calls+d1+kv+2*rows.length<=50,`made ${calls} fetches, ${d1} D1 and ${kv} KV calls`);
     assert.equal(run.failed,0);
     assert.equal(run.quota,6);
     assert.equal(updates.length,0,'unfinished samples stay pending');
@@ -124,4 +126,25 @@ test('a sampling run stays within the subrequest budget and leaves unfinished sa
     globalThis.fetch=realFetch;
     globalThis.setTimeout=realTimeout;
   }
+});
+
+test('visitor-requested measurements are deleted after 90 days; sampled geofeed checks are kept', async () => {
+  const {consumeGeoQueue,VISITOR_CHECK_RETENTION}=await import('../../worker/ipdb-verify.mjs');
+  const statements=[];
+  const db={prepare(sql) { return {bind(...args) { return {
+    all:async()=>({results:[]}),
+    run:async()=>{ statements.push([sql,args]); },
+  }; }}; }};
+  const now=Date.parse('2026-12-14T00:00:00Z');
+  await consumeGeoQueue({OBSERVATIONS:db},6,now);
+  const deletion=statements.find(([sql])=>sql.startsWith('DELETE FROM geo_checks'));
+  assert.ok(deletion,'the run prunes geo_checks');
+  assert.match(deletion[0],/feed IS NULL/);
+  assert.equal(VISITOR_CHECK_RETENTION,90*24*3600*1000);
+  assert.deepEqual(deletion[1],[now-VISITOR_CHECK_RETENTION]);
+});
+
+test('the sampling budget leaves room for every D1 and KV call of the run', async () => {
+  const {samplingFetchBudget}=await import('../../worker/ipdb-verify.mjs');
+  for (const picked of [0,1,6]) assert.equal(samplingFetchBudget(picked)+3+2*picked,50);
 });
