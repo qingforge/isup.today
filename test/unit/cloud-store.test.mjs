@@ -64,26 +64,7 @@ test('snapshots read as fresh, then stale, then unavailable', () => {
   assert.deepEqual(sourceFromRow(row, 1).incidents.map(item => item.id), ['x']);
 });
 
-test('the */2 cron refreshes clouds inside the subrequest limit, with and without alerts', async () => {
-  const {default: worker} = await import('../../worker/index.mjs');
-  const original = globalThis.fetch;
-  for (const alerts of [false, true]) {
-    const counter = {n: 0};
-    // Every upstream answers with something unusable, so each adapter fails after its first request.
-    globalThis.fetch = async () => { counter.n++; return new Response('{}', {status: 503}); };
-    try {
-      const waits = [];
-      const env = {OBSERVATIONS: fakeD1(counter), ...(alerts ? {ALERT_EVENT_COLLECTION: 'true'} : {})};
-      worker.scheduled({cron: '*/2 * * * *', scheduledTime: Date.parse('2026-12-02T05:00:00Z')}, env, {waitUntil: promise => waits.push(promise)});
-      const [result] = await Promise.all(waits);
-      assert.ok(result.refreshed.length + result.failed.length >= (alerts ? 1 : 4), 'some providers were tried');
-      assert.ok(result.spent <= (alerts ? 22 : 44), `planned ${result.spent} subrequests`);
-      assert.ok(counter.n < 50, `used ${counter.n} subrequests`);
-    } finally {
-      globalThis.fetch = original;
-    }
-  }
-});
+// The */2 and */15 crons' subrequest budgets, at every alert and observation setting: test/unit/cron-budget.test.mjs.
 
 test('/api/health shows when each provider was last fetched and tried, and why a failing one failed', async () => {
   const db = fakeD1();

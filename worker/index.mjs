@@ -150,13 +150,34 @@ async function serviceMinute(env,scheduledTime) {
 // providers it just refreshed. All of it shares one 50-subrequest invocation, so alerts and independent observations
 // each take their part of the budget first, and fewer providers are refreshed per run (each then every four to six
 // minutes instead of two to four).
+export const cloudBudget=env=>44-(env.ALERT_EVENT_COLLECTION==='true'?22:0)-(observationsEnabled(env)?12:0);
+// Providers whose declared cost no */2 run can afford: Tencent (14) once alerts and observations are both on. The */15
+// cron refreshes them instead and records their alert transitions, so they stay at most one quarter-hour old (stale
+// after ten minutes, as stored snapshots say) rather than going unavailable.
+export const starvedProviders=env=>Object.keys(adapters).filter(id=>2+adapterCosts[id]>cloudBudget(env));
+async function refreshStarved(env,scheduledTime) {
+  const db=env.OBSERVATIONS;
+  const ids=starvedProviders(env);
+  if (!db || !ids.length) return null;
+  const result=await refreshCloudSources(db,{now:scheduledTime,ids,maxProviders:ids.length,
+    budget:2+ids.reduce((sum,id)=>sum+adapterCosts[id],0)});
+  // Two D1 calls per provider; the next */2 run hands any new deliveries to the queue.
+  if (env.ALERT_EVENT_COLLECTION==='true') {
+    for (const [id,source] of result.sources) {
+      try { await recordAlertSource(db,id,source,scheduledTime); } catch (error) { console.warn('Alert source check failed',id,error.message); }
+    }
+  }
+  return result;
+}
 async function cloudMinute(env,scheduledTime) {
   const db=env.OBSERVATIONS;
   if (!db) return null;
   const alerts=env.ALERT_EVENT_COLLECTION==='true';
   const observing=recordObservations(env,scheduledTime);
-  const budget=44-(alerts?22:0)-(observationsEnabled(env)?12:0);
-  const result=await refreshCloudSources(db,{now:scheduledTime,budget,maxProviders:alerts?4:7});
+  const budget=cloudBudget(env);
+  const starved=new Set(starvedProviders(env));
+  const result=await refreshCloudSources(db,{now:scheduledTime,budget,maxProviders:alerts?4:7,
+    ids:Object.keys(adapters).filter(id=>!starved.has(id))});
   if (alerts) {
     // Providers not refreshed this run are matched against observations from their stored snapshots.
     let stored;
@@ -214,6 +235,7 @@ export default {
     if (controller.cron==='*/15 * * * *') {
       context.waitUntil(refreshRegionHistory(env.OBSERVATIONS,()=>readCloudSources(env.OBSERVATIONS)));
       context.waitUntil(refreshIpLists(env));
+      context.waitUntil(refreshStarved(env,controller.scheduledTime));
     }
     // Geofeed sampling runs in its own invocation so the list refresh above cannot starve it of CPU time.
     if (controller.cron==='7-59/15 * * * *') context.waitUntil(consumeGeoQueue(env));
