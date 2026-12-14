@@ -4,7 +4,7 @@ changelog:
     labels: [skip-changelog]
   categories:
     - title: New features
-      labels: [feature, new service]
+      labels: [enhancement, new service]
     - title: Fixes
       labels: [bug]
     - title: Data
