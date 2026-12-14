@@ -568,6 +568,8 @@
   "diagnosisTitle": "Can't reach {name}? What each source saw",
   "diagnosisNote": "These four sources look from different places at different times. Read each one on its own; they are not combined into a verdict.",
   "diagnosisNoData": "No data",
+  "diagnosisLoading": "Loading…",
+  "diagnosisAll403": "{n} probes answered, all with HTTP 403",
   "diagnosisObserved": "Observed {time}",
   "diagnosisOfficialPlace": "Reported by the provider · {host}",
   "diagnosisEdgePlace": "From a Cloudflare data centre",

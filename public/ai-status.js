@@ -546,7 +546,8 @@ function homeLists() {
   line.hidden = !sources || !issues.length;
   line.textContent = issues.length ? t('homeServiceIssues',{n:issues.length}) : '';
 }
-const noData = ()=>node('span',t('diagnosisNoData'),'service-status unknown');
+// Before the first /api/ai-status answer the rows are loading, not empty.
+const noData = ()=>node('span',t(!sources && request ? 'diagnosisLoading' : 'diagnosisNoData'),'service-status unknown');
 const observedAt = time=>time ? node('small',t('diagnosisObserved',{time:formatTime(time,{dateStyle:'medium',timeStyle:'short'})}),'diagnosis-time') : null;
 const browserTone = {reached:'operational',partial:'degraded',failed:'degraded',manual:'unknown',running:'unknown'};
 function diagnosisReading(row) {
@@ -567,7 +568,8 @@ function diagnosisReading(row) {
       const line = node('div',null,'diagnosis-target');
       line.append(...[row.targets.length>1 ? node('span',target.host,'diagnosis-host') : null,reachBadge(target.overview.state),
         node('small',reachSummaryText(target.overview),'diagnosis-detail'),
-        target.cn ? node('small',regionLabel('cn')+' · '+t('reachProbes',{n:target.cn.reachable,total:target.cn.total}),'diagnosis-detail') : null,
+        target.cn ? node('small',regionLabel('cn')+' · '+(target.overview.forbidden.includes('cn') ?
+          t('diagnosisAll403',{n:target.cn.total}) : t('reachProbes',{n:target.cn.reachable,total:target.cn.total})),'diagnosis-detail') : null,
         observedAt(target.time)].filter(Boolean));
       reading.append(line);
     }
