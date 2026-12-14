@@ -3,7 +3,7 @@
 // already succeeded in the last 20 hours. Needs the Worker secret GITHUB_DISPATCH_TOKEN: a fine-grained token for
 // this repository with "Actions: read and write".
 
-const REPO='qingforge/isup-today', WORKFLOW='ipdb.yml', RECENT_MS=20*3600*1000;
+const REPO='qingforge/isup.today', WORKFLOW='ipdb.yml', RECENT_MS=20*3600*1000;
 const STATUS_KEY='ipdb:dispatch:last';
 
 // The */15 cron fires at :00, :15, :30, :45; dispatch on the 03:15 one.

@@ -4,8 +4,8 @@
 
 **今天云服务正常吗？十一家云厂商的官方状态、在浏览器里完成的出口检测，再加一整套网络工具，全部跑在一个 Cloudflare Worker 上。**
 
-[![CI](https://github.com/qingforge/isup-today/actions/workflows/ci.yml/badge.svg)](https://github.com/qingforge/isup-today/actions/workflows/ci.yml)
-[![Deploy](https://github.com/qingforge/isup-today/actions/workflows/deploy.yml/badge.svg)](https://github.com/qingforge/isup-today/actions/workflows/deploy.yml)
+[![CI](https://github.com/qingforge/isup.today/actions/workflows/ci.yml/badge.svg)](https://github.com/qingforge/isup.today/actions/workflows/ci.yml)
+[![Deploy](https://github.com/qingforge/isup.today/actions/workflows/deploy.yml/badge.svg)](https://github.com/qingforge/isup.today/actions/workflows/deploy.yml)
 [![AWS 状态](https://isup.today/badge/v/aws.svg?style=flat&lang=zh)](https://isup.today/status/incidents?vendor=aws&lang=zh)
 [![Cloudflare 状态](https://isup.today/badge/v/cloudflare.svg?style=flat&lang=zh)](https://isup.today/status/incidents?vendor=cloudflare&lang=zh)
 

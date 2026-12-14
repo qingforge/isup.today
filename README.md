@@ -4,8 +4,8 @@
 
 **Is the cloud up today? Official status from eleven cloud providers, browser-side egress checks, and a full network toolbox, all on one Cloudflare Worker.**
 
-[![CI](https://github.com/qingforge/isup-today/actions/workflows/ci.yml/badge.svg)](https://github.com/qingforge/isup-today/actions/workflows/ci.yml)
-[![Deploy](https://github.com/qingforge/isup-today/actions/workflows/deploy.yml/badge.svg)](https://github.com/qingforge/isup-today/actions/workflows/deploy.yml)
+[![CI](https://github.com/qingforge/isup.today/actions/workflows/ci.yml/badge.svg)](https://github.com/qingforge/isup.today/actions/workflows/ci.yml)
+[![Deploy](https://github.com/qingforge/isup.today/actions/workflows/deploy.yml/badge.svg)](https://github.com/qingforge/isup.today/actions/workflows/deploy.yml)
 [![AWS status](https://isup.today/badge/v/aws.svg?style=flat&lang=en)](https://isup.today/status/incidents?vendor=aws)
 [![Cloudflare status](https://isup.today/badge/v/cloudflare.svg?style=flat&lang=en)](https://isup.today/status/incidents?vendor=cloudflare)
 
