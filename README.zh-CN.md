@@ -249,6 +249,12 @@ test/fixtures/     端到端测试使用的生产接口快照
 
 [AWS Health](https://health.aws.amazon.com/health/status) · [Azure Status](https://azure.status.microsoft/) · [Google Cloud Service Health](https://status.cloud.google.com/) · [Cloudflare Status](https://www.cloudflarestatus.com/) · [RIPEstat](https://stat.ripe.net/) · [IANA RDAP](https://data.iana.org/rdap/) · [Globalping](https://globalping.io/) · [DNS Leak](https://dnsleak.dev/api) · [Cloudflare 测速](https://github.com/cloudflare/speedtest) · DROP 数据 © [The Spamhaus Project](https://www.spamhaus.org/drop/) · [Natural Earth](https://www.naturalearthdata.com/) · 随附数据的许可见 [`public/data/NOTICE.txt`](public/data/NOTICE.txt)
 
+## 🤝 参与贡献与自部署
+
+- 📝 [CONTRIBUTING.md](CONTRIBUTING.md)：数据、翻译和 bug 修复欢迎直接提 PR；UI 改动和新功能请先开 issue 讨论。提交需要 DCO 签名（`git commit -s`）。欢迎用中文提 issue。
+- 🏗️ [docs/self-hosting.md](docs/self-hosting.md)：在自己的 Cloudflare 账户上部署一份（不含 IP 库）。
+- 🔒 [SECURITY.md](SECURITY.md)：安全漏洞请私下报告。
+
 ## 📄 许可证
 
 isup.today 采用 [GNU Affero 通用公共许可证 v3.0](LICENSE)（`AGPL-3.0-only`）。如果你以网络服务的形式运行修改后的版本，必须向其用户提供对应的源代码。随附数据沿用各自的许可，见 [`public/data/NOTICE.txt`](public/data/NOTICE.txt)。

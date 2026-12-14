@@ -1,0 +1,43 @@
+name: New service
+description: Suggest a service for the site to check or track.
+labels: [new service]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English or Chinese is fine (欢迎用中文). The site only shows data it really has, so a service needs at least
+        one of the sources below. Leave a field empty if you do not know.
+  - type: input
+    id: name
+    attributes:
+      label: Service name
+      placeholder: Perplexity
+    validations:
+      required: true
+  - type: input
+    id: url
+    attributes:
+      label: Official website
+      placeholder: https://
+    validations:
+      required: true
+  - type: input
+    id: status
+    attributes:
+      label: Official machine-readable status source
+      description: For example a Statuspage `/api/v2/summary.json`, an RSS or Atom feed, or a JSON status API. It must
+        work without signing in.
+  - type: input
+    id: probe
+    attributes:
+      label: Endpoint to probe
+      description: A URL on the service's own host that answers without authentication with a status below 500.
+  - type: input
+    id: logo
+    attributes:
+      label: Official logo or brand page
+  - type: textarea
+    id: why
+    attributes:
+      label: What you want to know about it
+      description: For example whether it is reachable from your region, or which exit IP it sees.

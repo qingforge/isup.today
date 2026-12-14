@@ -1,0 +1,34 @@
+name: DCO
+
+# Every commit in a pull request needs a Signed-off-by line (CONTRIBUTING.md, "Sign your commits"). Merge commits are
+# skipped; direct pushes to main are not checked here.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  signoff:
+    name: Commits are signed off
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Signed-off-by
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          missing=$(gh api "repos/$REPO/pulls/$PR/commits?per_page=100" --paginate --jq '
+            .[] | select((.parents | length) == 1)
+                | select(.commit.message | split("\n") | map(test("^Signed-off-by: .+ <[^>]+>\\s*$")) | any | not)
+                | .sha[0:7] + " " + (.commit.message | split("\n")[0])')
+          if [ -n "$missing" ]; then
+            echo "These commits have no Signed-off-by line:"
+            echo "$missing"
+            echo
+            echo "Sign them off with: git rebase --signoff origin/main && git push --force-with-lease"
+            exit 1
+          fi
+          echo "All commits are signed off."

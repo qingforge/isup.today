@@ -1,0 +1,41 @@
+name: Bug report
+description: Something on the site or in the code does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. English or Chinese is fine (欢迎用中文).
+        **Mask your own IP address** in text and screenshots (for example `203.0.113.x`). Security problems go to
+        [private reporting](https://github.com/qingforge/isup.today/security/advisories/new), not here.
+  - type: input
+    id: page
+    attributes:
+      label: Page or API
+      description: The URL path where it happens.
+      placeholder: /check/claude
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open …
+        2. Click …
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and OS
+      placeholder: Chrome 140, macOS 26
+  - type: textarea
+    id: console
+    attributes:
+      label: Console errors or screenshots
+      description: Mask any IP addresses first.

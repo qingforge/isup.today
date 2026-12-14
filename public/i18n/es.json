@@ -171,6 +171,7 @@
   "requestService": "Sugerir un servicio",
   "requestServiceLink": "Sugerir un servicio →",
   "requestServiceIntro": "Cuéntanos qué servicio te gustaría comprobar",
+  "requestServiceGithub": "O propónlo en GitHub →",
   "requestServiceName": "Nombre del servicio",
   "requestServiceUrl": "Sitio web oficial o documentación",
   "requestServiceNotes": "¿Qué te gustaría comprobar? (opcional)",

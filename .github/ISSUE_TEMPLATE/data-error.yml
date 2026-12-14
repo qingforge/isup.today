@@ -1,0 +1,40 @@
+name: Wrong data
+description: A status, region, IP range, label or other data the site shows is wrong.
+labels: [data]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English or Chinese is fine (欢迎用中文).
+        **Wrong location for one IP address?** Use the "Wrong location? Report it" form on the site's IP page instead,
+        so the address is not posted publicly.
+  - type: input
+    id: page
+    attributes:
+      label: Where the site shows it
+      description: The page or API path.
+      placeholder: /status/aws
+    validations:
+      required: true
+  - type: textarea
+    id: shown
+    attributes:
+      label: What the site shows
+    validations:
+      required: true
+  - type: textarea
+    id: correct
+    attributes:
+      label: What is correct, and the source
+      description: A link to the official status page, documentation, registry record or published IP list.
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: Where and when you observed it
+      description: Your country or region and network type (home, mobile, VPN, cloud), and the time in UTC. Do not
+        post your IP address.
+      placeholder: Germany, home broadband, 2026-12-14 09:30 UTC
+    validations:
+      required: true

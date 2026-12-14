@@ -171,6 +171,7 @@
   "requestService": "申请添加服务",
   "requestServiceLink": "申请添加服务 →",
   "requestServiceIntro": "告诉我们你想检测出口的服务",
+  "requestServiceGithub": "也可以在 GitHub 上提议 →",
   "requestServiceName": "服务名称",
   "requestServiceUrl": "官网或文档链接",
   "requestServiceNotes": "你关心什么（可选）",

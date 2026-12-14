@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Wrong location for an IP address
+    url: https://isup.today/tools/ip
+    about: Use the "Wrong location? Report it" form on the IP page, so your address is not posted publicly.
+  - name: Security vulnerability
+    url: https://github.com/qingforge/isup.today/security/advisories/new
+    about: Report it privately.

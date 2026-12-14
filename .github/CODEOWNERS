@@ -1,0 +1,7 @@
+# Changes here need the maintainer's review (CONTRIBUTING.md, "What reviews check").
+/migrations/      @qingforge
+/public/data/     @qingforge
+/.github/         @qingforge
+/wrangler.jsonc   @qingforge
+/AGENTS.md        @qingforge
+/CLAUDE.md        @qingforge
