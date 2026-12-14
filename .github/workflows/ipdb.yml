@@ -29,7 +29,8 @@ jobs:
     timeout-minutes: 60
     env:
       BUCKET: ${{ vars.IPDB_BUCKET || 'isup-ipdb' }}
-      PUBLISH: ${{ github.event_name != 'pull_request' }}
+      # Forks build and test only, until they set DEPLOY_ENABLED=true and their own bucket (docs/self-hosting.md).
+      PUBLISH: ${{ github.event_name != 'pull_request' && (github.repository == 'qingforge/isup.today' || vars.DEPLOY_ENABLED == 'true') }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7

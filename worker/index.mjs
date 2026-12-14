@@ -1,4 +1,5 @@
 import {adapterCosts,adapters} from './sources.mjs';
+import {siteOrigin} from './site.mjs';
 import {asnInfo,registryQuery} from './registry.mjs';
 import {aiSources} from './ai-status.mjs';
 import {serviceStore,storedServices} from './service-store.mjs';
@@ -37,7 +38,6 @@ import {dispatchDailyBuild,dispatchDue} from './ipdb-dispatch.mjs';
 
 const freshMs = 2 * 60 * 1000;
 const retainSeconds = 24 * 60 * 60;
-const scheduledOrigin='https://isup.today';
 const incidentsHeaders={'Cache-Control':'public, max-age=30','X-Content-Type-Options':'nosniff'};
 
 async function readSource(id, adapter, cache, origin, {namespace='status', age=freshMs, transform=cloudPayload, empty={incidents:[]}} = {}) {
@@ -182,7 +182,7 @@ async function cloudMinute(env,scheduledTime) {
     // Providers not refreshed this run are matched against observations from their stored snapshots.
     let stored;
     const loadCloud=async id=>result.sources.get(id) ?? (await (stored??=readCloudSources(db,scheduledTime))).get(id);
-    const {aiIncidents}=incidentReaders(globalThis.caches?.default,scheduledOrigin,{db});
+    const {aiIncidents}=incidentReaders(globalThis.caches?.default,siteOrigin(env),{db});
     await recordAlertEvents(env,scheduledTime,loadCloud,aiIncidents,{cloudIds:result.refreshed,aiIds:[]}).finally(()=>enqueueAlerts(env));
   }
   await observing;
@@ -199,7 +199,7 @@ async function recordMeasurementAlerts(env,key,source,scheduledTime) {
 }
 async function refreshServices(env,scheduledTime) {
   const alerts=env.ALERT_EVENT_COLLECTION==='true';
-  const {aiIncidents,store}=incidentReaders(globalThis.caches?.default,scheduledOrigin,{db:env.OBSERVATIONS,budget:batch(env,'SERVICE_REFRESH_BATCH',alerts?9:20),refreshAfter:60*1000});
+  const {aiIncidents,store}=incidentReaders(globalThis.caches?.default,siteOrigin(env),{db:env.OBSERVATIONS,budget:batch(env,'SERVICE_REFRESH_BATCH',alerts?9:20),refreshAfter:60*1000});
   await store.ensure(storedServices);
   await store.save();
   if (!alerts || !store.refreshed.size) return;
@@ -290,8 +290,8 @@ export default {
     const feed = url.pathname === '/feed.xml';
     if (!badge && !feed && !['/api/status','/api/incidents','/api/ai-status','/api/maintenance','/api/observe','/api/region-history'].includes(url.pathname)) {
       if (url.pathname.startsWith('/api/')) return apiNotFound();
-      if (url.pathname==='/robots.txt') return robots();
-      if (url.pathname==='/sitemap.xml') return sitemap();
+      if (url.pathname==='/robots.txt') return robots(siteOrigin(env));
+      if (url.pathname==='/sitemap.xml') return sitemap(siteOrigin(env));
       if (/\.[a-z0-9]+$/i.test(url.pathname)) return env.ASSETS.fetch(request);
       const {cloud}=incidentReaders(globalThis.caches?.default,url.origin);
       return pageResponse(request,env,{loadCloud:id=>Object.hasOwn(adapters,id)?cloud(id):null});

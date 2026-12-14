@@ -1,6 +1,7 @@
 import {alertsReady,storageKey,unsealDestination} from './alert-secrets.mjs';
 import {deliverWebhook,unsealWebhook} from './alert-webhook.mjs';
 import {deliverPush,pushConfigured} from './alert-push.mjs';
+import {siteOrigin} from './site.mjs';
 
 export const alertKinds=['webhook','email','telegram','push'];
 export const telegramChat=/^[1-9]\d{0,15}$/;
@@ -48,8 +49,9 @@ export async function deliverAlert(env,claim,encrypted,text,fetcher) {
   if (claim.kind==='email') return sendEmail(env,destination,text,'alert/'+claim.channel_version+'/'+claim.id,fetcher);
   if (claim.kind==='push') {
     const [title,...lines]=text.split('\n');
-    const link=new URL(lines.pop(),'https://isup.today');
-    const url=link.origin==='https://isup.today' ? link.pathname+link.search : '/status/ai';
+    const origin=siteOrigin(env);
+    const link=new URL(lines.pop(),origin);
+    const url=link.origin===origin ? link.pathname+link.search : '/status/ai';
     return deliverPush(env,destination,{title,body:lines.join('\n'),url,tag:'isup-alert-'+claim.id},fetcher);
   }
   return sendTelegram(env,destination,text,fetcher);

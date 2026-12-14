@@ -26,7 +26,11 @@ jobs:
   deploy:
     name: Deploy
     needs: checks
+    # Forks run the checks only, until they set the repository variable DEPLOY_ENABLED=true (docs/self-hosting.md).
+    if: github.repository == 'qingforge/isup.today' || vars.DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
+    env:
+      SITE_ORIGIN: ${{ vars.SITE_ORIGIN || 'https://isup.today' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -58,6 +62,10 @@ jobs:
             config.d1_databases[0].database_id = d1;
             config.d1_databases[0].migrations_dir = "migrations";
             config.kv_namespaces[0].id = kv;
+            // Origin and repository of this deployment (worker/site.mjs, worker/ipdb-dispatch.mjs). Port scans stay
+            // limited to the host of the site.
+            config.vars = {...config.vars, SITE_ORIGIN: process.env.SITE_ORIGIN, IPDB_REPO: process.env.GITHUB_REPOSITORY,
+              PORT_SCAN_TARGETS: new URL(process.env.SITE_ORIGIN).hostname};
             config.preview_urls = false;
             fs.writeFileSync("wrangler.deploy.json", JSON.stringify(config, null, 2) + "\n");
           '
@@ -92,7 +100,7 @@ jobs:
         run: |
           expect() {
             for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
-              code=$(curl -s -o /dev/null -w '%{http_code}' "https://isup.today$1?smoke=${GITHUB_RUN_ID}-$attempt")
+              code=$(curl -s -o /dev/null -w '%{http_code}' "${SITE_ORIGIN}$1?smoke=${GITHUB_RUN_ID}-$attempt")
               if [ "$code" = "$2" ]; then echo "$1 -> $code"; return 0; fi
               echo "$1 -> $code (want $2), retrying"; sleep 10
             done

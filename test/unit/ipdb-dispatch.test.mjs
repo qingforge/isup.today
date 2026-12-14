@@ -41,3 +41,10 @@ test('with only old, failed or pull-request runs the build is dispatched', async
   assert.equal(r.dispatched,true);
   assert.ok(calls.some(([m,u])=>m==='POST' && u.endsWith('/actions/workflows/ipdb.yml/dispatches')));
 });
+
+test('a fork dispatches its own repository through IPDB_REPO; anything malformed falls back to upstream', async () => {
+  const [,forked]=await withFetch([],()=>dispatchDailyBuild({GITHUB_DISPATCH_TOKEN:'t',IPDB_REPO:'someone/isup-fork'},now));
+  assert.ok(forked.every(([,u])=>u.startsWith('https://api.github.com/repos/someone/isup-fork/')));
+  const [,fallback]=await withFetch([],()=>dispatchDailyBuild({GITHUB_DISPATCH_TOKEN:'t',IPDB_REPO:'../../evil'},now));
+  assert.ok(fallback.every(([,u])=>u.startsWith('https://api.github.com/repos/qingforge/isup.today/')));
+});

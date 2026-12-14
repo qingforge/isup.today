@@ -15,7 +15,8 @@ const parse = value=>{
 const iso = seconds=>new Date(seconds * 1000).toISOString();
 const page = href=>{
   const [hash,query] = href.slice(1).split('?');
-  return 'https://isup.today/status/' + hash + (query ? '?' + query : '');
+  // Site-relative: worker/alert-delivery.mjs resolves it against the deployment's origin.
+  return '/status/' + hash + (query ? '?' + query : '');
 };
 
 // The last run of at least `minimum` consecutive bad entries: its first and last index, and whether it is still on.
@@ -78,7 +79,7 @@ export function regionAlertSource(rows) {
         id:'reach:' + row.id + ':' + region + ':' + runs[episode.start][0],ai:target.service,kind:'incident',active:episode.active,
         ...localized('alertRegionUnreachable',{host:target.host,service:name,region}),
         startedAt:started,updatedAt:started,...(episode.active ? {} : {endedAt:iso(runs[episode.end + 1][0])}),
-        summary:'',services:[],regions:[],locations:[],url:'https://isup.today/status/services?group=reach',
+        summary:'',services:[],regions:[],locations:[],url:'/status/services?group=reach',
       });
     }
   }

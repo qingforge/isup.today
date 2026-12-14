@@ -23,13 +23,13 @@ test('probe failures become one stable incident per episode on the service, and 
   assert.deepEqual([event.id, event.ai, event.kind, event.active], ['npm:' + (t0 + 120), 'npm', 'incident', true].map((value, index) => index ? value : 'probe:' + value));
   assert.equal(event.title, 'npm: independent probes cannot reach it');
   assert.deepEqual(event.message, {key: 'alertProbeUnreachable', values: {service: 'npm'}});
-  assert.equal(event.url, 'https://isup.today/status/services?provider=npm');
+  assert.equal(event.url, '/status/services?provider=npm');
   // Another failed check changes nothing a subscriber would see.
   const later = probeAlertSource([probeRow('npm', [200, 503, 0, 502])]).incidents[0];
   assert.deepEqual([later.id, later.title, later.updatedAt], [event.id, event.title, event.updatedAt]);
   const recovered = probeAlertSource([probeRow('npm', [200, 503, 0, 502, 200])]).incidents[0];
   assert.deepEqual([recovered.id, recovered.active, recovered.endedAt], [event.id, false, new Date((t0 + 480) * 1000).toISOString()]);
-  assert.equal(probeAlertSource([probeRow('openai', [503, 503])]).incidents[0].url, 'https://isup.today/status/services?provider=openai');
+  assert.equal(probeAlertSource([probeRow('openai', [503, 503])]).incidents[0].url, '/status/services?provider=openai');
 });
 
 test('a region alerts after two fully blocked measurements there; partial reachability is not an outage', () => {
@@ -44,7 +44,7 @@ test('a region alerts after two fully blocked measurements there; partial reacha
     {key: 'alertRegionUnreachable', values: {host: 'registry-1.docker.io', service: 'Docker Hub', region: 'cn'}});
   const eu = regionAlertSource([regionRow('npm', {eu: [0, 0, 2]})]).incidents[0];
   assert.deepEqual([eu.ai, eu.active, eu.title, eu.url],
-    ['npm', false, 'registry.npmjs.org (npm) cannot be reached from Europe', 'https://isup.today/status/services?group=reach']);
+    ['npm', false, 'registry.npmjs.org (npm) cannot be reached from Europe', '/status/services?group=reach']);
 });
 
 test('a probe minute that records and queues alerts stays inside the subrequest limit', async () => {

@@ -7,8 +7,8 @@ import {regionIds} from '../public/region-history.js';
 import {baseLanguage,defaultLanguage,languageIds,languageOf,languages,localName,siteRegions,subRegionParent,subRegions} from '../public/registry.js';
 import {incidentIdFromPath,incidentPath} from '../public/incident-path.js';
 import {message} from './messages.mjs';
+import {defaultOrigin,siteOrigin} from './site.mjs';
 
-export const origin = 'https://isup.today';
 const site = 'isup.today';
 
 const meta = {
@@ -131,12 +131,12 @@ export const sitemapPaths = [
   '/watch', '/about',
 ];
 
-export function robots() {
+export function robots(origin = defaultOrigin) {
   const body = ['User-agent: *', 'Allow: /', 'Disallow: /api/', 'Disallow: /r/', 'Disallow: /t/', '', 'Sitemap: ' + origin + '/sitemap.xml', ''].join('\n');
   return new Response(body, {headers: {'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600'}});
 }
 
-export function sitemap() {
+export function sitemap(origin = defaultOrigin) {
   const urls = sitemapPaths.map(path => '  <url><loc>' + origin + path + '</loc></url>').join('\n');
   const body = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + urls + '\n</urlset>\n';
   return new Response(body, {headers: {'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600'}});
@@ -218,6 +218,7 @@ export async function pageResponse(request, env, {loadCloud} = {}) {
   }
   const fullTitle = title + ' · ' + site;
   const canonicalPath = page ? (url.pathname.length > 1 ? url.pathname.replace(/\/+$/, '') : '/') : url.pathname;
+  const origin = siteOrigin(env);
   const canonical = languageUrl(origin + canonicalPath, lang);
   const shell = await env.ASSETS.fetch(new Request(new URL('/', url), {headers: {Accept: 'text/html'}}));
   if (!shell.ok) return shell;

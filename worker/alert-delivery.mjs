@@ -1,6 +1,7 @@
 import {fromRegion,message} from './messages.mjs';
 import {alertsReady} from './alert-secrets.mjs';
 import {alertKinds,channelEnabled,deliverAlert} from './alert-transports.mjs';
+import {siteOrigin} from './site.mjs';
 
 const minute=60000;
 const retention=14*86400000;
@@ -35,15 +36,16 @@ function eventTitle(event,lang) {
   if (values.region) values.where=fromRegion(lang,values.region);
   return message(lang,event.message.key,values);
 }
-function alertText(reason,event,lang) {
+function alertText(reason,event,lang,origin) {
   const heading='isup.today · '+message(lang,'alertReason'+capitalized(reason));
   const title=eventTitle(event,lang).replace(/[\r\n]+/g,' ').slice(0,400);
   if (reason==='observe') {
     const evidence=['reported','unreported','unknown'].includes(event.official) && message(lang,'alertEvidence'+capitalized(event.official));
-    return [heading,title,evidence,'https://isup.today/status/observe'].filter(Boolean).join('\n');
+    return [heading,title,evidence,origin+'/status/observe'].filter(Boolean).join('\n');
   }
-  const link=event.ai ? event.url :
-    'https://isup.today/status/incidents?'+new URLSearchParams({vendor:event.provider,event:event.id});
+  // Measurement alerts carry a site-relative link; official AI incidents link to the provider's own page.
+  const link=event.ai ? new URL(event.url,origin).href :
+    origin+'/status/incidents?'+new URLSearchParams({vendor:event.provider,event:event.id});
   return [heading,title,link].join('\n');
 }
 
@@ -95,7 +97,7 @@ async function processDelivery(env,id,now,fetcher) {
   const resume=quietUntil(settings,now);
   if (resume>now) return finish('pending',resume);
   let outcome;
-  try { outcome=await deliverAlert(env,claim,record.destination,alertText(claim.reason,event,settings.lang),fetcher); }
+  try { outcome=await deliverAlert(env,claim,record.destination,alertText(claim.reason,event,settings.lang,siteOrigin(env)),fetcher); }
   catch { return finish('failed'); }
   const attempts=claim.attempts+1;
   if (outcome.ok) return finish('sent',now,attempts);
