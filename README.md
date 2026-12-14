@@ -247,6 +247,10 @@ test/fixtures/     Production API snapshots used by e2e tests
 
 [AWS Health](https://health.aws.amazon.com/health/status) · [Azure Status](https://azure.status.microsoft/) · [Google Cloud Service Health](https://status.cloud.google.com/) · [Cloudflare Status](https://www.cloudflarestatus.com/) · [RIPEstat](https://stat.ripe.net/) · [IANA RDAP](https://data.iana.org/rdap/) · [Globalping](https://globalping.io/) · [DNS Leak](https://dnsleak.dev/api) · [Cloudflare speed test](https://github.com/cloudflare/speedtest) · DROP data © [The Spamhaus Project](https://www.spamhaus.org/drop/) · [Natural Earth](https://www.naturalearthdata.com/) · bundled data licences in [`public/data/NOTICE.txt`](public/data/NOTICE.txt)
 
+## 📄 License
+
+isup.today is licensed under the [GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`). If you run a modified version as a network service, you must offer its users the corresponding source. Bundled data keeps its own licences, listed in [`public/data/NOTICE.txt`](public/data/NOTICE.txt).
+
 <div align="center">
 
 Made with ☁️ and ☕ · [isup.today](https://isup.today)

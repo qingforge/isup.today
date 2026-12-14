@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "description": "Cloud status aggregation, browser egress checks and network tools for isup.today.",
+  "license": "AGPL-3.0-only",
   "engines": {
     "node": ">=22"
   },

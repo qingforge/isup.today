@@ -3,6 +3,7 @@ name = "ipdb"
 version = "0.1.0"
 edition = "2021"
 description = "Builds the isup.today IP database (IPDB v2) from public registry and cloud range data."
+license = "AGPL-3.0-only"
 publish = false
 
 [dependencies]

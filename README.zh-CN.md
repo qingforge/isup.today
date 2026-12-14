@@ -247,6 +247,10 @@ test/fixtures/     端到端测试使用的生产接口快照
 
 [AWS Health](https://health.aws.amazon.com/health/status) · [Azure Status](https://azure.status.microsoft/) · [Google Cloud Service Health](https://status.cloud.google.com/) · [Cloudflare Status](https://www.cloudflarestatus.com/) · [RIPEstat](https://stat.ripe.net/) · [IANA RDAP](https://data.iana.org/rdap/) · [Globalping](https://globalping.io/) · [DNS Leak](https://dnsleak.dev/api) · [Cloudflare 测速](https://github.com/cloudflare/speedtest) · DROP 数据 © [The Spamhaus Project](https://www.spamhaus.org/drop/) · [Natural Earth](https://www.naturalearthdata.com/) · 随附数据的许可见 [`public/data/NOTICE.txt`](public/data/NOTICE.txt)
 
+## 📄 许可证
+
+isup.today 采用 [GNU Affero 通用公共许可证 v3.0](LICENSE)（`AGPL-3.0-only`）。如果你以网络服务的形式运行修改后的版本，必须向其用户提供对应的源代码。随附数据沿用各自的许可，见 [`public/data/NOTICE.txt`](public/data/NOTICE.txt)。
+
 <div align="center">
 
 用 ☁️ 和 ☕ 制作 · [isup.today](https://isup.today/?lang=zh)
