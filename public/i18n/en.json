@@ -1716,5 +1716,6 @@
   "alertFromMea": "from the Middle East & Africa",
   "alertFromAsia": "from Asia",
   "alertFromOc": "from Oceania",
-  "alertFromCn": "from mainland China"
+  "alertFromCn": "from mainland China",
+  "registryUseNetworkTool": "WHOIS looks up domains. Use IP ownership for an address, or BGP for a prefix or ASN."
 }

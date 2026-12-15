@@ -1716,5 +1716,6 @@
   "alertFromMea": "desde Oriente Medio y África",
   "alertFromAsia": "desde Asia",
   "alertFromOc": "desde Oceanía",
-  "alertFromCn": "desde China continental"
+  "alertFromCn": "desde China continental",
+  "registryUseNetworkTool": "WHOIS consulta dominios. Usa Propiedad de IP para una dirección, o BGP para un prefijo o ASN."
 }

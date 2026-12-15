@@ -1703,5 +1703,6 @@
   "alertFromMea": "在中东与非洲",
   "alertFromAsia": "在亚洲",
   "alertFromOc": "在大洋洲",
-  "alertFromCn": "在中国大陆"
+  "alertFromCn": "在中国大陆",
+  "registryUseNetworkTool": "WHOIS 用于查询域名。查地址请用 IP 归属，查前缀或 ASN 请用 BGP 路由。"
 }

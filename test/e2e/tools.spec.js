@@ -12,6 +12,26 @@ test('WHOIS sends an IP address to the IP ownership tool', async ({page}) => {
   await expect(page.locator('#lookupAddress')).toHaveValue('8.8.8.8');
 });
 
+test('a WHOIS link for an IP address lands on the IP ownership tool instead of an error', async ({page}) => {
+  await page.route(/stat\.ripe\.net|cloudflare-dns\.com|rdap\./, route => route.abort());
+  let asked = false;
+  await page.route('**/api/tools/rdap*', route => { asked = true; route.abort(); });
+  await page.goto('/#tools/whois?target=8.8.8.8');
+  await expect(page).toHaveURL(/#tools\/ip\?target=8\.8\.8\.8/);
+  await expect(page.locator('#lookupAddress')).toHaveValue('8.8.8.8');
+  await expect(page.locator('#toolsView')).not.toContainText('registryUseNetworkTool');
+  expect(asked).toBe(false);
+});
+
+test('a DNS link runs the lookup in the browser', async ({page}) => {
+  await page.route(/cloudflare-dns\.com/, route => {
+    const type = new URL(route.request().url()).searchParams.get('type');
+    route.fulfill({json: {Status: 0, AD: false, Answer: type === 'A' ? [{name: 'isup.today.', type: 1, TTL: 300, data: '104.21.55.177'}] : []}});
+  });
+  await page.goto('/#tools/dns?target=isup.today&type=A');
+  await expect(page.locator('#measureResult')).toContainText('104.21.55.177');
+});
+
 test('WHOIS sends an ASN to the BGP tool', async ({page}) => {
   await page.route('**/api/tools/bgp*', route => route.fulfill({json: {resource: 'AS13335', prefix: null, origins: ['13335'],
     originInfo: [{asn: '13335', holder: 'CLOUDFLARENET', upstreams: ['174'], announcements: {ipv4: {count: 2735}}}], visibility: {}, paths: [], errors: []}}));

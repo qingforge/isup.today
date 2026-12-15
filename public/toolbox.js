@@ -159,10 +159,11 @@ function selectTool() {
     if (link.hash === '#tools/' + mode) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
+  // Lookups that cost no probe credits run straight from a link; probes wait for the visitor to start them.
   if ((mode==='http' || mode==='scan' || Object.hasOwn(resumableProbes,mode)) && target && params.has('measurement')) {
     const option=mode==='port'?Number($('toolPort').value):mode==='scan'?params.get('group'):undefined;
     void restoreProbe(mode,target,params.getAll('measurement'),option);
-  } else if ((registry || mode==='asn') && target && navigator.onLine) void submitMeasure(undefined,true);
+  } else if ((registry || mode==='asn' || mode==='dns') && target && navigator.onLine) void submitMeasure(undefined,true);
 }
 
 function cell(tag, text) {
@@ -465,10 +466,13 @@ async function submitMeasure(event,fromLink=false) {
   const remote=remoteModes.has(mode);
   const raw=field.value.trim();
   // WHOIS covers domains. An IP, prefix or ASN belongs to the IP or BGP tool, so send it there instead of failing.
-  if (mode==='whois' && !fromLink) {
+  // A shared link is redirected too, replacing its history entry so Back does not return to the bounce.
+  if (mode==='whois') {
     const network=networkTool(raw);
     if (network) {
-      location.hash='tools/'+network+'?'+new URLSearchParams({target:raw});
+      const hash='#tools/'+network+'?'+new URLSearchParams({target:raw});
+      if (fromLink) location.replace(hash);
+      else location.hash=hash;
       return;
     }
   }
