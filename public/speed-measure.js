@@ -1,3 +1,5 @@
+import {address} from './ip-address.js';
+
 const origin = 'https://speed.cloudflare.com';
 const mib = 1024*1024;
 const sizes = {
@@ -37,6 +39,15 @@ function edge(response) {
   const city=response.headers.get('cf-meta-city')?.trim();
   return {colo,city:city && city.length<=80 ? city : null};
 }
+// The address the test's own traffic left from, as the test server saw it (headers it exposes to any origin).
+// Kept only in this browser's history, to compare tests through different exits.
+export function speedExit(headers) {
+  const ip=address(headers.get('cf-meta-ip') || '');
+  if (!ip) return null;
+  const asn=headers.get('cf-meta-asn');
+  const country=headers.get('cf-meta-country');
+  return {ip,asn:/^\d{1,10}$/.test(asn || '')?Number(asn):null,country:/^[A-Z]{2}$/.test(country || '')?country:null};
+}
 function firstByteTime(entry,fallback,response) {
   const firstByte=entry?.finalResponseHeadersStart || entry?.responseStart;
   const elapsed=entry?.requestStart>0 && firstByte>entry.requestStart ? firstByte-entry.requestStart : fallback;
@@ -59,7 +70,7 @@ async function latency(signal) {
   const fallback = performance.now()-start;
   await response.arrayBuffer();
   const ms=firstByteTime(resource(url),fallback,response);
-  return {ms,edge:edge(response)};
+  return {ms,edge:edge(response),exit:speedExit(response.headers)};
 }
 async function download(bytes,signal) {
   const url = requestUrl('/__down',bytes);
@@ -122,8 +133,31 @@ async function upload(bytes,signal) {
   return {value:elapsed>=minBandwidthDuration ? bandwidth(accepted,elapsed) : null,elapsed,edge:edge(response)};
 }
 
+// Latency under load: while a transfer runs, an empty request every 400 ms. Its rise over idle latency is the time
+// spent queued behind the transfer (bufferbloat). A request still in flight when the transfer ends is not counted.
+const loadedInterval=400;
+const loadedMinimum=3;
+function loadedLatency(signal) {
+  const values=[];
+  let running=true;
+  void (async()=>{
+    while (running && !signal.aborted) {
+      const started=performance.now();
+      try {
+        const sample=await latency(signal);
+        if (running && sample.ms>=0) values.push(sample.ms);
+      } catch { /* A probe that fails under load is simply not counted. */ }
+      await new Promise(resolve=>setTimeout(resolve,Math.max(0,loadedInterval-(performance.now()-started))));
+    }
+  })();
+  return ()=>{
+    running=false;
+    return values.length>=loadedMinimum ? round(median(values)) : null;
+  };
+}
+
 export async function runSpeedMeasurement(signal,{onUpdate,onSample}) {
-  const result = {download:null,upload:null,latency:null,jitter:null,edge:null};
+  const result = {download:null,upload:null,latency:null,jitter:null,loadedDownload:null,loadedUpload:null,edge:null,exit:null};
   for (const [index,phase] of phases.entries()) {
     signal.throwIfAborted();
     onUpdate({...result,phase,progress:index/3});
@@ -138,6 +172,7 @@ export async function runSpeedMeasurement(signal,{onUpdate,onSample}) {
           warmedUp=true;
           consecutiveErrors=0;
           result.edge=sample.edge || result.edge;
+          result.exit=sample.exit || result.exit;
         } catch {
           signal.throwIfAborted();
           if (++consecutiveErrors>=2) break;
@@ -151,6 +186,7 @@ export async function runSpeedMeasurement(signal,{onUpdate,onSample}) {
       }
       continue;
     }
+    const stopLoaded=loadedLatency(signal);
     for (const [attempt,bytes] of sizes[phase].entries()) {
       try {
         const sample=phase==='download' ? await download(bytes,signal) : await upload(bytes,signal);
@@ -165,8 +201,28 @@ export async function runSpeedMeasurement(signal,{onUpdate,onSample}) {
         break;
       }
     }
+    result[phase==='download'?'loadedDownload':'loadedUpload']=stopLoaded();
   }
   signal.throwIfAborted();
   result.uploadSuspect=implausibleUpload(result);
   return result;
+}
+
+// History grouped by the exit each test left from, in the order the exits were last used: per exit, the number of
+// tests and the median download, upload, latency and latency under download. Tests recorded without an exit form
+// no group.
+export function historyByExit(history) {
+  const groups=new Map();
+  for (const entry of history) {
+    if (!entry?.exit?.ip) continue;
+    if (!groups.has(entry.exit.ip)) groups.set(entry.exit.ip,{exit:entry.exit,entries:[]});
+    groups.get(entry.exit.ip).entries.push(entry);
+  }
+  const middle=(entries,field)=>{
+    const values=entries.map(entry=>entry[field]).filter(value=>Number.isFinite(value));
+    return values.length ? round(median(values)) : null;
+  };
+  return [...groups.values()].map(({exit,entries})=>({exit,count:entries.length,
+    download:middle(entries,'download'),upload:middle(entries,'upload'),latency:middle(entries,'latency'),
+    loadedDownload:middle(entries,'loadedDownload')}));
 }

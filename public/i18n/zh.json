@@ -1796,5 +1796,13 @@
   "dualStackSplit": "两者经不同网络出口：IPv4 经 {v4}，IPv6 经 {v6}。",
   "dualStackCountries": "IP 数据库将 IPv4 定位在{v4}，IPv6 定位在{v6}。",
   "dualStackExposed": "{hidden} 经机房、VPN 或代理类网络出口，而 {open} 经接入网络出口。如果 VPN 或代理本应承载全部流量，它目前只承载了 {hidden}：通过 {open} 访问的网站能看到它本应隐藏的网络。",
-  "dualStackUnknown": "其中一个地址的网络未知，无法对照。"
+  "dualStackUnknown": "其中一个地址的网络未知，无法对照。",
+  "speedLoadedDownload": "下载时延迟",
+  "speedLoadedUpload": "上传时延迟",
+  "speedLoadedRise": "比空闲时高 {ms} ms",
+  "speedLoadedNote": "在每次传输期间每 400 ms 发送一次空请求测得。比空闲延迟高出的部分是排在传输之后的排队时间（缓冲膨胀）：下载时通话和游戏会受影响。",
+  "speedExitTitle": "测速服务器看到的本次测速出口地址",
+  "speedByExit": "按出口",
+  "speedByExitLine": "{n} 次 · 中位数 ↓ {down} ↑ {up} Mbps · 空闲 {latency} ms · 下载时 {loaded} ms",
+  "speedByExitNote": "经不同出口的测速，例如开关 VPN 前后。仅保存在当前浏览器。"
 }

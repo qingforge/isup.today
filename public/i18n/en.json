@@ -1809,5 +1809,13 @@
   "dualStackSplit": "They leave through different networks: IPv4 through {v4}, IPv6 through {v6}.",
   "dualStackCountries": "The IP database places IPv4 in {v4} and IPv6 in {v6}.",
   "dualStackExposed": "{hidden} leaves through a hosting, VPN or proxy-type network, but {open} through an access network. If a VPN or proxy is meant to carry all your traffic, it carries only {hidden}: sites reached over {open} see the network it was meant to hide.",
-  "dualStackUnknown": "The network of one of the two addresses is not known, so they cannot be compared."
+  "dualStackUnknown": "The network of one of the two addresses is not known, so they cannot be compared.",
+  "speedLoadedDownload": "Latency while downloading",
+  "speedLoadedUpload": "Latency while uploading",
+  "speedLoadedRise": "+{ms} ms over idle",
+  "speedLoadedNote": "Measured with empty requests every 400 ms during each transfer. The rise over idle latency is time spent queued behind the transfer (bufferbloat): calls and games feel it while something downloads.",
+  "speedExitTitle": "The address this test left from, as the test server saw it",
+  "speedByExit": "By exit",
+  "speedByExitLine": "{n} tests · median ↓ {down} ↑ {up} Mbps · {latency} ms idle · {loaded} ms while downloading",
+  "speedByExitNote": "Tests through different exits, for example with a VPN on and off. Kept only in this browser."
 }

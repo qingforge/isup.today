@@ -1443,3 +1443,14 @@ main [id] { scroll-margin-top:112px; }
 .dual-stack[data-state=same] { border-inline-start-color:var(--green); }
 .dual-stack[data-state=split] { border-inline-start-color:var(--info); }
 .dual-stack[data-state=exposed] { border-inline-start-color:var(--amber); }
+
+/* Speed test: latency under load, the exit under each reading, and medians per exit (speed.js). */
+.speed-history-when { display:grid; gap:1px; }
+.speed-history-exit { font-size:.72rem; overflow-wrap:anywhere; }
+.speed-loaded dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:6px 16px; margin:10px 0 4px; }
+.speed-loaded dt { color:var(--muted); font-size:.78rem; }
+.speed-loaded dd { margin:0; font-family:var(--mono); font-weight:600; }
+.speed-by-exit h3 { margin:14px 0 6px; font-size:.86rem; }
+.speed-by-exit ul { display:grid; gap:6px; margin:0; padding:0; list-style:none; font-size:.8rem; }
+.speed-by-exit li { display:grid; gap:2px; }
+.speed-by-exit strong { font-size:.76rem; overflow-wrap:anywhere; }

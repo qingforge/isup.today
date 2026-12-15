@@ -1809,5 +1809,13 @@
   "dualStackSplit": "Salen por redes distintas: IPv4 por {v4}, IPv6 por {v6}.",
   "dualStackCountries": "La base de datos de IP ubica IPv4 en {v4} e IPv6 en {v6}.",
   "dualStackExposed": "{hidden} sale por una red de alojamiento, VPN o proxy, pero {open} por una red de acceso. Si una VPN o proxy debería llevar todo tu tráfico, solo lleva {hidden}: los sitios a los que llegas por {open} ven la red que debía ocultar.",
-  "dualStackUnknown": "No se conoce la red de una de las dos direcciones, así que no se pueden comparar."
+  "dualStackUnknown": "No se conoce la red de una de las dos direcciones, así que no se pueden comparar.",
+  "speedLoadedDownload": "Latencia durante la descarga",
+  "speedLoadedUpload": "Latencia durante la subida",
+  "speedLoadedRise": "+{ms} ms sobre reposo",
+  "speedLoadedNote": "Medida con peticiones vacías cada 400 ms durante cada transferencia. El aumento sobre la latencia en reposo es tiempo en cola detrás de la transferencia (bufferbloat): llamadas y juegos lo notan mientras algo se descarga.",
+  "speedExitTitle": "La dirección desde la que salió esta prueba, según el servidor de prueba",
+  "speedByExit": "Por salida",
+  "speedByExitLine": "{n} pruebas · mediana ↓ {down} ↑ {up} Mbps · {latency} ms en reposo · {loaded} ms durante la descarga",
+  "speedByExitNote": "Pruebas por salidas distintas, por ejemplo con la VPN activada y desactivada. Solo se guardan en este navegador."
 }
