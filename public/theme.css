@@ -340,6 +340,12 @@ a { color:var(--accent); text-underline-offset:3px; }
 
 /* Section tabs stay on one row on desktop: group separators remain, group labels live in the menus. */
 @media (min-width:641px) { .shell-sub .nav-group-label { display:none; } }
+/* When the groups wrap, a separator would open the second line. Every group carries one, and the row is shifted and
+   clipped by exactly its width (13px less room at each line's end), so only separators between groups on one line show. */
+@media (min-width:641px) {
+  .shell-sub nav:has(> .subnav-group + .subnav-group) { position:relative; inset-inline-start:-13px; clip-path:inset(-8px -8px -8px 13px); }
+  .shell-sub nav:has(> .subnav-group + .subnav-group) > .subnav-group { border-inline-start:1px solid var(--line); margin-inline-start:6px; padding-inline-start:6px; }
+}
 /* The section tabs above already switch these panes; a second tab row repeated them. The links stay for the router. */
 
 /* Colored navigation. Each top-level section keeps its own hue, in the navigation only: the active section is a
