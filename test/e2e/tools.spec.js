@@ -228,3 +228,45 @@ test('ASN distribution shows the database preview while RIPEstat is still placin
   await expect(result).toContainText('Frankfurt am Main');
   await expect(result.locator('.asn-preview')).toHaveCount(0);
 });
+
+test('the subnet calculator works in the browser and sends nothing', async ({page}) => {
+  await page.goto('/tools/cidr?target=192.168.1.130/26');
+  const panel = page.locator('#addressTool');
+  await expect(panel.locator('h3')).toHaveText('192.168.1.128/26');
+  // Status data the shell loads on every page is not the calculator's; count what happens from here on.
+  const requested = [];
+  page.on('request', request => { if (request.resourceType() === 'fetch' || request.resourceType() === 'xhr') requested.push(request.url()); });
+  await expect(panel).toContainText('255.255.255.192');
+  await expect(panel).toContainText('192.168.1.129 – 192.168.1.190');
+  await page.fill('#cidrContains', '192.168.1.200');
+  await expect(panel).toContainText('192.168.1.200 不在 192.168.1.128/26 内');
+  await page.fill('#cidrTarget', '2001:db8::/32');
+  await page.click('#addressTool button.primary');
+  await expect(page).toHaveURL(/#tools\/cidr\?target=2001%3Adb8%3A%3A%2F32/);
+  await expect(panel.locator('.cidr-subnets li').first()).toHaveText('2001:db8::/64');
+  expect(requested).toEqual([]);
+});
+
+test('bulk lookup sends only public addresses, ten a request, and lists what the database holds', async ({page}) => {
+  const bodies = [];
+  await page.route('**/api/ip/bulk', route => {
+    const {ips} = route.request().postDataJSON();
+    bodies.push(ips);
+    route.fulfill({json: {build: {version: '20261215T0335Z'}, results: Object.fromEntries(ips.map(ip => [ip, ip === '9.9.9.9' ? null :
+      {ip, registry: {cc: 'US'}, geo: {cc: 'KR', city: 'Seoul'}, network: {cloud: {provider: 'AWS', region: 'ap-northeast-2'}},
+        routing: {prefix: '3.5.140.0/22', origins: [{asn: 16509, org: 'Amazon'}]}}]))}});
+  });
+  await page.goto('/tools/bulk');
+  const many = Array.from({length: 12}, (_, index) => '3.5.140.' + (index + 1));
+  await page.fill('#bulkTarget', [...many, '9.9.9.9', '10.0.0.1', 'nonsense'].join('\n'));
+  await page.click('#bulkSubmit');
+  await expect(page.locator('#addressStatus')).toHaveText('已查询 13 个地址');
+  expect(bodies.map(ips => ips.length)).toEqual([10, 3]);
+  expect(bodies.flat()).not.toContain('10.0.0.1');
+  const table = page.locator('.bulk-table');
+  await expect(table.locator('tbody tr')).toHaveCount(13);
+  await expect(table.locator('tbody tr').first()).toContainText('AWS · ap-northeast-2');
+  await expect(table.locator('tbody tr', {hasText: '9.9.9.9'})).toContainText('数据库中没有记录');
+  await expect(page.locator('#addressTool')).toContainText('未发送：10.0.0.1');
+  await expect(page.locator('#bulkCsv')).toHaveAttribute('download', 'isup-ip-lookup.csv');
+});

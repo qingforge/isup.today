@@ -8,6 +8,7 @@ import {httpTarget} from './http-target.js';
 import {setToolShare} from './sharing.js';
 import {portGroups,portScanId} from './port-groups.js';
 import {scanMetrics,scanRecordMatches,scanResults} from './scan-results.js';
+import {renderAddressTool} from './address-tools.js';
 const $ = id => document.getElementById(id);
 const modes = {
   ip: ['ipOwnership','ipOwnershipHelp'],
@@ -22,7 +23,11 @@ const modes = {
   ghttp:['ghttp','ghttpHelp'],
   cdn:['cdn','cdnHelp'],
   asn:['asnTool','asnToolHelp'],
+  cidr:['cidrTool','cidrToolHelp'],
+  bulk:['bulkTool','bulkToolHelp'],
 };
+// Tools with their own panel (address-tools.js) instead of the shared target form.
+const panelModes=new Set(['cidr','bulk']);
 // URL targets measured by Globalping's HTTP probes (one probe, or one per area).
 const webModes=new Set(['http','ghttp','cdn']);
 const globalModes=new Set(['gping','gdns','gtrace','ghttp','cdn']);
@@ -128,11 +133,11 @@ function selectTool() {
   lastAsn=null;
   mode = next;
   $('toolsView').classList.toggle('scan-view',mode==='scan');
-  if (!mode) {updateCooldown();return;}
+  if (!mode) {renderAddressTool(null,params);updateCooldown();return;}
   $(mode==='ip'?'lookupAddress':'toolTarget').value=target || '';
   const registry=registryModes.has(mode);
   const remote=remoteModes.has(mode);
-  $('toolsView').classList.toggle('registry-view',registry || remote || ['dns','ip','asn'].includes(mode));
+  $('toolsView').classList.toggle('registry-view',registry || remote || ['dns','ip','asn'].includes(mode) || panelModes.has(mode));
   renderLabels(scope,params.get('group'));
   $('measureResult').replaceChildren();
   setToolShare(null);
@@ -140,7 +145,8 @@ function selectTool() {
   updateCooldown();
   $('toolTarget').setCustomValidity('');
   $('ipLookup').hidden = mode !== 'ip';
-  $('measureForm').hidden = mode === 'ip';
+  $('measureForm').hidden = mode === 'ip' || panelModes.has(mode);
+  renderAddressTool(mode,params);
   $('recordOption').hidden = mode !== 'dns';
   if (mode==='dns') {
     const type=params.get('type');

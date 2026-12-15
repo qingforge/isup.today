@@ -63,13 +63,15 @@ const meta = {
 };
 const toolNames = {ip: 'IP 地址归属', dns: 'DNS 查询', gdns: '全球 DNS', whois: 'WHOIS', bgp: 'BGP 路由', gping: '全球 Ping',
   ping: '全球 Ping', trace: '路由追踪', mtr: 'MTR', gtrace: '全球路由追踪', port: 'TCP 端口', scan: '端口扫描', http: 'HTTP 检测',
-  ghttp: '全球 HTTP', cdn: 'CDN 节点', asn: 'ASN 分布'};
+  ghttp: '全球 HTTP', cdn: 'CDN 节点', asn: 'ASN 分布', cidr: '子网计算', bulk: '批量 IP 查询', reach: '是不是只有我'};
 const toolNamesEs = {ip: 'Titularidad de IP', dns: 'Consulta DNS', gdns: 'DNS global', whois: 'WHOIS', bgp: 'Rutas BGP', gping: 'Ping global',
   ping: 'Ping global', trace: 'Traceroute', mtr: 'MTR', gtrace: 'Traceroute global', port: 'Puerto TCP', scan: 'Escaneo de puertos', http: 'Comprobación HTTP',
-  ghttp: 'HTTP global', cdn: 'Nodos CDN', asn: 'Distribución de ASN'};
+  ghttp: 'HTTP global', cdn: 'Nodos CDN', asn: 'Distribución de ASN', cidr: 'Calculadora de subredes',
+  bulk: 'Consulta de IP en lote', reach: '¿Solo me pasa a mí?'};
 const toolNamesEn = {ip: 'IP ownership', dns: 'DNS lookup', gdns: 'Global DNS', whois: 'WHOIS', bgp: 'BGP routes', gping: 'Global ping',
   ping: 'Global ping', trace: 'Traceroute', mtr: 'MTR', gtrace: 'Global traceroute', port: 'TCP port', scan: 'Port scan', http: 'HTTP check',
-  ghttp: 'Global HTTP', cdn: 'CDN nodes', asn: 'ASN distribution'};
+  ghttp: 'Global HTTP', cdn: 'CDN nodes', asn: 'ASN distribution', cidr: 'Subnet calculator', bulk: 'Bulk IP lookup',
+  reach: 'Is it just me?'};
 const mineNames = {exit: {zh: '本机出口', en: 'My egress', es: 'Mi salida'}, speed: {zh: '测速', en: 'Speed test', es: 'Test de velocidad'},
   leak: {zh: '泄露检测', en: 'Leak test', es: 'Prueba de fugas'}, device: {zh: '设备信息', en: 'Device details', es: 'Datos del dispositivo'},
   dir: {zh: '主机与目录', en: 'Hosts & directory', es: 'Hosts y directorio'}};

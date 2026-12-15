@@ -1413,3 +1413,15 @@ main [id] { scroll-margin-top:112px; }
   .vendor-button .provider-logo.vendor-logo { width:24px; height:24px; border-radius:6px; }
   .incident-item summary .provider-logo.vendor-logo { width:22px; height:22px; border-radius:6px; }
 }
+
+/* Subnet calculator and bulk IP lookup (address-tools.js). */
+.address-status:empty { display:none; }
+.address-status { margin-block:10px; font-weight:600; }
+.cidr-split, .cidr-contains { display:grid; gap:8px; margin-top:16px; }
+.cidr-split label, .cidr-contains label { display:flex; flex-wrap:wrap; align-items:center; gap:10px; font-size:.84rem; font-weight:600; }
+.cidr-split select { width:auto; height:36px; }
+.cidr-contains input { width:min(100%,32ch); height:38px; }
+.cidr-subnets { display:grid; grid-template-columns:repeat(auto-fill,minmax(22ch,1fr)); gap:4px 16px; margin:0; padding:0; list-style:none; font-size:.84rem; }
+.bulk-form textarea { width:100%; min-height:7.5em; padding:10px 12px; resize:vertical; font:450 .86rem/1.5 var(--mono,ui-monospace,monospace); }
+.bulk-form label:first-child { flex:1 1 320px; }
+.bulk-table td:first-child { white-space:nowrap; }
