@@ -1454,3 +1454,19 @@ main [id] { scroll-margin-top:112px; }
 .speed-by-exit ul { display:grid; gap:6px; margin:0; padding:0; list-style:none; font-size:.8rem; }
 .speed-by-exit li { display:grid; gap:2px; }
 .speed-by-exit strong { font-size:.76rem; overflow-wrap:anywhere; }
+
+/* Cloud region latency (/me/cloud, cloud-latency.js): the bar's colour is its latency band, as on the probe maps. */
+.cloud-latency-actions { display:flex; gap:8px; }
+.cloud-latency-status { font-weight:600; }
+.cloud-latency-list { display:grid; gap:2px; margin:10px 0 0; padding:0; list-style:none; }
+.cloud-latency-list li { display:grid; grid-template-columns:minmax(0,15rem) minmax(0,1fr) 6.5rem; align-items:center; gap:12px; padding:7px 0; border-top:1px solid var(--line); }
+.cloud-latency-name { display:grid; grid-template-columns:auto 1fr; gap:0 8px; font-size:.84rem; }
+.cloud-latency-name small { grid-column:1 / -1; color:var(--muted); }
+.cloud-latency-bar { height:8px; border-radius:4px; background:var(--soft); position:relative; overflow:hidden; }
+.cloud-latency-bar::after { content:""; position:absolute; inset:0 auto 0 0; width:var(--share); background:var(--muted); border-radius:inherit; }
+.cloud-latency-list li[data-band=fast] .cloud-latency-bar::after { background:var(--green); }
+.cloud-latency-list li[data-band=medium] .cloud-latency-bar::after { background:color-mix(in srgb,var(--green) 55%,var(--amber)); }
+.cloud-latency-list li[data-band=slow] .cloud-latency-bar::after { background:var(--amber); }
+.cloud-latency-list li[data-band=slower] .cloud-latency-bar::after { background:var(--red); }
+.cloud-latency-ms { text-align:end; font-size:.84rem; }
+@media (max-width:640px) { .cloud-latency-list li { grid-template-columns:minmax(0,1fr) 5.5rem; } .cloud-latency-bar { display:none; } }

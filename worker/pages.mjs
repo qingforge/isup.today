@@ -73,6 +73,7 @@ const toolNamesEn = {ip: 'IP ownership', dns: 'DNS lookup', gdns: 'Global DNS', 
   ghttp: 'Global HTTP', cdn: 'CDN nodes', asn: 'ASN distribution', cidr: 'Subnet calculator', bulk: 'Bulk IP lookup',
   reach: 'Is it just me?'};
 const mineNames = {exit: {zh: '本机出口', en: 'My egress', es: 'Mi salida'}, speed: {zh: '测速', en: 'Speed test', es: 'Test de velocidad'},
+  cloud: {zh: '云区域延迟', en: 'Cloud region latency', es: 'Latencia a regiones de nube'},
   leak: {zh: '泄露检测', en: 'Leak test', es: 'Prueba de fugas'}, device: {zh: '设备信息', en: 'Device details', es: 'Datos del dispositivo'},
   dir: {zh: '主机与目录', en: 'Hosts & directory', es: 'Hosts y directorio'}};
 const regionNames = {...Object.fromEntries([...siteRegions, ...subRegions].map(region=>[region.id,region.names])),
@@ -128,7 +129,7 @@ export const sitemapPaths = [
   ...regionIds.filter(id => id !== 'unspecified').map(id => '/status/region/' + id),
   ...subRegions.map(({id, parent}) => '/status/region/' + parent + '/' + id),
   '/check', '/check/split/country', '/check/split/major', ...Object.keys(serviceProfiles).map(id => '/check/' + id),
-  '/me', '/me/leak', '/me/speed', '/me/device',
+  '/me', '/me/leak', '/me/speed', '/me/cloud', '/me/device',
   ...Object.keys(toolNames).filter(id => id !== 'ping').map(id => '/tools/' + id),
   '/watch', '/about',
 ];

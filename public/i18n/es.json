@@ -1817,5 +1817,15 @@
   "speedExitTitle": "La dirección desde la que salió esta prueba, según el servidor de prueba",
   "speedByExit": "Por salida",
   "speedByExitLine": "{n} pruebas · mediana ↓ {down} ↑ {up} Mbps · {latency} ms en reposo · {loaded} ms durante la descarga",
-  "speedByExitNote": "Pruebas por salidas distintas, por ejemplo con la VPN activada y desactivada. Solo se guardan en este navegador."
+  "speedByExitNote": "Pruebas por salidas distintas, por ejemplo con la VPN activada y desactivada. Solo se guardan en este navegador.",
+  "cloudLatency": "Latencia a la nube",
+  "mineIntro_cloud": "A qué distancia está cada región de nube de tu navegador ahora mismo, a través de la red, proxy o VPN que uses.",
+  "cloudLatencyRun": "Medir",
+  "cloudLatencyRepeat": "Medir de nuevo",
+  "cloudLatencyRunning": "Midiendo…",
+  "cloudLatencyNote": "Tu navegador pide directamente un endpoint regional por región: AWS DynamoDB, Oracle Object Storage y Alibaba Cloud OSS en China continental, cada uno confirmado como respuesta desde dentro de su región. Una petición abre la conexión y se muestra la más rápida de tres. Nada pasa por este sitio ni se guarda. Google Cloud no aparece: sus nombres regionales responden desde frontales cercanos a ti, no desde la región.",
+  "cloudLatencyIdle": "{n} regiones, {requests} peticiones pequeñas desde tu navegador.",
+  "cloudLatencyProgress": "Medidas {done} de {total} regiones",
+  "cloudLatencyDone": "Respondieron {n} de {total} regiones",
+  "cloudLatencyNoAnswer": "Sin respuesta"
 }

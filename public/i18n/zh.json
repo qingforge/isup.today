@@ -1804,5 +1804,15 @@
   "speedExitTitle": "测速服务器看到的本次测速出口地址",
   "speedByExit": "按出口",
   "speedByExitLine": "{n} 次 · 中位数 ↓ {down} ↑ {up} Mbps · 空闲 {latency} ms · 下载时 {loaded} ms",
-  "speedByExitNote": "经不同出口的测速，例如开关 VPN 前后。仅保存在当前浏览器。"
+  "speedByExitNote": "经不同出口的测速，例如开关 VPN 前后。仅保存在当前浏览器。",
+  "cloudLatency": "云区域延迟",
+  "mineIntro_cloud": "此刻从你的浏览器到各云区域有多远，经过你当前使用的网络、代理或 VPN。",
+  "cloudLatencyRun": "开始测量",
+  "cloudLatencyRepeat": "重新测量",
+  "cloudLatencyRunning": "测量中……",
+  "cloudLatencyNote": "浏览器直接请求每个区域的一个区域端点：AWS DynamoDB、Oracle 对象存储，以及中国大陆的阿里云 OSS，均已确认从区域内部应答。先用一次请求建立连接，再取三次中最快的一次。不经过本站，也不保存。未列出 Google Cloud：其区域域名由你附近的前端节点应答，而不是区域本身。",
+  "cloudLatencyIdle": "{n} 个区域，浏览器共发出 {requests} 个小请求。",
+  "cloudLatencyProgress": "已测量 {done} / {total} 个区域",
+  "cloudLatencyDone": "{total} 个区域中有 {n} 个应答",
+  "cloudLatencyNoAnswer": "无应答"
 }

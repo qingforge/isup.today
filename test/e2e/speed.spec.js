@@ -30,3 +30,27 @@ test('the speed test measures latency under load and keeps each reading\'s exit'
   await expect(byExit).toHaveCount(2);
   await expect(byExit.nth(1)).toContainText('AS9009 · NL · 45.88.97.9');
 });
+
+test('cloud latency asks each regional endpoint four times, ranks the answers and marks a silent one', async ({page}) => {
+  await mockApis(page);
+  const counts = new Map();
+  await page.route(/amazonaws\.com|oraclecloud\.com|aliyuncs\.com/, async route => {
+    const host = new URL(route.request().url()).hostname;
+    counts.set(host, (counts.get(host) || 0) + 1);
+    if (host === 'dynamodb.af-south-1.amazonaws.com') return route.abort('timedout');
+    await new Promise(resolve => setTimeout(resolve, 5));
+    return route.fulfill({status: 200, headers: {'Access-Control-Allow-Origin': '*'}, body: 'healthy'});
+  });
+  await page.goto('/me/cloud');
+  await expect(page.locator('#cloudLatencyStatus')).toContainText('26 个区域');
+  await page.click('#startCloudLatency');
+  await expect(page.locator('#cloudLatencyStatus')).toHaveText('26 个区域中有 25 个应答', {timeout: 30000});
+  const rows = page.locator('#cloudLatencyResults li');
+  await expect(rows).toHaveCount(26);
+  await expect(rows.last()).toContainText('af-south-1');
+  await expect(rows.last()).toContainText('无应答');
+  await expect(rows.last()).toHaveAttribute('data-band', 'none');
+  expect(counts.get('dynamodb.us-east-1.amazonaws.com')).toBe(4);
+  expect(counts.get('dynamodb.af-south-1.amazonaws.com')).toBe(1);
+  expect([...counts.keys()].some(host => host.endsWith('googleapis.com'))).toBe(false);
+});

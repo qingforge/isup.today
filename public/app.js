@@ -19,6 +19,7 @@ import {ipFacts,renderFacts} from './ip-facts.js';
 import {address,ipBits,matchingRanges,ptrName,publicAddress} from './ip-address.js';
 import {ipListSources,listMatch,normalizeList} from './ip-lists.js';
 import {dualStackFindings} from './dual-stack.js';
+import {renderCloudLatency} from './cloud-latency.js';
 const $ = id => document.getElementById(id);
 let profile = 'claude';
 const core = profiles.claude.core;
@@ -565,8 +566,8 @@ function renderServiceHostGroups(service) {
   });
   $('serviceHostGroups').replaceChildren(...sections);
 }
-const mineSections = {exit:'mineExit',speed:'mineSpeed',leak:'mineLeak',device:'mineDevice',dir:'mineDir'};
-const mineLabels = {exit:'exit',speed:'speed',leak:'leaks',device:'device',dir:'directory'};
+const mineSections = {exit:'mineExit',speed:'mineSpeed',cloud:'mineCloud',leak:'mineLeak',device:'mineDevice',dir:'mineDir'};
+const mineLabels = {exit:'exit',speed:'speed',cloud:'cloudLatency',leak:'leaks',device:'device',dir:'directory'};
 const baselineKeys = new Set(['IPv4','IPv6']);
 const baselineAttempts = new Map();
 let lastMineTab;
@@ -615,6 +616,7 @@ function renderMineRoute() {
   document.title=title+' · isup.today';
   if (active==='exit') renderMineExit(observedGroups());
   if (active==='device') void renderDevice();
+  if (active==='cloud') renderCloudLatency();
   if (active==='dir') $('directoryHistory').replaceChildren(responseDetails(discovery.history.map(entry=>[
     entry.date+' · '+entry.revision,t(entry.description),
   ])));

@@ -109,7 +109,7 @@ const statusServices = [
 const overview = ['checkOverview','#network'];
 const split = [['splitCountry','#split/country','navCountryHint'],['splitMajor','#split/major','navMajorHint']];
 const hosts = ['hostList','#network/hosts'];
-const mine = [['exit','#mine/exit'],['speed','#mine/speed'],['leaks','#mine/leak'],['device','#mine/device'],['directory','#mine/dir']];
+const mine = [['exit','#mine/exit'],['speed','#mine/speed'],['cloudLatency','#mine/cloud'],['leaks','#mine/leak'],['device','#mine/device'],['directory','#mine/dir']];
 const tools = [
   ['navQuery',[['ip','#tools/ip'],['dns','#tools/dns'],['gdns','#tools/gdns'],['whois','#tools/whois'],['bgp','#tools/bgp'],['asnTool','#tools/asn'],
     ['cidrTool','#tools/cidr'],['bulkTool','#tools/bulk']]],
