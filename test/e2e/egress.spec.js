@@ -81,3 +81,26 @@ test('an egress inside a Spamhaus DROP netblock is reported as a high-risk netbl
   await expect(verdict).toHaveAttribute('data-category', 'blocklisted', {timeout: 30000});
   await expect(verdict.locator('.category-chip')).toHaveText('高风险网段');
 });
+
+test('My egress names a split where IPv4 leaves through a VPN-type network and IPv6 through an ISP', async ({page}) => {
+  await mockApis(page);
+  await page.route('https://api.ipify.org/?format=json', route => route.fulfill({json: {ip: '45.88.97.9'}}));
+  await page.route('https://api6.ipify.org/?format=json', route => route.fulfill({json: {ip: '2003:e0::9'}}));
+  await page.route(/stat\.ripe\.net|cloudflare-dns\.com|rdap\.|peeringdb/, route => route.abort());
+  await page.route('**/api/diagnostics/relays', route => route.fulfill({json: {lists: []}}));
+  await page.route('**/api/tools/asn*', route => route.fulfill({status: 404, json: {}}));
+  await page.route('**/api/ip/bulk', route => {
+    const {ips} = route.request().postDataJSON();
+    const records = {
+      '45.88.97.9': {geo: {cc: 'NL', city: 'Amsterdam'}, routing: {prefix: '203.0.113.0/24', origins: [{asn: 9009, org: 'M247', type: 'hosting'}]}},
+      '2003:e0::9': {geo: {cc: 'DE', city: 'Berlin'}, routing: {prefix: '2003::/19', origins: [{asn: 3320, org: 'Deutsche Telekom', type: 'isp'}]}},
+    };
+    route.fulfill({json: {build: {version: 'test'}, results: Object.fromEntries(ips.map(ip => [ip, {ip, registry: null, network: null, ...records[ip]}]))}});
+  });
+  await page.goto('/me');
+  await page.click('#checkMineBaseline');
+  const finding = page.locator('#dualStackFinding');
+  await expect(finding).toHaveAttribute('data-state', 'exposed', {timeout: 20000});
+  await expect(finding).toContainText('IPv4 经 AS9009 M247，IPv6 经 AS3320 Deutsche Telekom');
+  await expect(finding).toContainText('只承载了 IPv4');
+});

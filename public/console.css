@@ -1435,3 +1435,11 @@ main [id] { scroll-margin-top:112px; }
 .reach-summary[data-tone=bad] { border-inline-start-color:var(--red); }
 .reach-section { margin-top:20px; }
 .reach-section h3 { margin:0 0 4px; font-size:.95rem; }
+
+/* IPv4 / IPv6 comparison on /me (dual-stack.js): the edge carries its status. */
+.dual-stack { margin-block:12px; padding:12px 14px; background:var(--panel); border:1px solid var(--line); border-inline-start-width:4px; border-radius:10px; }
+.dual-stack h3 { margin:0 0 4px; font-size:.95rem; }
+.dual-stack p { margin:4px 0 0; }
+.dual-stack[data-state=same] { border-inline-start-color:var(--green); }
+.dual-stack[data-state=split] { border-inline-start-color:var(--info); }
+.dual-stack[data-state=exposed] { border-inline-start-color:var(--amber); }

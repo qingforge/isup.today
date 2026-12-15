@@ -18,6 +18,7 @@ import {mountIpOwnership,rawIpResponses} from './ip-ownership.js';
 import {ipFacts,renderFacts} from './ip-facts.js';
 import {address,ipBits,matchingRanges,ptrName,publicAddress} from './ip-address.js';
 import {ipListSources,listMatch,normalizeList} from './ip-lists.js';
+import {dualStackFindings} from './dual-stack.js';
 const $ = id => document.getElementById(id);
 let profile = 'claude';
 const core = profiles.claude.core;
@@ -691,7 +692,31 @@ function egressTargets(names,shown=6) {
   return box;
 }
 
+// IPv4 and IPv6 side by side, once both default exits are known: one network, two, or the split a VPN carrying
+// only one family leaves open (dual-stack.js).
+let dualStackGeneration=0;
+function renderDualStack() {
+  const box=$('dualStackFinding');
+  const v4=baseline.get('IPv4'), v6=baseline.get('IPv6');
+  const generation=++dualStackGeneration;
+  if (!v4 || !v6) {
+    box.hidden=true;
+    box.replaceChildren();
+    return;
+  }
+  void Promise.all([inlineProfile(v4),inlineProfile(v6)]).then(([first,second])=>{
+    if (generation!==dualStackGeneration) return;
+    const result=dualStackFindings({...first,ip:v4},{...second,ip:v6});
+    box.hidden=!result;
+    if (!result) return;
+    box.dataset.state=result.state;
+    box.replaceChildren(element('h3',t('dualStackTitle')),...result.lines.map(({key,values})=>element('p',t(key,
+      key==='dualStackCountries'?{v4:countryLabel(values.v4),v6:countryLabel(values.v6)}:values))));
+  });
+}
+
 function renderMineBaselineProfiles() {
+  renderDualStack();
   const container=$('mineBaselineProfiles');
   const cards=[...baseline.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([version,ip])=>{
     const panel=element('section',undefined,'mine-baseline-profile');

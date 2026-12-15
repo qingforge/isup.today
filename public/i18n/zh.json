@@ -1790,5 +1790,11 @@
   "reachFollowTraceWhy": "查看从无应答地点出发的路径在哪里中断。",
   "reachFollowTraceNear": "从你所在大洲的探针出发的路由",
   "reachFollowTraceNearWhy": "所有探针都有应答而你的浏览器没有；这条路由从你附近出发，但不是从你的网络。",
-  "reachNoFollowUp": "所有探针都有应答，无需后续测量。"
+  "reachNoFollowUp": "所有探针都有应答，无需后续测量。",
+  "dualStackTitle": "IPv4 与 IPv6",
+  "dualStackSame": "两者经同一网络出口：{network}。",
+  "dualStackSplit": "两者经不同网络出口：IPv4 经 {v4}，IPv6 经 {v6}。",
+  "dualStackCountries": "IP 数据库将 IPv4 定位在{v4}，IPv6 定位在{v6}。",
+  "dualStackExposed": "{hidden} 经机房、VPN 或代理类网络出口，而 {open} 经接入网络出口。如果 VPN 或代理本应承载全部流量，它目前只承载了 {hidden}：通过 {open} 访问的网站能看到它本应隐藏的网络。",
+  "dualStackUnknown": "其中一个地址的网络未知，无法对照。"
 }

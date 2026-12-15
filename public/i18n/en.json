@@ -1803,5 +1803,11 @@
   "reachFollowTraceWhy": "Where the path from the place without an answer stops.",
   "reachFollowTraceNear": "Route from a probe on your continent",
   "reachFollowTraceNearWhy": "Every probe got an answer but your browser did not; this route starts near you, though not from your network.",
-  "reachNoFollowUp": "Every probe got an answer, so no follow-up measurement was needed."
+  "reachNoFollowUp": "Every probe got an answer, so no follow-up measurement was needed.",
+  "dualStackTitle": "IPv4 and IPv6",
+  "dualStackSame": "Both leave through the same network: {network}.",
+  "dualStackSplit": "They leave through different networks: IPv4 through {v4}, IPv6 through {v6}.",
+  "dualStackCountries": "The IP database places IPv4 in {v4} and IPv6 in {v6}.",
+  "dualStackExposed": "{hidden} leaves through a hosting, VPN or proxy-type network, but {open} through an access network. If a VPN or proxy is meant to carry all your traffic, it carries only {hidden}: sites reached over {open} see the network it was meant to hide.",
+  "dualStackUnknown": "The network of one of the two addresses is not known, so they cannot be compared."
 }

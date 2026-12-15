@@ -1803,5 +1803,11 @@
   "reachFollowTraceWhy": "Dónde se detiene el camino desde el lugar sin respuesta.",
   "reachFollowTraceNear": "Ruta desde una sonda en tu continente",
   "reachFollowTraceNearWhy": "Todas las sondas recibieron respuesta y tu navegador no; esta ruta empieza cerca de ti, aunque no desde tu red.",
-  "reachNoFollowUp": "Todas las sondas recibieron respuesta, así que no hizo falta ninguna medición adicional."
+  "reachNoFollowUp": "Todas las sondas recibieron respuesta, así que no hizo falta ninguna medición adicional.",
+  "dualStackTitle": "IPv4 e IPv6",
+  "dualStackSame": "Ambas salen por la misma red: {network}.",
+  "dualStackSplit": "Salen por redes distintas: IPv4 por {v4}, IPv6 por {v6}.",
+  "dualStackCountries": "La base de datos de IP ubica IPv4 en {v4} e IPv6 en {v6}.",
+  "dualStackExposed": "{hidden} sale por una red de alojamiento, VPN o proxy, pero {open} por una red de acceso. Si una VPN o proxy debería llevar todo tu tráfico, solo lleva {hidden}: los sitios a los que llegas por {open} ven la red que debía ocultar.",
+  "dualStackUnknown": "No se conoce la red de una de las dos direcciones, así que no se pueden comparar."
 }
