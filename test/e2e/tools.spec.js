@@ -207,3 +207,24 @@ test('a visitor downloads one dictionary, and search still matches every languag
   await expect(page.locator('#paletteResults .palette-option', {hasText: 'Europe'}).first()).toBeVisible();
   expect([...new Set(dictionaries)].sort()).toEqual(['en', 'es', 'zh']);
 });
+
+test('ASN distribution shows the database preview while RIPEstat is still placing prefixes', async ({page}) => {
+  let release;
+  const located = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/asn/64500', route => route.fulfill({json: {asn: 64500, name: 'EXAMPLE-NET', org: 'Example Networks',
+    prefixes: {v4: 12, v6: 3}, upstreams: [{asn: 174, name: 'COGENT-174'}], build: {version: '20261215T0335Z'}}}));
+  await page.route(/stat\.ripe\.net\/data\/as-overview\//, route => route.fulfill({json: {status: 'ok', data: {holder: 'EXAMPLE-NET'}}}));
+  await page.route(/stat\.ripe\.net\/data\/maxmind-geo-lite-announced-by-as\//, async route => {
+    await located;
+    await route.fulfill({json: {status: 'ok', data: {located_resources: [{resource: '192.0.2.0/24',
+      locations: [{country: 'DE', city: 'Frankfurt am Main', latitude: 50.11, longitude: 8.68, covered_percentage: 100}]}]}}});
+  });
+  await page.goto('/#tools/asn?target=AS64500');
+  const result = page.locator('#measureResult');
+  await expect(result.locator('.asn-preview')).toContainText('COGENT-174');
+  await expect(result.locator('.asn-preview')).toContainText('20261215T0335Z');
+  await expect(page.locator('#measureStatus')).not.toContainText('查询完成');
+  release();
+  await expect(result).toContainText('Frankfurt am Main');
+  await expect(result.locator('.asn-preview')).toHaveCount(0);
+});

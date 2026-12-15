@@ -1717,5 +1717,8 @@
   "alertFromAsia": "from Asia",
   "alertFromOc": "from Oceania",
   "alertFromCn": "from mainland China",
-  "registryUseNetworkTool": "WHOIS looks up domains. Use IP ownership for an address, or BGP for a prefix or ASN."
+  "registryUseNetworkTool": "WHOIS looks up domains. Use IP ownership for an address, or BGP for a prefix or ASN.",
+  "asnLocating": "Locating prefixes",
+  "asnLocatingNote": "Placing each prefix by city. RIPEstat sends this as one answer, which for a large network can take half a minute.",
+  "asnPreviewSource": "Name, prefix counts and upstreams from this site's IP database, build {version}."
 }

@@ -505,7 +505,8 @@ async function submitMeasure(event,fromLink=false) {
   lastProbe=null;
   lastRegistry=null;
   lastAsn=null;
-  const timeoutMs = mode === 'dns' ? 12000 : registry || mode==='asn' ? 31000 : mode === 'scan' ? 45000 : 60000;
+  // ASN distribution waits on one large RIPEstat answer; its database preview is on screen meanwhile.
+  const timeoutMs = mode === 'dns' ? 12000 : registry ? 31000 : mode === 'scan' ? 45000 : 60000;
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   const startedAt = Date.now();
   const baseStatus = target + ' · ' + t(remote?'probeWaiting':'registryQuerying');
@@ -526,7 +527,10 @@ async function submitMeasure(event,fromLink=false) {
   try {
     const lookup=registry?lookupRegistry:mode==='dns'?lookupDns:mode==='asn'?lookupAsnDistribution:measure;
     const report={kind:'tool',tool:mode,target,metrics:{}};
+    // Partial results: shown with the running status kept, until the lookup returns its result.
+    report.progress=nodes=>{ if (active===controller) $('measureResult').replaceChildren(...nodes.slice(1).filter(Boolean)); };
     const result=await lookup(target,controller.signal,report);
+    delete report.progress;
     if (active !== controller) return;
     showResult(result);
     if (report.registry) {

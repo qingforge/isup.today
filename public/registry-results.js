@@ -369,12 +369,32 @@ export function asnDistributionResult({target,payload,elapsed}) {
     dataLink('RIPEstat ↗','https://stat.ripe.net/'+encodeURIComponent(target)));
   return [summary,panel];
 }
+// While RIPEstat assembles the city view (one answer of several megabytes for a large AS, often half a minute),
+// show what the site's own IP database holds for the AS: its name, prefix counts and upstreams.
+export function asnPreview(target,info) {
+  const status=node('span',null,'probe-result-label');
+  status.append(badge(t('asnLocating'),'unknown'));
+  const panel=node('section',null,'registry-panel asn-distribution asn-preview');
+  const holder=[info.name,info.org].filter(Boolean).join(' · ');
+  panel.append(title(target,holder?[badge(holder,'unknown')]:[]));
+  const counts=[['IPv4',info.prefixes?.v4],['IPv6',info.prefixes?.v6]].filter(([,n])=>Number.isInteger(n))
+    .map(([family,n])=>t('bgpAnnouncedCount',{family,n:n.toLocaleString(document.documentElement.lang)})).join(' / ');
+  const upstreams=array(info.upstreams).slice(0,8).map(item=>'AS'+item.asn+(item.name?' '+item.name:'')).join(' · ');
+  panel.append(rows([['bgpAnnounced',counts],['ipUpstreams',upstreams]].filter(([,value])=>value)));
+  panel.append(node('p',t('asnLocatingNote'),'tool-result-note'));
+  if (info.build?.version) panel.append(node('p',t('asnPreviewSource',{version:info.build.version}),'tool-result-note'));
+  return [status,panel];
+}
+
 export async function lookupAsnDistribution(raw,signal,report) {
   const target=asnTarget(raw);
   if (!target) throw Error(t('asnInvalid'));
   const start=performance.now();
+  let settled=false;
+  void fetch('/api/asn/'+target.slice(2),{signal,credentials:'omit'}).then(response=>response.ok?response.json():null)
+    .then(info=>{ if (info?.asn && !settled && !signal.aborted) report.progress?.(asnPreview(target,info)); }).catch(()=>{});
   const [located,overview]=await Promise.all([ripestat('maxmind-geo-lite-announced-by-as',target,signal),
-    ripestat('as-overview',target,signal).catch(()=>null)]);
+    ripestat('as-overview',target,signal).catch(()=>null)]).finally(()=>{ settled=true; });
   if (!located) throw Error(t('registryUnavailable'));
   const payload={...summarizeAsn(located),holder:typeof overview?.holder==='string'?overview.holder:''};
   const elapsed=Math.round(performance.now()-start);

@@ -1717,5 +1717,8 @@
   "alertFromAsia": "desde Asia",
   "alertFromOc": "desde Oceanía",
   "alertFromCn": "desde China continental",
-  "registryUseNetworkTool": "WHOIS consulta dominios. Usa Propiedad de IP para una dirección, o BGP para un prefijo o ASN."
+  "registryUseNetworkTool": "WHOIS consulta dominios. Usa Propiedad de IP para una dirección, o BGP para un prefijo o ASN.",
+  "asnLocating": "Ubicando prefijos",
+  "asnLocatingNote": "Ubicando cada prefijo por ciudad. RIPEstat lo envía en una sola respuesta, que en una red grande puede tardar medio minuto.",
+  "asnPreviewSource": "Nombre, número de prefijos y proveedores de tránsito de la base de datos de IP de este sitio, versión {version}."
 }

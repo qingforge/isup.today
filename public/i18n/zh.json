@@ -1704,5 +1704,8 @@
   "alertFromAsia": "在亚洲",
   "alertFromOc": "在大洋洲",
   "alertFromCn": "在中国大陆",
-  "registryUseNetworkTool": "WHOIS 用于查询域名。查地址请用 IP 归属，查前缀或 ASN 请用 BGP 路由。"
+  "registryUseNetworkTool": "WHOIS 用于查询域名。查地址请用 IP 归属，查前缀或 ASN 请用 BGP 路由。",
+  "asnLocating": "正在定位前缀",
+  "asnLocatingNote": "正在按城市定位每个前缀。RIPEstat 一次性返回全部结果，大型网络可能需要半分钟。",
+  "asnPreviewSource": "名称、前缀数量和上游来自本站 IP 数据库，版本 {version}。"
 }
