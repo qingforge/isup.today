@@ -8,6 +8,7 @@ import {t,formatTime} from './shell.js';
 import {route} from './routes.js';
 import {countryName,listSeparator,withNote} from './registry.js';
 import {browserEnvironment,displayFingerprints,readConnectionDetails} from './device-info.js';
+import {exitCountry,siteViewRows} from './site-view.js';
 import {assessmentRows,trustScore,rememberEgress,egressHistory,clearEgressHistory} from './egress-assessment.js';
 import {catalog} from './catalog.js';
 import {discovery} from './discovery.js';
@@ -584,6 +585,7 @@ function renderMineRoute() {
     checksSlot.append($('checksPane'));
   }
   $('checksPane').hidden = active!=='leak' && !(view==='network' && slug==='checks');
+  renderSiteView();
   if ($('directory').parentElement!==directorySlot) {
     if (active==='dir') directorySlot.prepend($('directory'));
     else directorySlot.append($('directory'));
@@ -714,6 +716,44 @@ function renderDualStack() {
     box.dataset.state=result.state;
     box.replaceChildren(element('h3',t('dualStackTitle')),...result.lines.map(({key,values})=>element('p',t(key,
       key==='dualStackCountries'?{v4:countryLabel(values.v4),v6:countryLabel(values.v6)}:values))));
+  });
+}
+
+// What any site can read, side by side with the HTTP exit (site-view.js). Rows wait for their probe; nothing is scored.
+const siteViewSources={exit:'ipify · IPDB',dns:'DNS Leak',rtc:'Cloudflare STUN',zone:'Intl / IANA tzdb',language:'Navigator / Unicode CLDR'};
+const siteViewPills={match:['pass','siteViewMatch'],differs:['warn','siteViewDiffers'],unknown:['skip','siteViewUnknown'],
+  unchecked:['skip','unchecked'],quiet:['pass','siteViewRtcQuiet']};
+let siteViewGeneration=0;
+function siteViewValue({key,values,state}) {
+  const countries=list=>list.map(countryLabel).join(' / ');
+  if (key==='exit') return state==='unchecked' ? t('siteViewExitPending') :
+    element('span',[values.ips.join(' · '),countries(values.countries)].filter(Boolean).join(' · '),'mono');
+  if (state==='unchecked') return t('siteViewRunProbe');
+  if (key==='dns') return [countries(values.countries),values.anycast ? t('siteViewDnsAnycast',{n:values.anycast}) : '',
+    !values.total ? t('siteViewDnsNone') : ''].filter(Boolean).join(' · ');
+  if (key==='rtc') return values.ips.length ? element('span',values.ips.join(' · '),'mono') : t('siteViewRtcNone');
+  return key==='zone' ? values.name : values.tag;
+}
+function renderSiteView() {
+  if ($('checksPane').hidden) return;
+  const generation=++siteViewGeneration;
+  const ips=['IPv4','IPv6'].map(version=>baseline.get(version)).filter(Boolean);
+  const environment=browserEnvironment();
+  void Promise.all([Promise.all(ips.map(ip=>inlineProfile(ip).then(info=>({ip,countryCode:info?.countryCode})))),
+    loadRegionHeuristics()]).then(([exits,data])=>{
+    if (generation!==siteViewGeneration) return;
+    let base;
+    try { base=new Intl.Locale(environment.language).language; } catch { /* No valid browser language. */ }
+    const {rows}=siteViewRows({exits,
+      dns:probeStatuses.has('dnsResult') ? undefined : dnsResolvers,
+      rtc:probeStatuses.has('rtcResult') ? undefined : rtcAddresses,
+      zone:{name:environment.zone,countries:data?.zones?.[environment.zone]},
+      language:{tag:environment.language,base,spoken:data?.languages?.[exitCountry(exits)]}});
+    $('siteViewRows').replaceChildren(responseDetails(rows.map(row=>{
+      const pill=siteViewPills[row.state];
+      return [t('siteView_'+row.key)+' · '+siteViewSources[row.key],siteViewValue(row),
+        pill && element('span',t(pill[1]),'factor-pill '+pill[0])];
+    })));
   });
 }
 
@@ -1705,6 +1745,7 @@ function renderBaseline() {
   }
   const {parts:[view,tab]}=route();
   if (view==='mine' && (!tab || tab==='exit')) renderMineBaselineProfiles();
+  renderSiteView();
 }
 async function detectBaseline() {
   if ($('checkBaseline').disabled) return;
@@ -1765,6 +1806,7 @@ function wireProbe(buttonId, resultId, task, assessmentButtonId) {
     } finally {
       for (const button of buttons) button.disabled=false;
       renderServiceAssessment();
+      renderSiteView();
     }
   };
   for (const button of buttons) button.onclick=run;

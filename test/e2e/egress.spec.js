@@ -104,3 +104,36 @@ test('My egress names a split where IPv4 leaves through a VPN-type network and I
   await expect(finding).toContainText('IPv4 经 AS9009 M247，IPv6 经 AS3320 Deutsche Telekom');
   await expect(finding).toContainText('只承载了 IPv4');
 });
+
+test.describe('signals any site can read', () => {
+  test.use({timezoneId: 'Asia/Shanghai'});
+  test('set the DNS resolver, time zone and language beside the exit country, each with its state', async ({page}) => {
+    await mockApis(page);
+    await page.route('https://api.ipify.org/?format=json', route => route.fulfill({json: {ip: '45.88.97.9'}}));
+    await page.route('https://api6.ipify.org/?format=json', route => route.abort());
+    await page.route(/stat\.ripe\.net|cloudflare-dns\.com|rdap\.|peeringdb|dnsleak\.dev/, route => route.abort());
+    await page.route('**/api/diagnostics/relays', route => route.fulfill({json: {lists: []}}));
+    await page.route('**/api/tools/asn*', route => route.fulfill({status: 404, json: {}}));
+    await page.route('**/api/ip/bulk', route => {
+      const {ips} = route.request().postDataJSON();
+      route.fulfill({json: {build: {version: 'test'}, results: Object.fromEntries(ips.map(ip => [ip, {ip, registry: null, network: null,
+        geo: {cc: 'DE', city: 'Berlin'}, routing: {prefix: '45.88.97.0/24', origins: [{asn: 3320, org: 'Deutsche Telekom', type: 'isp'}]}}]))}});
+    });
+    const id = 'abcdef0123';
+    await page.route('**/api/diagnostics/dns', route => route.fulfill({json: {id, hostnames: [`${id}-a01.t.dnsleak.dev`]}}));
+    await page.route(`**/api/diagnostics/dns/${id}`, route => route.fulfill({json: {lookups: 1,
+      records: [{ip: '194.25.0.60', operator: 'Deutsche Telekom', asn: 3320, country: 'DE', city: 'Berlin'}]}}));
+    await page.goto('/me/leak');
+    const rows = page.locator('#siteViewRows');
+    await expect(rows.locator('dd').first()).toContainText('全部检测');
+    await page.click('#runRelay');
+    await expect(rows).toContainText('45.88.97.9', {timeout: 20000});
+    await expect(rows.locator('dd').nth(1)).toContainText('运行上方检测后显示');
+    await expect(rows.locator('dd').nth(3)).toContainText('Asia/Shanghai');
+    await expect(rows.locator('dd').nth(3).locator('.factor-pill')).toHaveText('与出口不同');
+    await expect(rows.locator('dd').nth(4).locator('.factor-pill')).toHaveText('与出口不同');
+    await page.click('#runDns');
+    await expect(rows.locator('dd').nth(1).locator('.factor-pill')).toHaveText('与出口一致', {timeout: 20000});
+    await expect(rows.locator('dd').nth(1)).toContainText('德国');
+  });
+});

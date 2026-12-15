@@ -1827,5 +1827,21 @@
   "cloudLatencyIdle": "{n} regions, {requests} small requests from your browser.",
   "cloudLatencyProgress": "Measured {done} of {total} regions",
   "cloudLatencyDone": "{n} of {total} regions answered",
-  "cloudLatencyNoAnswer": "No answer"
+  "cloudLatencyNoAnswer": "No answer",
+  "siteViewTitle": "Signals any site can read",
+  "siteViewIntro": "Any website can read these signals and compare them with the country of your exit. Each is observed in this browser; a difference only shows what a site can notice, not that you use a proxy.",
+  "siteView_exit": "HTTP exit",
+  "siteView_dns": "DNS resolver location",
+  "siteView_rtc": "WebRTC address",
+  "siteView_zone": "Time zone",
+  "siteView_language": "Browser language",
+  "siteViewMatch": "Matches exit",
+  "siteViewDiffers": "Differs from exit",
+  "siteViewUnknown": "Cannot compare",
+  "siteViewRtcQuiet": "No address exposed",
+  "siteViewRtcNone": "STUN returned no public address",
+  "siteViewDnsNone": "No recursive resolver observed",
+  "siteViewDnsAnycast": "{n} anycast, location unknown",
+  "siteViewExitPending": "Not detected yet · run all checks",
+  "siteViewRunProbe": "Run the check above"
 }

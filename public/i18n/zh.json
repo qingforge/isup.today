@@ -1814,5 +1814,21 @@
   "cloudLatencyIdle": "{n} 个区域，浏览器共发出 {requests} 个小请求。",
   "cloudLatencyProgress": "已测量 {done} / {total} 个区域",
   "cloudLatencyDone": "{total} 个区域中有 {n} 个应答",
-  "cloudLatencyNoAnswer": "无应答"
+  "cloudLatencyNoAnswer": "无应答",
+  "siteViewTitle": "网站能看到的信号",
+  "siteViewIntro": "任何网站都能读到下面这些信号，并与你的出口地区对照。各项均在本浏览器内观测；不一致只说明网站能看到差异，不能证明在用代理。",
+  "siteView_exit": "HTTP 出口",
+  "siteView_dns": "DNS 解析器位置",
+  "siteView_rtc": "WebRTC 地址",
+  "siteView_zone": "时区",
+  "siteView_language": "浏览器语言",
+  "siteViewMatch": "与出口一致",
+  "siteViewDiffers": "与出口不同",
+  "siteViewUnknown": "无法对照",
+  "siteViewRtcQuiet": "未暴露地址",
+  "siteViewRtcNone": "STUN 未返回公网地址",
+  "siteViewDnsNone": "未观测到递归解析器",
+  "siteViewDnsAnycast": "{n} 个任播，位置未知",
+  "siteViewExitPending": "尚未检测 · 点“全部检测”后显示",
+  "siteViewRunProbe": "运行上方检测后显示"
 }

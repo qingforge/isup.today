@@ -1827,5 +1827,21 @@
   "cloudLatencyIdle": "{n} regiones, {requests} peticiones pequeñas desde tu navegador.",
   "cloudLatencyProgress": "Medidas {done} de {total} regiones",
   "cloudLatencyDone": "Respondieron {n} de {total} regiones",
-  "cloudLatencyNoAnswer": "Sin respuesta"
+  "cloudLatencyNoAnswer": "Sin respuesta",
+  "siteViewTitle": "Señales que cualquier sitio puede leer",
+  "siteViewIntro": "Cualquier sitio web puede leer estas señales y compararlas con el país de tu salida. Todas se observan en este navegador; una diferencia solo muestra lo que un sitio puede notar, no que uses un proxy.",
+  "siteView_exit": "Salida HTTP",
+  "siteView_dns": "Ubicación del resolvedor DNS",
+  "siteView_rtc": "Dirección WebRTC",
+  "siteView_zone": "Zona horaria",
+  "siteView_language": "Idioma del navegador",
+  "siteViewMatch": "Coincide con la salida",
+  "siteViewDiffers": "Difiere de la salida",
+  "siteViewUnknown": "No se puede comparar",
+  "siteViewRtcQuiet": "Ninguna dirección expuesta",
+  "siteViewRtcNone": "STUN no devolvió ninguna dirección pública",
+  "siteViewDnsNone": "No se observó ningún resolvedor recursivo",
+  "siteViewDnsAnycast": "{n} anycast, ubicación desconocida",
+  "siteViewExitPending": "Aún no detectada · ejecuta todas las comprobaciones",
+  "siteViewRunProbe": "Ejecuta la comprobación de arriba"
 }

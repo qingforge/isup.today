@@ -1470,3 +1470,6 @@ main [id] { scroll-margin-top:112px; }
 .cloud-latency-list li[data-band=slower] .cloud-latency-bar::after { background:var(--red); }
 .cloud-latency-ms { text-align:end; font-size:.84rem; }
 @media (max-width:640px) { .cloud-latency-list li { grid-template-columns:minmax(0,1fr) 5.5rem; } .cloud-latency-bar { display:none; } }
+.site-view { margin-block:12px 16px; }
+.site-view > p { margin:4px 0 8px; color:var(--muted); }
+.factor-pill.warn { color:var(--amber); background:color-mix(in srgb,var(--amber) 12%,var(--panel)); }
