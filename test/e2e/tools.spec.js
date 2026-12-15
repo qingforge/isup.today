@@ -270,3 +270,62 @@ test('bulk lookup sends only public addresses, ten a request, and lists what the
   await expect(page.locator('#addressTool')).toContainText('未发送：10.0.0.1');
   await expect(page.locator('#bulkCsv')).toHaveAttribute('download', 'isup-ip-lookup.csv');
 });
+
+// Globalping through /api/tools/probes: each created measurement answers once with the given body.
+async function mockProbes(page, answer) {
+  const created = [];
+  await page.route('**/api/tools/probes', route => {
+    const input = route.request().postDataJSON();
+    created.push(input);
+    route.fulfill({json: {id: 'measurement' + created.length + 'xxxxxx'}});
+  });
+  await page.route(/\/api\/tools\/probes\/measurement\d+x+$/, route => {
+    const index = Number(route.request().url().match(/measurement(\d+)/)[1]) - 1;
+    route.fulfill({json: {id: 'measurement' + (index + 1) + 'xxxxxx', status: 'finished', createdAt: '2026-11-26T05:30:00Z',
+      updatedAt: '2026-11-26T05:30:05Z', ...answer(created[index])}});
+  });
+  return created;
+}
+const where = (country, city, continent) => ({country, city, continent, network: 'Example Net', asn: 64500});
+
+test('is it just me: a region without an answer gets a TCP check and a route from its own country', async ({page}) => {
+  await page.route('https://example.com/', route => route.abort('connectionrefused'));
+  await page.route(/cloudflare-dns\.com/, route => route.fulfill({json: {Status: 0, Answer: [{name: 'example.com.', type: 1, TTL: 60, data: '192.0.2.10'}]}}));
+  const created = await mockProbes(page, input => input.kind === 'ghttp' ? {type: 'http', target: 'example.com', results: [
+    {probe: where('US', 'Ashburn', 'NA'), result: {status: 'finished', statusCode: 200, timings: {total: 80}}},
+    {probe: where('DE', 'Frankfurt', 'EU'), result: {status: 'failed', statusCode: null, timings: {}}},
+    {probe: where('CN', 'Shanghai', 'AS'), result: {status: 'finished', statusCode: 403, timings: {total: 300}}},
+  ]} : input.kind === 'port' ? {type: 'ping', target: 'example.com', measurementOptions: {protocol: 'TCP', port: 443}, results: [
+    {probe: where('DE', 'Frankfurt', 'EU'), result: {status: 'finished', stats: {rcv: 0, total: 3}, timings: []}}]}
+    : {type: 'mtr', target: 'example.com', results: [{probe: where('DE', 'Frankfurt', 'EU'), result: {status: 'finished', resolvedAddress: '192.0.2.10', hops: []}}]});
+  await page.goto('/tools/reach?target=https://example.com/');
+  await expect(page.locator('#toolTarget')).toHaveValue('https://example.com/');
+  // A link fills the form but never spends probe credits by itself.
+  await page.waitForTimeout(300);
+  expect(created).toEqual([]);
+  await page.click('#measureSubmit');
+  const summary = page.locator('.reach-summary');
+  await expect(summary).toContainText('Frankfurt');
+  await expect(summary).toContainText('你的浏览器没有收到 example.com 的应答');
+  await expect(summary).toContainText('HTTP 403');
+  await expect(page.locator('.reach-rows')).toContainText('192.0.2.10');
+  await expect(page.locator('#measureStatus')).toContainText('查询完成');
+  await expect(page.locator('.reach-follow > h3')).toHaveText(['从 Frankfurt · 德国 连接 TCP 443 端口', '从 Frankfurt · 德国 的路由']);
+  expect(created.map(({kind, scope}) => [kind, scope ?? ''])).toEqual([['ghttp', 'world'], ['port', 'DE'], ['trace', 'DE']]);
+  expect(created[1].port).toBe(443);
+});
+
+test('is it just me: when every probe answers and the browser does too, nothing more is measured', async ({page}) => {
+  await page.route('https://example.com/', route => route.fulfill({status: 200, body: 'ok'}));
+  await page.route(/cloudflare-dns\.com/, route => route.fulfill({json: {Status: 0, Answer: []}}));
+  const created = await mockProbes(page, () => ({type: 'http', target: 'example.com', results: [
+    {probe: where('US', 'Ashburn', 'NA'), result: {status: 'finished', statusCode: 200, timings: {total: 80}}},
+    {probe: where('DE', 'Frankfurt', 'EU'), result: {status: 'finished', statusCode: 301, timings: {total: 90}}}]}));
+  await page.goto('/tools/reach');
+  await page.fill('#toolTarget', 'example.com');
+  await page.click('#measureSubmit');
+  await expect(page.locator('.reach-summary')).toHaveText('你的浏览器和全部 2 个探针都收到了 example.com 的应答。');
+  await expect(page.locator('.reach-summary')).toHaveAttribute('data-tone', 'good');
+  await expect(page.locator('#measureResult')).toContainText('所有探针都有应答，无需后续测量。');
+  expect(created).toHaveLength(1);
+});

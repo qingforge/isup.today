@@ -115,7 +115,7 @@ const tools = [
     ['cidrTool','#tools/cidr'],['bulkTool','#tools/bulk']]],
   ['navProbes',[['gping','#tools/gping'],['trace','#tools/trace'],['mtr','#tools/mtr'],['gtrace','#tools/gtrace']]],
   ['navPorts',[['port','#tools/port'],['scan','#tools/scan']]],
-  ['navWeb',[['http','#tools/http'],['ghttp','#tools/ghttp'],['cdn','#tools/cdn']]],
+  ['navWeb',[['reachTool','#tools/reach'],['http','#tools/http'],['ghttp','#tools/ghttp'],['cdn','#tools/cdn']]],
 ];
 const categories = ['assistant','api','cloud','dev'].map(category=>
   ['serviceCategory'+category[0].toUpperCase()+category.slice(1),services.filter(item=>item[3]===category)]);
@@ -315,7 +315,7 @@ function queryTools(query) {
     const hostname = new URL('https://'+query).hostname.replace(/\.$/,'');
     if (hostname.length<=253 && /[a-z]/i.test(hostname.split('.').at(-1)) &&
       hostname.split('.').every(label=>/^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/i.test(label))) {
-      return [hostname,['dns','http','gping','whois']];
+      return [hostname,['reach','dns','http','gping','whois']];
     }
   } catch { /* Keep ordinary text search available. */ }
   return null;

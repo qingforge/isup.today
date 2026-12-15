@@ -53,3 +53,9 @@ test('traceroute runs as MTR with three packets a hop, for up to 30 hops', () =>
   assert.equal(body.measurementOptions.packets, 3);
   assert.equal(measurementBody({kind: 'mtr', target: 'example.com'}, 'EU').measurementOptions.packets, 10);
 });
+
+test('a single-probe check runs from any one country, and nothing else passes as a scope', () => {
+  assert.deepEqual(measurementBody({kind: 'trace', target: 'example.com', scope: 'BR'}, 'NA').locations, [{country: 'BR', limit: 1}]);
+  assert.deepEqual(measurementBody({kind: 'port', target: 'example.com', port: 443, scope: 'ZA'}, 'NA').locations, [{country: 'ZA', limit: 1}]);
+  for (const scope of ['br', 'BRA', 'B', '{"continent":"EU"}']) assert.equal(measurementBody({kind: 'trace', target: 'example.com', scope}, 'NA'), null, scope);
+});

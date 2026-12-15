@@ -1425,3 +1425,13 @@ main [id] { scroll-margin-top:112px; }
 .bulk-form textarea { width:100%; min-height:7.5em; padding:10px 12px; resize:vertical; font:450 .86rem/1.5 var(--mono,ui-monospace,monospace); }
 .bulk-form label:first-child { flex:1 1 320px; }
 .bulk-table td:first-child { white-space:nowrap; }
+
+/* Is it just me? (reach-tool.js): the summary's edge carries its status. */
+.reach-summary { margin:6px 0 14px; padding:12px 14px; border:1px solid var(--line); border-inline-start-width:4px; border-radius:8px; }
+.reach-summary p { margin:0; }
+.reach-summary p + p { margin-top:6px; }
+.reach-summary[data-tone=good] { border-inline-start-color:var(--green); }
+.reach-summary[data-tone=caution] { border-inline-start-color:var(--amber); }
+.reach-summary[data-tone=bad] { border-inline-start-color:var(--red); }
+.reach-section { margin-top:20px; }
+.reach-section h3 { margin:0 0 4px; font-size:.95rem; }

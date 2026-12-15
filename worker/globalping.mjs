@@ -6,7 +6,9 @@ const areas={
     {continent:'AF',limit:1},{continent:'AS',limit:4},{continent:'OC',limit:1}],
   'north-america':[{continent:'NA',limit:4}],europe:[{continent:'EU',limit:4}],asia:[{continent:'AS',limit:4}],
 };
-const countries=new Set(['US','DE','SG','JP']);
+// A single-probe tool can run from any one country: the menu offers a few, and the reachability check asks for the
+// country of a probe that got no answer. Globalping answers with no result when it has no probe there.
+const country=/^[A-Z]{2}$/;
 const kinds=new Set(['gping','gdns','trace','gtrace','mtr','port','http','ghttp','cdn']);
 // Web requests from many regions: ghttp times a full GET; cdn only needs the edge's response headers.
 const webKinds=new Set(['http','ghttp','cdn']);
@@ -55,7 +57,7 @@ export function measurementBody(input,visitorContinent) {
   const global=['gping','gdns','gtrace','ghttp','cdn'].includes(kind) || (kind==='port' && Object.hasOwn(areas,input.scope || ''));
   const requested=global?areas[input.scope || 'world']:null;
   if (global && !Array.isArray(requested)) return null;
-  if (!global && input.scope && !countries.has(input.scope)) return null;
+  if (!global && input.scope && !country.test(input.scope)) return null;
   // Traceroute runs as MTR: Globalping's probes cap traceroute at 20 hops and MTR at 30. Three packets a hop keep
   // the three timings traceroute gave.
   const type=webKinds.has(kind)?'http':kind==='gdns'?'dns':['mtr','gtrace','trace'].includes(kind)?'mtr':'ping';

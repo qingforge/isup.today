@@ -9,6 +9,7 @@ import {setToolShare} from './sharing.js';
 import {portGroups,portScanId} from './port-groups.js';
 import {scanMetrics,scanRecordMatches,scanResults} from './scan-results.js';
 import {renderAddressTool} from './address-tools.js';
+import {lookupReach} from './reach-tool.js';
 const $ = id => document.getElementById(id);
 const modes = {
   ip: ['ipOwnership','ipOwnershipHelp'],
@@ -25,11 +26,12 @@ const modes = {
   asn:['asnTool','asnToolHelp'],
   cidr:['cidrTool','cidrToolHelp'],
   bulk:['bulkTool','bulkToolHelp'],
+  reach:['reachTool','reachToolHelp'],
 };
 // Tools with their own panel (address-tools.js) instead of the shared target form.
 const panelModes=new Set(['cidr','bulk']);
 // URL targets measured by Globalping's HTTP probes (one probe, or one per area).
-const webModes=new Set(['http','ghttp','cdn']);
+const webModes=new Set(['http','ghttp','cdn','reach']);
 const globalModes=new Set(['gping','gdns','gtrace','ghttp','cdn']);
 const records = {1:'A', 2:'NS', 5:'CNAME', 6:'SOA', 12:'PTR', 15:'MX', 16:'TXT', 28:'AAAA', 33:'SRV', 257:'CAA'};
 const commonRecords=['A','AAAA','NS','CNAME','MX','TXT'];
@@ -43,7 +45,7 @@ let lastRegistry;
 let lastAsn;
 const registryModes = new Set(['whois','bgp']);
 
-const remoteModes=new Set(['gping','gdns','trace','mtr','gtrace','port','scan','http','ghttp','cdn']);
+const remoteModes=new Set(['gping','gdns','trace','mtr','gtrace','port','scan','http','ghttp','cdn','reach']);
 const resultId=/^[a-zA-Z0-9_-]{10,80}$/;
 const resumableProbes={gping:'ping',gdns:'dns',trace:'mtr',mtr:'mtr',gtrace:'mtr',port:'ping',ghttp:'http',cdn:'http'};
 const scopes={
@@ -152,10 +154,10 @@ function selectTool() {
     const type=params.get('type');
     $('recordType').value=Object.values(records).includes(type)?type:'common';
   }
-  $('probeOption').hidden = !remote || mode==='scan';
+  $('probeOption').hidden = !remote || mode==='scan' || mode==='reach';
   $('scanOption').hidden = mode!=='scan';
   $('probeSourceHelp').hidden = !remote && !['dns','ip','asn'].includes(mode);
-  $('probeSourceHelp').dataset.copy=mode==='asn'?'asnSource':mode==='http'?'httpSource':mode==='scan'?'scanSource':mode==='port'?'probeTcpSource':mode==='dns'?'dnsLookupSource':mode==='ip'?'ipLookupSources':'probeWorkerSource';
+  $('probeSourceHelp').dataset.copy=mode==='reach'?'reachSource':mode==='asn'?'asnSource':mode==='http'?'httpSource':mode==='scan'?'scanSource':mode==='port'?'probeTcpSource':mode==='dns'?'dnsLookupSource':mode==='ip'?'ipLookupSources':'probeWorkerSource';
   $('probeSourceHelp').textContent=t($('probeSourceHelp').dataset.copy);
   $('toolPort').disabled = $('portOption').hidden = mode !== 'port';
   $('toolTarget').maxLength=webModes.has(mode)?1024:254;
@@ -493,7 +495,7 @@ async function submitMeasure(event,fromLink=false) {
     normalizedTarget(raw,['dns','gdns'].includes(mode));
   const params=new URLSearchParams({target:target || ''});
   if ((registry || remote || mode==='dns' || mode==='asn') && target && !fromLink) {
-    if (remote && mode!=='scan' && $('probeRegion').value) params.set('scope',$('probeRegion').value);
+    if (remote && mode!=='scan' && mode!=='reach' && $('probeRegion').value) params.set('scope',$('probeRegion').value);
     if (mode==='port') params.set('port',$('toolPort').value);
     if (mode==='scan') params.set('group',$('scanGroup').value);
     if (mode==='dns') params.set('type',$('recordType').value);
@@ -512,7 +514,8 @@ async function submitMeasure(event,fromLink=false) {
   lastRegistry=null;
   lastAsn=null;
   // ASN distribution waits on one large RIPEstat answer; its database preview is on screen meanwhile.
-  const timeoutMs = mode === 'dns' ? 12000 : registry ? 31000 : mode === 'scan' ? 45000 : 60000;
+  // The reachability check waits for its HTTP probes and then up to two follow-ups.
+  const timeoutMs = mode === 'dns' ? 12000 : registry ? 31000 : mode === 'scan' ? 45000 : mode === 'reach' ? 120000 : 60000;
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   const startedAt = Date.now();
   const baseStatus = target + ' · ' + t(remote?'probeWaiting':'registryQuerying');
@@ -531,7 +534,8 @@ async function submitMeasure(event,fromLink=false) {
     if (secs > 0) $('measureStatus').textContent = `${baseStatus} (${secs}s)`;
   }, 1000);
   try {
-    const lookup=registry?lookupRegistry:mode==='dns'?lookupDns:mode==='asn'?lookupAsnDistribution:measure;
+    const lookup=registry?lookupRegistry:mode==='dns'?lookupDns:mode==='asn'?lookupAsnDistribution:
+      mode==='reach'?(value,signal,state)=>lookupReach(value,signal,state,runProbe):measure;
     const report={kind:'tool',tool:mode,target,metrics:{}};
     // Partial results: shown with the running status kept, until the lookup returns its result.
     report.progress=nodes=>{ if (active===controller) $('measureResult').replaceChildren(...nodes.slice(1).filter(Boolean)); };
