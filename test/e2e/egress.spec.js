@@ -137,3 +137,39 @@ test.describe('signals any site can read', () => {
     await expect(rows.locator('dd').nth(1)).toContainText('德国');
   });
 });
+
+// Every echo answers with one exit placed in `loc`, as Cloudflare's edge reports it.
+async function mockPlacedTraces(page, ip, loc) {
+  await page.route(/\/cdn-cgi\/trace/, route => {
+    const host = new URL(route.request().url()).hostname;
+    route.fulfill({status: 200, headers: {'access-control-allow-origin': '*'},
+      body: `fl=1\nh=${host}\nip=${ip}\nts=1\nvisit_scheme=https\nuag=x\ncolo=HKG\nhttp=http/2\nloc=${loc}\ntls=TLSv1.3\nsni=plaintext\nwarp=off\n`});
+  });
+}
+
+test('a service page compares the country its edge saw with the provider\'s published region list', async ({page}) => {
+  await mockApis(page);
+  await mockPlacedTraces(page, '103.152.220.9', 'HK');
+  await page.goto('/check/claude');
+  await page.click('#runAll');
+  const card = page.locator('#serviceRegionSupport');
+  await expect(card).toHaveAttribute('data-state', 'outside', {timeout: 30000});
+  await expect(card).toContainText('不在 Claude 公布的支持地区名单内');
+  await expect(card).toContainText('香港');
+  await expect(card).toContainText('/cdn-cgi/trace 的 loc');
+  await expect(card).toContainText('所属机构');
+  await expect(page.locator('#regionSupportSource')).toHaveAttribute('href', 'https://www.anthropic.com/supported-countries');
+  await expect(page.locator('#regionSupportSource')).toContainText('核对于 2026-12-21');
+  // Antigravity publishes its own list, and it includes Hong Kong.
+  await page.goto('/check/antigravity');
+  await page.click('#runAll');
+  await expect(card).toHaveAttribute('data-state', 'covered', {timeout: 30000});
+  await expect(card).toContainText('Google 账号关联的国家');
+});
+
+test('a service without a published list by country shows no region card', async ({page}) => {
+  await mockApis(page);
+  await page.goto('/check/bedrock');
+  await expect(page.locator('#serviceAssessment')).toBeVisible();
+  await expect(page.locator('#serviceRegionSupport')).toBeHidden();
+});

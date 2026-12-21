@@ -1473,3 +1473,10 @@ main [id] { scroll-margin-top:112px; }
 .site-view { margin-block:12px 16px; }
 .site-view > p { margin:4px 0 8px; color:var(--muted); }
 .factor-pill.warn { color:var(--amber); background:color-mix(in srgb,var(--amber) 12%,var(--panel)); }
+.region-support { margin-block:0 14px; border-inline-start-width:4px; }
+.region-support[data-state=covered] { border-inline-start-color:var(--green); }
+.region-support[data-state=outside] { border-inline-start-color:var(--red); }
+.region-support[data-state=partial] { border-inline-start-color:var(--amber); }
+.region-support-summary { margin:4px 0; font-weight:600; }
+.region-support-rows { margin:4px 0; padding-inline-start:18px; }
+.region-support small { display:block; margin-top:4px; color:var(--muted); }
