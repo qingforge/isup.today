@@ -217,7 +217,9 @@ for (const [id, service] of Object.entries(profiles)) {
   logo.src = '/media/' + service.logo + '.svg';
   logo.alt = '';
   link.append(logo,service.name);
-  heading.append(choice,link);
+  const regionBadge = element('span',undefined,'region-badge');
+  regionBadge.hidden = true;
+  heading.append(choice,link,regionBadge);
   const cells = matrixScopes.map(scope=>{
     const cell=element('td',undefined,'service-egress');
     cell.dataset.scope=scope;
@@ -232,7 +234,7 @@ for (const [id, service] of Object.entries(profiles)) {
   row.dataset.service=id;
   row.append(heading,...cells.map(([,cell])=>cell),detail,action);
   $('egressProfiles').append(row);
-  serviceCards.set(id,{row,cells,detail,choice,check,hosts:targets});
+  serviceCards.set(id,{row,cells,detail,choice,check,regionBadge,hosts:targets});
   choice.addEventListener('change',()=>updateServiceCards(batch || [...states.values()].some(record=>record.busy)));
 }
 
@@ -284,11 +286,32 @@ function updateServiceCards(busy) {
       else cell.style.removeProperty('--exit-color');
     }
     card.detail.textContent=records.filter(record=>record.ip).length+' / '+card.hosts.length;
+    showRegionBadge(card.regionBadge,card.hosts[0].profile,records);
     card.check.disabled = busy;
     card.check.textContent = t('runCheck');
     card.check.setAttribute('aria-label',t('runCheck')+' '+profiles[card.hosts[0].profile].name);
   }
   filterServices();
+}
+// The overview marks each service whose exits Cloudflare placed with the region-policy summary of its page
+// (renderRegionSupport). Only Cloudflare's placement is used here; the service page also falls back to the IP database.
+const regionSummaryKey=(policy,state)=>state==='unknown' ? 'regionUnknown' : state==='partial' ? 'regionPartial' :
+  state==='covered' ? (policy.kind==='deny' ? 'regionClear' : 'regionCovered') : (policy.kind==='deny' ? 'regionRestricted' : 'regionOutside');
+// The countries a summary names: those that decided it.
+const regionDeciding={covered:['listed','territory','clear'],outside:['unlisted','restricted'],partial:['partial']};
+const regionCountries=(state,rows)=>rows.filter(row=>regionDeciding[state]?.includes(row.state))
+  .map(row=>countryLabel(row.country)).join('、');
+function showRegionBadge(badge,service,records) {
+  const policy=regionPolicies[servicePolicies[service]];
+  const placed=records.filter(record=>record.ip && !record.busy && placeable(record.country)).map(record=>record.country);
+  const {state,rows}=policy ? regionSupport(policy,placed) : {state:'unknown',rows:[]};
+  badge.hidden=state==='unknown';
+  if (badge.hidden) return;
+  const key=regionSummaryKey(policy,state);
+  badge.dataset.state=state;
+  badge.textContent=t('regionBadge_'+key);
+  badge.title=t(key,{service:profiles[service].name,countries:regionCountries(state,rows)})+' · '+
+    t('regionSource',{name:policy.name,date:policy.checked});
 }
 let selectedAssessmentIp;
 let assessmentGeneration = 0;
@@ -519,11 +542,8 @@ function renderRegionSupport(service,candidates,generation) {
     if (generation!==assessmentGeneration) return;
     const {state,rows}=regionSupport(policy,found.map(item=>item.country).filter(Boolean));
     const name=profiles[service].name;
-    const deny=policy.kind==='deny';
-    const deciding={covered:['listed','territory','clear'],outside:['unlisted','restricted'],partial:['partial']}[state] || [];
-    const countries=rows.filter(row=>deciding.includes(row.state)).map(row=>countryLabel(row.country)).join('、');
-    const summary=state==='unknown' ? 'regionUnknown' : state==='partial' ? 'regionPartial' :
-      state==='covered' ? (deny ? 'regionClear' : 'regionCovered') : (deny ? 'regionRestricted' : 'regionOutside');
+    const countries=regionCountries(state,rows);
+    const summary=regionSummaryKey(policy,state);
     box.dataset.state=state;
     const nodes=[element('p',t(summary,{service:name,countries}),'region-support-summary')];
     if (rows.length>1) {

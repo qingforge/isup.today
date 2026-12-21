@@ -1853,5 +1853,10 @@
   "regionCaveatAnthropic": "Anthropic 按使用者实际所在地和所属机构判断，出口地区只是网页能看到的一项。",
   "regionCaveatOpenai": "OpenAI 按访问所在地判断，并说明在名单外访问可能导致账号被封禁或停用。",
   "regionCaveatGoogle": "Google 还会核对 Google 账号关联的国家（见 Google 服务条款页面），本页无法读取。",
-  "regionCaveatGithub": "这是 GitHub 的贸易管制名单，只列受限目的地；乌克兰的克里米亚及顿涅茨克、卢甘斯克部分地区也受限。"
+  "regionCaveatGithub": "这是 GitHub 的贸易管制名单，只列受限目的地；乌克兰的克里米亚及顿涅茨克、卢甘斯克部分地区也受限。",
+  "regionBadge_regionCovered": "支持地区内",
+  "regionBadge_regionOutside": "不在支持名单",
+  "regionBadge_regionClear": "不在受限名单",
+  "regionBadge_regionRestricted": "在受限名单",
+  "regionBadge_regionPartial": "仅部分地区"
 }

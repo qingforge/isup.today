@@ -173,3 +173,21 @@ test('a service without a published list by country shows no region card', async
   await expect(page.locator('#serviceAssessment')).toBeVisible();
   await expect(page.locator('#serviceRegionSupport')).toBeHidden();
 });
+
+test('the overview marks each service with its region-list summary once Cloudflare has placed the exit', async ({page}) => {
+  await mockApis(page);
+  await mockPlacedTraces(page, '103.152.220.9', 'HK');
+  await page.goto('/check');
+  const badge = service => page.locator(`tr[data-service=${service}] .region-badge`);
+  await expect(badge('claude')).toBeHidden();
+  await page.click('#runOverview');
+  await expect(badge('claude')).toHaveText('不在支持名单', {timeout: 30000});
+  await expect(badge('claude')).toHaveAttribute('data-state', 'outside');
+  await expect(badge('claude')).toHaveAttribute('title', /香港.*Anthropic 官方名单 · 核对于 2026-12-21/);
+  await expect(badge('chatgpt')).toHaveText('不在支持名单');
+  await expect(badge('antigravity')).toHaveText('支持地区内');
+  await expect(badge('copilot')).toHaveText('不在受限名单');
+  // Bedrock and Vertex AI publish no list by country.
+  await expect(badge('bedrock')).toBeHidden();
+  await expect(badge('vertex')).toBeHidden();
+});

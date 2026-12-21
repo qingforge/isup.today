@@ -1866,5 +1866,10 @@
   "regionCaveatAnthropic": "Anthropic goes by where the user physically is and the organisation behind them; the exit is the one part a web page can see.",
   "regionCaveatOpenai": "OpenAI goes by where you access it from, and says access outside the list may get an account blocked or suspended.",
   "regionCaveatGoogle": "Google also checks the country associated with your Google Account (shown on Google's Terms of Service page), which this page cannot read.",
-  "regionCaveatGithub": "This is GitHub's trade-controls list of destinations, not a list of supported ones; Crimea and parts of Donetsk and Luhansk in Ukraine are also restricted."
+  "regionCaveatGithub": "This is GitHub's trade-controls list of destinations, not a list of supported ones; Crimea and parts of Donetsk and Luhansk in Ukraine are also restricted.",
+  "regionBadge_regionCovered": "Supported region",
+  "regionBadge_regionOutside": "Not on region list",
+  "regionBadge_regionClear": "Not restricted",
+  "regionBadge_regionRestricted": "Restricted region",
+  "regionBadge_regionPartial": "Some regions only"
 }

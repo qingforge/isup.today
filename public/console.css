@@ -1480,3 +1480,7 @@ main [id] { scroll-margin-top:112px; }
 .region-support-summary { margin:4px 0; font-weight:600; }
 .region-support-rows { margin:4px 0; padding-inline-start:18px; }
 .region-support small { display:block; margin-top:4px; color:var(--muted); }
+.region-badge { display:inline-block; margin-inline-start:6px; padding:1px 7px; border-radius:999px; font-size:.7rem; font-weight:600; white-space:nowrap; vertical-align:middle; }
+.region-badge[data-state=covered] { color:var(--green); background:color-mix(in srgb,var(--green) 12%,var(--panel)); }
+.region-badge[data-state=outside] { color:var(--red); background:color-mix(in srgb,var(--red) 12%,var(--panel)); }
+.region-badge[data-state=partial] { color:var(--amber); background:color-mix(in srgb,var(--amber) 12%,var(--panel)); }
