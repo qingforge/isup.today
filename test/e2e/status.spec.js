@@ -284,6 +284,14 @@ test('a service check page lays out each source with where it was observed, with
   // Every mainland answer was HTTP 403: a likely regional restriction, not "unreachable".
   const reach = panel.locator('[data-row=reach]');
   await expect(reach).toContainText('中国大陆返回 HTTP 403，可能受地区限制');
-  await expect(reach).toContainText('中国大陆 · ');
+  await expect(reach).toContainText('中国大陆 · 2 个探针都有响应，均为 HTTP 403');
   await expect(panel.locator('[data-row=browser] .service-status')).toHaveText('尚未检测');
+});
+
+test('the evidence panel says loading, not "no data", until the status API answers', async ({page}) => {
+  await mockApis(page, {'/api/ai-status': {delay: 1500}});
+  await page.goto('/check/claude');
+  const edge = page.locator('#serviceDiagnosis [data-row=edge] .diagnosis-reading');
+  await expect(edge).toHaveText('读取中…');
+  await expect(edge).toHaveText('无数据');
 });

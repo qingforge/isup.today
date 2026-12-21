@@ -568,6 +568,8 @@
   "diagnosisTitle": "¿No puedes acceder a {name}? Lo que vio cada fuente",
   "diagnosisNote": "Estas cuatro fuentes observan desde lugares distintos y en momentos distintos. Léelas por separado; no se combinan en un veredicto.",
   "diagnosisNoData": "Sin datos",
+  "diagnosisLoading": "Cargando…",
+  "diagnosisAll403": "{n} sondas respondieron, todas con HTTP 403",
   "diagnosisObserved": "Observado {time}",
   "diagnosisOfficialPlace": "Informado por el proveedor · {host}",
   "diagnosisEdgePlace": "Desde un centro de datos de Cloudflare",
