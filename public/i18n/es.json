@@ -1876,6 +1876,12 @@
   "regionColumnIpdb": "Base de datos IP",
   "regionColumnList": "Lista oficial",
   "regionMoreIps": "y {n} más",
-  "regionConflict": "El servicio ubica {ip} en {edge} y la base de datos IP en {ipdb} ({verdict}). El servicio se guía por su propia ubicación, así que aquí decide la del servicio.",
-  "regionMethod": "Cada IP es la que vieron los propios hosts del servicio ({hosts}); la ubicación en el servicio es el loc de Cloudflare en /cdn-cgi/trace, y la base de datos IP la sustituye cuando falta."
+  "regionConflict": "{ip}: el servicio la ubica en {edge} ({edgeVerdict}) y la base de datos IP en {ipdb} ({ipdbVerdict}). Si cualquiera de las dos queda fuera de la lista, la IP cuenta como fuera.",
+  "regionMethod": "Cada IP es la que vieron los propios hosts del servicio ({hosts}); la ubicación en el servicio es el loc de Cloudflare en /cdn-cgi/trace, y la base de datos IP la sustituye cuando falta.",
+  "regionOutsideIps": "{n} IP de salida ubicadas en {countries}, que no figura en la lista de regiones admitidas que publica {service}. Basta con una IP así para tratar el servicio como no admitido.",
+  "regionRestrictedIps": "{n} IP de salida ubicadas en {countries}, que figura en la lista publicada de destinos donde {service} está restringido. Basta con una IP así para tratarlo como restringido.",
+  "regionByIpdb": "según la base de datos IP",
+  "regionFactor": "IP de salida en regiones admitidas",
+  "scoreRegionZero": "{n} IP de salida están fuera de las regiones admitidas del servicio, así que la puntuación es 0.",
+  "fix_region": "Enruta este servicio por una salida en una región admitida y vuelve a comprobar: cada IP de salida debe quedar dentro de la lista tanto para el servicio como para la base de datos IP."
 }

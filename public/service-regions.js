@@ -72,9 +72,11 @@ export function regionSupport(policy, countries) {
 }
 
 // Each exit IP a service saw, placed twice: by Cloudflare at the service's own edge (`edge`, trace loc), which is the
-// placement the service itself acts on, and by the site's IP database (`ipdb`). The edge decides when it placed the IP;
-// the database stands in when it did not. IPs placed alike are grouped, so a rotating pool reads as one line, and a
-// group whose database country would read differently against the list is flagged without overriding the edge.
+// placement the service itself acts on, and by the site's IP database (`ipdb`). IPs placed alike are grouped, so a
+// rotating pool reads as one line. One IP placed outside the policy by either source puts the whole service outside:
+// a service that sees several exits may act on any of them, and two geolocation sources disagreeing is no reason to
+// trust the reassuring one. `outside` lists every such IP with the country and the source that placed it there.
+const outsideStates = ['unlisted','restricted'];
 export function exitRegions(policy, exits) {
   const groups = new Map();
   for (const {ip, edge, ipdb} of exits) {
@@ -84,12 +86,17 @@ export function exitRegions(policy, exits) {
       const country = at || db;
       const decided = countryPolicy(policy, country);
       const other = at && db && db !== at ? countryPolicy(policy, db) : undefined;
-      groups.set(key, {edge:at, ipdb:db, country, from:at ? 'edge' : db ? 'ipdb' : undefined, ...decided, ips:[],
-        conflict:Boolean(other && other.state !== decided.state), ipdbState:other?.state});
+      const conflict = Boolean(other && other.state !== decided.state);
+      groups.set(key, {edge:at, ipdb:db, country, from:at ? 'edge' : db ? 'ipdb' : undefined, ...decided, ips:[], conflict,
+        ipdbState:other?.state, outside:outsideStates.includes(decided.state) || outsideStates.includes(other?.state)});
     }
     if (!groups.get(key).ips.includes(ip)) groups.get(key).ips.push(ip);
   }
   const list = [...groups.values()].sort((a, b)=>b.ips.length - a.ips.length);
+  const outside = list.flatMap(group=>group.ips.flatMap(ip=>[
+    ...(outsideStates.includes(group.state) ? [{ip, country:group.country, from:group.from}] : []),
+    ...(outsideStates.includes(group.ipdbState) ? [{ip, country:group.ipdb, from:'ipdb'}] : []),
+  ]));
   const {state} = regionSupport(policy, list.flatMap(group=>group.country ? [group.country] : []));
-  return {state, groups:list};
+  return {state:outside.length ? 'outside' : state, groups:list, outside};
 }

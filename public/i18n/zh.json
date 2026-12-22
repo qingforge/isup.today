@@ -1863,6 +1863,12 @@
   "regionColumnIpdb": "IP 数据库定位",
   "regionColumnList": "官方名单",
   "regionMoreIps": "等 {n} 个",
-  "regionConflict": "服务入口把 {ip} 定位在 {edge}，IP 数据库定位在 {ipdb}（{verdict}）。服务按自己的定位判断，这里以入口为准。",
-  "regionMethod": "每个 IP 都是服务自己的主机看到的出口（{hosts}）；入口定位取 Cloudflare 在 /cdn-cgi/trace 中的 loc，入口没给出时改用 IP 数据库。"
+  "regionConflict": "{ip}：服务入口定位在 {edge}（{edgeVerdict}），IP 数据库定位在 {ipdb}（{ipdbVerdict}）。任一定位落在名单外，就按名单外处理。",
+  "regionMethod": "每个 IP 都是服务自己的主机看到的出口（{hosts}）；入口定位取 Cloudflare 在 /cdn-cgi/trace 中的 loc，入口没给出时改用 IP 数据库。",
+  "regionOutsideIps": "有 {n} 个出口 IP 被定位在 {countries}，不在 {service} 公布的支持地区名单内。只要有一个 IP 落在名单外，就按不支持处理。",
+  "regionRestrictedIps": "有 {n} 个出口 IP 被定位在 {countries}，在 {service} 公布的受限地区名单内。只要有一个 IP 落在名单内，就按受限处理。",
+  "regionByIpdb": "按 IP 数据库",
+  "regionFactor": "出口 IP 位于支持地区",
+  "scoreRegionZero": "有 {n} 个出口 IP 被定位在服务支持地区之外，评分为 0。",
+  "fix_region": "让该服务改走位于支持地区的出口后重新检测：每个出口 IP 的服务入口定位和 IP 数据库定位都要在名单内。"
 }

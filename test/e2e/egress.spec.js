@@ -164,8 +164,12 @@ test('a service page compares the country its edge saw with the provider\'s publ
   const row = card.locator('.region-exits tbody tr');
   await expect(row).toHaveCount(1);
   await expect(row.locator('td')).toHaveText(['103.152.220.9', /香港/, /新加坡/, '不在名单内']);
-  await expect(card.locator('.region-support-conflict')).toContainText('服务入口把 103.152.220.9 定位在 香港');
-  await expect(card.locator('.region-support-conflict')).toContainText('（在名单内）');
+  await expect(card.locator('.region-support-conflict')).toContainText('103.152.220.9：服务入口定位在 香港');
+  await expect(card.locator('.region-support-conflict')).toContainText('新加坡（SG）（在名单内）');
+  await expect(card).toContainText('有 1 个出口 IP 被定位在 香港');
+  // One IP outside the list zeroes the trust score.
+  await expect(page.locator('#scoreValue')).toContainText('0');
+  await expect(page.locator('#scoreCoverage')).toHaveText('有 1 个出口 IP 被定位在服务支持地区之外，评分为 0。');
   await expect(card).toContainText('/cdn-cgi/trace 中的 loc');
   await expect(card).toContainText('所属机构');
   await expect(page.locator('#regionSupportSource')).toHaveAttribute('href', 'https://www.anthropic.com/supported-countries');
@@ -200,4 +204,27 @@ test('the overview marks each service with its region-list summary once Cloudfla
   // Bedrock and Vertex AI publish no list by country.
   await expect(badge('bedrock')).toBeHidden();
   await expect(badge('vertex')).toBeHidden();
+});
+
+test('one exit IP the IP database places outside the list is enough, even when the service edge placed it inside', async ({page}) => {
+  await mockApis(page);
+  // Every host sees the same exit, placed in the US by Cloudflare; the IP database places it in mainland China.
+  await mockPlacedTraces(page, '45.88.97.9', 'US');
+  await page.route('**/api/ip/bulk', route => {
+    const {ips} = route.request().postDataJSON();
+    route.fulfill({json: {build: {version: 'test'}, results: Object.fromEntries(ips.map(ip => [ip, {ip, registry: null, network: null,
+      geo: {cc: 'CN', city: 'Shanghai'}, routing: {prefix: '45.88.97.0/24', origins: [{asn: 64500, org: 'Example', type: 'hosting'}]}}]))}});
+  });
+  await page.goto('/check/chatgpt');
+  await page.click('#runAll');
+  const card = page.locator('#serviceRegionSupport');
+  await expect(card).toHaveAttribute('data-state', 'outside', {timeout: 30000});
+  await expect(card).toContainText('有 1 个出口 IP 被定位在 中国');
+  await expect(card.locator('.region-exits tbody td').nth(3)).toHaveText('不在名单内 · 按 IP 数据库');
+  await expect(page.locator('#scoreValue')).toContainText('0');
+  await expect(page.locator('#assessmentReasons')).toContainText('出口 IP 位于支持地区');
+  await expect(page.locator('#assessmentFixes')).toContainText('改走位于支持地区的出口');
+  await page.goto('/check');
+  await page.click('#runOverview');
+  await expect(page.locator('tr[data-service=chatgpt] .region-badge')).toHaveText('不在支持名单', {timeout: 30000});
 });

@@ -9,6 +9,11 @@ test('two or more exits zero the trust score whatever else is found', () => {
   assert.equal(trustScore(rows({}).map(([key, points]) => [key, points, null]), true).score, 0);
 });
 
+test('an exit IP outside the service\'s supported regions zeroes the score, however clean the rest', () => {
+  assert.deepEqual(trustScore(rows({}), false, true), {score: 0, evaluated: 6, grade: 'scoreRisk'});
+  assert.equal(trustScore(rows({}), false, false).score, 100);
+});
+
 test('each finding deducts its points from 100', () => {
   assert.deepEqual(assessmentDeductions, {hosting: 25, rtc: 15, timezone: 10, dns: 10, language: 5, relay: 30});
   assert.deepEqual(trustScore(rows({}), false), {score: 100, evaluated: 6, grade: 'scoreClean'});

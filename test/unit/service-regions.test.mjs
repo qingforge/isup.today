@@ -76,13 +76,23 @@ test('each exit IP is placed by the service edge first and by the IP database wh
     [['HK','edge','unlisted',2], ['US','ipdb','listed',1]]);
 });
 
-test('a database country that would read differently is flagged, but the edge decides', () => {
+test('one IP placed outside the list by either source puts the service outside', () => {
+  // The edge places the IP in Singapore (listed), the IP database in China (not listed): outside.
   const result = exitRegions(regionPolicies.openai, [{ip:'45.88.97.9', edge:'SG', ipdb:'CN'}]);
-  assert.equal(result.state, 'covered');
+  assert.equal(result.state, 'outside');
   assert.deepEqual(result.groups[0], {edge:'SG', ipdb:'CN', country:'SG', from:'edge', state:'listed',
-    ips:['45.88.97.9'], conflict:true, ipdbState:'unlisted'});
-  // Two countries that both sit on the list are no conflict.
-  assert.equal(exitRegions(regionPolicies.openai, [{ip:'45.88.97.9', edge:'SG', ipdb:'MY'}]).groups[0].conflict, false);
+    ips:['45.88.97.9'], conflict:true, ipdbState:'unlisted', outside:true});
+  assert.deepEqual(result.outside, [{ip:'45.88.97.9', country:'CN', from:'ipdb'}]);
+  // Twenty listed IPs and one unlisted one: outside, naming only that one.
+  const pool = Array.from({length:20}, (_, n)=>({ip:'160.79.106.' + n, edge:'US', ipdb:'US'}));
+  const mixed = exitRegions(regionPolicies.anthropic, [...pool, {ip:'103.152.220.9', edge:'HK', ipdb:'HK'}]);
+  assert.equal(mixed.state, 'outside');
+  assert.deepEqual(mixed.outside, [{ip:'103.152.220.9', country:'HK', from:'edge'}]);
+  // Two countries that both sit on the list are no conflict and stay covered.
+  const agreed = exitRegions(regionPolicies.openai, [{ip:'45.88.97.9', edge:'SG', ipdb:'MY'}]);
+  assert.equal(agreed.groups[0].conflict, false);
+  assert.equal(agreed.state, 'covered');
+  assert.deepEqual(agreed.outside, []);
 });
 
 test('an exit placed by neither source is listed and leaves the summary unknown', () => {

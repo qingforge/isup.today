@@ -16,11 +16,12 @@ export function assessmentRows({ip, hosting, rtc, country, zones, languageMatch,
 }
 
 // The trust score is isup.today's own estimate, not a provider's rating. Two or more exits seen by one service's
-// echoing hosts zero it outright; otherwise each finding deducts its points from 100. Unevaluated factors deduct
-// nothing, and the grade is given only once every factor has been evaluated.
-export function trustScore(rows, multipleExits) {
+// echoing hosts zero it outright, and so does any exit IP placed outside the service's published supported regions
+// (service-regions.js); otherwise each finding deducts its points from 100. Unevaluated factors deduct nothing, and
+// the grade is given only once every factor has been evaluated.
+export function trustScore(rows, multipleExits, outsideRegion = false) {
   const evaluated = rows.filter(([, , finding])=>finding != null).length;
-  if (multipleExits) return {score:0, evaluated, grade:'scoreRisk'};
+  if (multipleExits || outsideRegion) return {score:0, evaluated, grade:'scoreRisk'};
   const score = evaluated ? Math.max(0,100-rows.reduce((sum,[,points,finding])=>sum+(finding ? points : 0),0)) : null;
   return {score, evaluated, grade:score == null || evaluated < rows.length ? null : trustGrade(score)};
 }

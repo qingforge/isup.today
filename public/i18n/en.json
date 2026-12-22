@@ -1876,6 +1876,12 @@
   "regionColumnIpdb": "IP database",
   "regionColumnList": "Official list",
   "regionMoreIps": "and {n} more",
-  "regionConflict": "The service edge places {ip} in {edge}, the IP database in {ipdb} ({verdict}). The service goes by its own placement, so the edge decides here.",
-  "regionMethod": "Each IP is the one the service's own hosts saw ({hosts}); the edge placement is Cloudflare's loc in /cdn-cgi/trace, and the IP database stands in where it gave none."
+  "regionConflict": "{ip}: the service edge places it in {edge} ({edgeVerdict}), the IP database in {ipdb} ({ipdbVerdict}). If either placement is outside the list, the IP counts as outside.",
+  "regionMethod": "Each IP is the one the service's own hosts saw ({hosts}); the edge placement is Cloudflare's loc in /cdn-cgi/trace, and the IP database stands in where it gave none.",
+  "regionOutsideIps": "{n} exit IP(s) placed in {countries}, which is not on {service}'s published list of supported regions. One such IP is enough to treat the service as unsupported here.",
+  "regionRestrictedIps": "{n} exit IP(s) placed in {countries}, which is on the published list of destinations {service} is restricted in. One such IP is enough to treat the service as restricted here.",
+  "regionByIpdb": "by the IP database",
+  "regionFactor": "Exit IPs in supported regions",
+  "scoreRegionZero": "{n} exit IP(s) are placed outside the service's supported regions, so the score is 0.",
+  "fix_region": "Route this service through an exit in a supported region, then check again: every exit IP must be placed inside the list by both the service edge and the IP database."
 }
