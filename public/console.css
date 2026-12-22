@@ -1484,3 +1484,10 @@ main [id] { scroll-margin-top:112px; }
 .region-badge[data-state=covered] { color:var(--green); background:color-mix(in srgb,var(--green) 12%,var(--panel)); }
 .region-badge[data-state=outside] { color:var(--red); background:color-mix(in srgb,var(--red) 12%,var(--panel)); }
 .region-badge[data-state=partial] { color:var(--amber); background:color-mix(in srgb,var(--amber) 12%,var(--panel)); }
+.region-exits { width:100%; border-collapse:collapse; margin:6px 0; font-size:.82rem; }
+.region-exits th { text-align:start; color:var(--muted); font-weight:600; font-size:.74rem; padding:4px 8px 4px 0; border-bottom:1px solid var(--line); }
+.region-exits td { padding:5px 8px 5px 0; border-bottom:1px solid var(--line); white-space:nowrap; }
+.region-exits tr[data-state=unlisted] td:last-child, .region-exits tr[data-state=restricted] td:last-child { color:var(--red); font-weight:600; }
+.region-exits tr[data-state=listed] td:last-child, .region-exits tr[data-state=territory] td:last-child, .region-exits tr[data-state=clear] td:last-child { color:var(--green); }
+.region-exits tr[data-state=partial] td:last-child { color:var(--amber); }
+.region-support-conflict { margin:4px 0; color:var(--amber); }

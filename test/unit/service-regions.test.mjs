@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {countryPolicy, regionPolicies, regionSupport, servicePolicies} from '../../public/service-regions.js';
+import {countryPolicy, exitRegions, regionPolicies, regionSupport, servicePolicies} from '../../public/service-regions.js';
 import {serviceProfiles} from '../../public/service-profiles.js';
 
 const region = new Intl.DisplayNames(['en'], {type:'region'});
@@ -62,4 +62,31 @@ test('one country outside the policy decides the summary; unknown countries do n
   assert.equal(regionSupport(policy, ['JP','HK']).rows.length, 2);
   assert.equal(regionSupport(regionPolicies.github, ['US','RU']).state, 'outside');
   assert.equal(regionSupport(regionPolicies.github, ['CN']).state, 'covered');
+});
+
+test('each exit IP is placed by the service edge first and by the IP database where the edge gave nothing', () => {
+  const policy = regionPolicies.anthropic;
+  const result = exitRegions(policy, [
+    {ip:'103.152.220.9', edge:'HK', ipdb:'HK'},
+    {ip:'103.152.220.10', edge:'HK', ipdb:'HK'},
+    {ip:'160.79.106.16', edge:undefined, ipdb:'US'},
+  ]);
+  assert.equal(result.state, 'outside');
+  assert.deepEqual(result.groups.map(group=>[group.country, group.from, group.state, group.ips.length]),
+    [['HK','edge','unlisted',2], ['US','ipdb','listed',1]]);
+});
+
+test('a database country that would read differently is flagged, but the edge decides', () => {
+  const result = exitRegions(regionPolicies.openai, [{ip:'45.88.97.9', edge:'SG', ipdb:'CN'}]);
+  assert.equal(result.state, 'covered');
+  assert.deepEqual(result.groups[0], {edge:'SG', ipdb:'CN', country:'SG', from:'edge', state:'listed',
+    ips:['45.88.97.9'], conflict:true, ipdbState:'unlisted'});
+  // Two countries that both sit on the list are no conflict.
+  assert.equal(exitRegions(regionPolicies.openai, [{ip:'45.88.97.9', edge:'SG', ipdb:'MY'}]).groups[0].conflict, false);
+});
+
+test('an exit placed by neither source is listed and leaves the summary unknown', () => {
+  const result = exitRegions(regionPolicies.anthropic, [{ip:'45.88.97.9', edge:'XX'}]);
+  assert.equal(result.state, 'unknown');
+  assert.equal(result.groups[0].state, 'unknown');
 });

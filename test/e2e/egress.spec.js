@@ -150,13 +150,23 @@ async function mockPlacedTraces(page, ip, loc) {
 test('a service page compares the country its edge saw with the provider\'s published region list', async ({page}) => {
   await mockApis(page);
   await mockPlacedTraces(page, '103.152.220.9', 'HK');
+  // The IP database places the same address in Singapore, which is on the list: shown, but the edge decides.
+  await page.route('**/api/ip/bulk', route => {
+    const {ips} = route.request().postDataJSON();
+    route.fulfill({json: {build: {version: 'test'}, results: Object.fromEntries(ips.map(ip => [ip, {ip, registry: null, network: null,
+      geo: {cc: 'SG', city: 'Singapore'}, routing: {prefix: '103.152.220.0/24', origins: [{asn: 64500, org: 'Example', type: 'hosting'}]}}]))}});
+  });
   await page.goto('/check/claude');
   await page.click('#runAll');
   const card = page.locator('#serviceRegionSupport');
   await expect(card).toHaveAttribute('data-state', 'outside', {timeout: 30000});
   await expect(card).toContainText('不在 Claude 公布的支持地区名单内');
-  await expect(card).toContainText('香港');
-  await expect(card).toContainText('/cdn-cgi/trace 的 loc');
+  const row = card.locator('.region-exits tbody tr');
+  await expect(row).toHaveCount(1);
+  await expect(row.locator('td')).toHaveText(['103.152.220.9', /香港/, /新加坡/, '不在名单内']);
+  await expect(card.locator('.region-support-conflict')).toContainText('服务入口把 103.152.220.9 定位在 香港');
+  await expect(card.locator('.region-support-conflict')).toContainText('（在名单内）');
+  await expect(card).toContainText('/cdn-cgi/trace 中的 loc');
   await expect(card).toContainText('所属机构');
   await expect(page.locator('#regionSupportSource')).toHaveAttribute('href', 'https://www.anthropic.com/supported-countries');
   await expect(page.locator('#regionSupportSource')).toContainText('核对于 2026-12-21');

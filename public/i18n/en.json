@@ -1862,9 +1862,6 @@
   "regionRow_restricted": "restricted",
   "regionRow_clear": "not restricted",
   "regionRow_unknown": "country unknown",
-  "regionFromCloudflare": "Country as Cloudflare placed your requests to {hosts} (loc in /cdn-cgi/trace).",
-  "regionFromBoth": "Country as Cloudflare placed your requests to {hosts}; other exits are placed by the IP database.",
-  "regionFromIpdb": "Country as the IP database places the exit address.",
   "regionCaveatAnthropic": "Anthropic goes by where the user physically is and the organisation behind them; the exit is the one part a web page can see.",
   "regionCaveatOpenai": "OpenAI goes by where you access it from, and says access outside the list may get an account blocked or suspended.",
   "regionCaveatGoogle": "Google also checks the country associated with your Google Account (shown on Google's Terms of Service page), which this page cannot read.",
@@ -1873,5 +1870,12 @@
   "regionBadge_regionOutside": "Not on region list",
   "regionBadge_regionClear": "Not restricted",
   "regionBadge_regionRestricted": "Restricted region",
-  "regionBadge_regionPartial": "Some regions only"
+  "regionBadge_regionPartial": "Some regions only",
+  "regionColumnIp": "Exit IP",
+  "regionColumnEdge": "Placed by the service edge",
+  "regionColumnIpdb": "IP database",
+  "regionColumnList": "Official list",
+  "regionMoreIps": "and {n} more",
+  "regionConflict": "The service edge places {ip} in {edge}, the IP database in {ipdb} ({verdict}). The service goes by its own placement, so the edge decides here.",
+  "regionMethod": "Each IP is the one the service's own hosts saw ({hosts}); the edge placement is Cloudflare's loc in /cdn-cgi/trace, and the IP database stands in where it gave none."
 }

@@ -9,7 +9,7 @@ import {route} from './routes.js';
 import {countryName,listSeparator,withNote} from './registry.js';
 import {browserEnvironment,displayFingerprints,readConnectionDetails} from './device-info.js';
 import {exitCountry,siteViewRows} from './site-view.js';
-import {placeable,regionPolicies,regionSupport,servicePolicies} from './service-regions.js';
+import {exitRegions,placeable,regionPolicies,regionSupport,servicePolicies} from './service-regions.js';
 import {assessmentRows,trustScore,rememberEgress,egressHistory,clearEgressHistory} from './egress-assessment.js';
 import {catalog} from './catalog.js';
 import {discovery} from './discovery.js';
@@ -299,8 +299,8 @@ const regionSummaryKey=(policy,state)=>state==='unknown' ? 'regionUnknown' : sta
   state==='covered' ? (policy.kind==='deny' ? 'regionClear' : 'regionCovered') : (policy.kind==='deny' ? 'regionRestricted' : 'regionOutside');
 // The countries a summary names: those that decided it.
 const regionDeciding={covered:['listed','territory','clear'],outside:['unlisted','restricted'],partial:['partial']};
-const regionCountries=(state,rows)=>rows.filter(row=>regionDeciding[state]?.includes(row.state))
-  .map(row=>countryLabel(row.country)).join('、');
+const regionCountries=(state,rows)=>[...new Set(rows.filter(row=>regionDeciding[state]?.includes(row.state))
+  .map(row=>row.country))].map(countryLabel).join('、');
 function showRegionBadge(badge,service,records) {
   const policy=regionPolicies[servicePolicies[service]];
   const placed=records.filter(record=>record.ip && !record.busy && placeable(record.country)).map(record=>record.country);
@@ -525,9 +525,11 @@ function renderServiceAssessment() {
   });
 }
 
-// The country the service saw each exit in, against the provider's published region policy (service-regions.js).
-// Cloudflare's own placement (trace `loc`) is preferred, since it is what the service's edge saw; an exit read from
-// an echo without one falls back to the IP database. Services with no policy by country show nothing.
+// Each exit IP the service saw, against the provider's published region policy (service-regions.js). Cloudflare's
+// placement at the service's own hosts (trace `loc`) is what the service acts on, so it decides; the IP database places
+// every IP as well, stands in where the edge gave nothing, and is shown beside it so a disagreement is visible. Services
+// with no policy by country show nothing.
+const regionLookupLimit=20;
 function renderRegionSupport(service,candidates,generation) {
   const box=$('serviceRegionSupport');
   const policy=regionPolicies[servicePolicies[service]];
@@ -536,30 +538,60 @@ function renderRegionSupport(service,candidates,generation) {
   const link=$('regionSupportSource');
   link.href=policy.source;
   link.textContent=t('regionSource',{name:policy.name,date:policy.checked});
-  const seen=candidates.map(host=>[host,states.get(host)]).filter(([,record])=>record?.ip && !record.busy);
-  void Promise.all(seen.map(async ([host,record])=>placeable(record.country) ? {country:record.country,host} :
-    {country:(await inlineProfile(record.ip))?.countryCode})).then(found=>{
+  const byIp=new Map();
+  for (const host of candidates) {
+    const record=states.get(host);
+    if (!record?.ip || record.busy) continue;
+    const exit=byIp.get(record.ip) || {ip:record.ip,hosts:[]};
+    if (!exit.edge && placeable(record.country)) exit.edge=record.country;
+    exit.hosts.push(host);
+    byIp.set(record.ip,exit);
+  }
+  const exits=[...byIp.values()];
+  const draw=pending=>{
     if (generation!==assessmentGeneration) return;
-    const {state,rows}=regionSupport(policy,found.map(item=>item.country).filter(Boolean));
-    const name=profiles[service].name;
-    const countries=regionCountries(state,rows);
-    const summary=regionSummaryKey(policy,state);
-    box.dataset.state=state;
-    const nodes=[element('p',t(summary,{service:name,countries}),'region-support-summary')];
-    if (rows.length>1) {
-      const list=element('ul',undefined,'region-support-rows');
-      list.append(...rows.map(row=>element('li',countryLabel(row.country)+' · '+t('regionRow_'+row.state))));
-      nodes.push(list);
+    const {state,groups}=exitRegions(policy,exits);
+    box.dataset.state=pending && state==='unknown' ? '' : state;
+    const nodes=[element('p',pending && state==='unknown' ? t('loading') :
+      t(regionSummaryKey(policy,state),{service:profiles[service].name,countries:regionCountries(state,groups)}),'region-support-summary')];
+    if (groups.length) {
+      const table=element('table',undefined,'region-exits');
+      const head=element('tr');
+      head.append(...['regionColumnIp','regionColumnEdge','regionColumnIpdb','regionColumnList'].map(key=>element('th',t(key))));
+      const thead=element('thead');
+      thead.append(head);
+      const body=element('tbody');
+      for (const group of groups) {
+        const row=element('tr');
+        row.dataset.state=group.state;
+        const ips=element('td',group.ips[0]+(group.ips.length>1 ? ' '+t('regionMoreIps',{n:group.ips.length-1}) : ''),'mono');
+        const ipdb=group.ipdb ? countryLabel(group.ipdb) : pending && group.ips.some(ip=>exits.indexOf(byIp.get(ip))<regionLookupLimit) ?
+          t('loading') : '—';
+        const verdict=t('regionRow_'+group.state)+(group.state==='territory' ? ' · '+countryLabel(group.via) : '');
+        row.append(ips,element('td',group.edge ? countryLabel(group.edge) : '—'),element('td',ipdb),element('td',verdict));
+        body.append(row);
+      }
+      table.append(thead,body);
+      const scroll=element('div',undefined,'matrix-scroll');
+      scroll.append(table);
+      nodes.push(scroll);
     }
-    for (const row of rows.filter(row=>row.state==='territory')) {
-      nodes.push(element('p',t('regionTerritory',{country:countryLabel(row.country),owner:countryLabel(row.via)})));
+    for (const group of groups.filter(group=>group.conflict)) {
+      nodes.push(element('p',t('regionConflict',{ip:group.ips[0],edge:countryLabel(group.edge),ipdb:countryLabel(group.ipdb),
+        verdict:t('regionRow_'+group.ipdbState)}),'region-support-conflict'));
     }
-    const hosts=[...new Set(found.filter(item=>item.host).map(item=>item.host))];
-    if (rows.length) nodes.push(element('small',hosts.length===found.length ? t('regionFromCloudflare',{hosts:hosts.slice(0,3).join('、')}) :
-      hosts.length ? t('regionFromBoth',{hosts:hosts.slice(0,3).join('、')}) : t('regionFromIpdb')));
+    for (const group of groups.filter(group=>group.state==='territory')) {
+      nodes.push(element('p',t('regionTerritory',{country:countryLabel(group.country),owner:countryLabel(group.via)})));
+    }
+    const hosts=[...new Set(exits.filter(exit=>exit.edge).flatMap(exit=>exit.hosts))];
+    if (groups.length) nodes.push(element('small',t('regionMethod',{hosts:hosts.slice(0,3).join('、') || '—'})));
     nodes.push(element('small',t(policy.caveat)));
     $('regionSupportBody').replaceChildren(...nodes);
-  });
+  };
+  draw(true);
+  void Promise.all(exits.slice(0,regionLookupLimit).map(exit=>geoInfo(exit.ip).then(geo=>{
+    if (geo?.countries?.length===1) exit.ipdb=geo.countries[0];
+  }).catch(()=>{}))).then(()=>draw(false));
 }
 
 function renderServiceAvailability(service) {

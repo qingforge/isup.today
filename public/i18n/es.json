@@ -1862,9 +1862,6 @@
   "regionRow_restricted": "restringido",
   "regionRow_clear": "no restringido",
   "regionRow_unknown": "país desconocido",
-  "regionFromCloudflare": "País según Cloudflare para tus solicitudes a {hosts} (loc en /cdn-cgi/trace).",
-  "regionFromBoth": "País según Cloudflare para tus solicitudes a {hosts}; las demás salidas, según la base de datos IP.",
-  "regionFromIpdb": "País según la base de datos IP para la dirección de salida.",
   "regionCaveatAnthropic": "Anthropic se guía por dónde está físicamente el usuario y por la organización a la que pertenece; la salida es lo único que una página web puede ver.",
   "regionCaveatOpenai": "OpenAI se guía por el lugar desde el que accedes e indica que acceder fuera de la lista puede bloquear o suspender la cuenta.",
   "regionCaveatGoogle": "Google también comprueba el país asociado a tu cuenta de Google (visible en sus Condiciones del servicio), que esta página no puede leer.",
@@ -1873,5 +1870,12 @@
   "regionBadge_regionOutside": "Fuera de la lista",
   "regionBadge_regionClear": "Sin restricción",
   "regionBadge_regionRestricted": "Región restringida",
-  "regionBadge_regionPartial": "Solo algunas regiones"
+  "regionBadge_regionPartial": "Solo algunas regiones",
+  "regionColumnIp": "IP de salida",
+  "regionColumnEdge": "Ubicación en el servicio",
+  "regionColumnIpdb": "Base de datos IP",
+  "regionColumnList": "Lista oficial",
+  "regionMoreIps": "y {n} más",
+  "regionConflict": "El servicio ubica {ip} en {edge} y la base de datos IP en {ipdb} ({verdict}). El servicio se guía por su propia ubicación, así que aquí decide la del servicio.",
+  "regionMethod": "Cada IP es la que vieron los propios hosts del servicio ({hosts}); la ubicación en el servicio es el loc de Cloudflare en /cdn-cgi/trace, y la base de datos IP la sustituye cuando falta."
 }

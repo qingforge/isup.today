@@ -70,3 +70,26 @@ export function regionSupport(policy, countries) {
     known.some(row=>row.state === 'partial') ? 'partial' : 'covered';
   return {state,rows};
 }
+
+// Each exit IP a service saw, placed twice: by Cloudflare at the service's own edge (`edge`, trace loc), which is the
+// placement the service itself acts on, and by the site's IP database (`ipdb`). The edge decides when it placed the IP;
+// the database stands in when it did not. IPs placed alike are grouped, so a rotating pool reads as one line, and a
+// group whose database country would read differently against the list is flagged without overriding the edge.
+export function exitRegions(policy, exits) {
+  const groups = new Map();
+  for (const {ip, edge, ipdb} of exits) {
+    const at = placeable(edge) ? edge : undefined, db = placeable(ipdb) ? ipdb : undefined;
+    const key = (at || '') + '|' + (db || '');
+    if (!groups.has(key)) {
+      const country = at || db;
+      const decided = countryPolicy(policy, country);
+      const other = at && db && db !== at ? countryPolicy(policy, db) : undefined;
+      groups.set(key, {edge:at, ipdb:db, country, from:at ? 'edge' : db ? 'ipdb' : undefined, ...decided, ips:[],
+        conflict:Boolean(other && other.state !== decided.state), ipdbState:other?.state});
+    }
+    if (!groups.get(key).ips.includes(ip)) groups.get(key).ips.push(ip);
+  }
+  const list = [...groups.values()].sort((a, b)=>b.ips.length - a.ips.length);
+  const {state} = regionSupport(policy, list.flatMap(group=>group.country ? [group.country] : []));
+  return {state, groups:list};
+}

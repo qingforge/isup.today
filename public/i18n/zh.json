@@ -1849,9 +1849,6 @@
   "regionRow_restricted": "受限",
   "regionRow_clear": "不受限",
   "regionRow_unknown": "国家无法确定",
-  "regionFromCloudflare": "国家来自 Cloudflare 对你访问 {hosts} 的定位（/cdn-cgi/trace 的 loc）。",
-  "regionFromBoth": "国家来自 Cloudflare 对你访问 {hosts} 的定位；其余出口按 IP 数据库定位。",
-  "regionFromIpdb": "国家来自 IP 数据库对出口地址的定位。",
   "regionCaveatAnthropic": "Anthropic 按使用者实际所在地和所属机构判断，出口地区只是网页能看到的一项。",
   "regionCaveatOpenai": "OpenAI 按访问所在地判断，并说明在名单外访问可能导致账号被封禁或停用。",
   "regionCaveatGoogle": "Google 还会核对 Google 账号关联的国家（见 Google 服务条款页面），本页无法读取。",
@@ -1860,5 +1857,12 @@
   "regionBadge_regionOutside": "不在支持名单",
   "regionBadge_regionClear": "不在受限名单",
   "regionBadge_regionRestricted": "在受限名单",
-  "regionBadge_regionPartial": "仅部分地区"
+  "regionBadge_regionPartial": "仅部分地区",
+  "regionColumnIp": "出口 IP",
+  "regionColumnEdge": "服务入口定位",
+  "regionColumnIpdb": "IP 数据库定位",
+  "regionColumnList": "官方名单",
+  "regionMoreIps": "等 {n} 个",
+  "regionConflict": "服务入口把 {ip} 定位在 {edge}，IP 数据库定位在 {ipdb}（{verdict}）。服务按自己的定位判断，这里以入口为准。",
+  "regionMethod": "每个 IP 都是服务自己的主机看到的出口（{hosts}）；入口定位取 Cloudflare 在 /cdn-cgi/trace 中的 loc，入口没给出时改用 IP 数据库。"
 }
