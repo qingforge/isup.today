@@ -228,3 +228,30 @@ test('one exit IP the IP database places outside the list is enough, even when t
   await page.click('#runOverview');
   await expect(page.locator('tr[data-service=chatgpt] .region-badge')).toHaveText('不在支持名单', {timeout: 30000});
 });
+
+test('a large rotating pool with slow database answers settles without hanging the page', async ({page}) => {
+  await mockApis(page);
+  // Every request leaves from a new address, as a rotating pool does, and each database answer takes a while.
+  let n = 0;
+  await page.route(/\/cdn-cgi\/trace/, route => {
+    const host = new URL(route.request().url()).hostname;
+    route.fulfill({status: 200, headers: {'access-control-allow-origin': '*'},
+      body: `fl=1\nh=${host}\nip=160.79.106.${10 + (n++ % 40)}\nts=1\nvisit_scheme=https\nuag=x\ncolo=IAD\nhttp=http/2\nloc=US\ntls=TLSv1.3\nsni=plaintext\nwarp=off\n`});
+  });
+  await page.route('**/api/ip/bulk', async route => {
+    const {ips} = route.request().postDataJSON();
+    await new Promise(resolve => setTimeout(resolve, 400));
+    await route.fulfill({json: {build: {version: 'test'}, results: Object.fromEntries(ips.map(ip => [ip, {ip, registry: null, network: null,
+      geo: {cc: 'US'}, routing: {prefix: '160.79.106.0/24', origins: [{asn: 64500, org: 'Example', type: 'hosting'}]}}]))}});
+  });
+  await page.goto('/check/claude');
+  await page.click('#runAll');
+  const card = page.locator('#serviceRegionSupport');
+  await expect(card).toHaveAttribute('data-state', 'covered', {timeout: 60000});
+  await expect(card.locator('#regionSupportBody')).not.toContainText('查询中', {timeout: 60000});
+  await expect(card.locator('.region-exits tbody tr').first()).toContainText('美国（US）');
+  // The page still answers promptly.
+  const started = Date.now();
+  await page.evaluate(() => document.title);
+  expect(Date.now() - started).toBeLessThan(2000);
+});

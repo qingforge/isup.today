@@ -302,6 +302,21 @@ const regionDeciding={covered:['listed','territory','clear'],outside:['unlisted'
 const regionCountries=(state,rows)=>[...new Set(rows.filter(row=>regionDeciding[state]?.includes(row.state))
   .map(row=>row.country))].map(countryLabel).join('、');
 const regionResolved=new Map();
+// One database lookup per IP, and one redraw of every badge per burst of answers. Redrawing from each answer, and
+// asking again on each redraw, multiplied the callbacks with every IP in a rotating pool until the tab hung.
+const regionRequested=new Set();
+let regionBadgeRedraw=null;
+function requestRegionPlacement(ip) {
+  if (regionRequested.has(ip)) return;
+  regionRequested.add(ip);
+  void ipdbCountry(ip).then(country=>{
+    regionResolved.set(ip,country);
+    regionBadgeRedraw??=setTimeout(()=>{
+      regionBadgeRedraw=null;
+      for (const card of serviceCards.values()) showRegionBadge(card.regionBadge,card.hosts[0].profile,card.hosts.map(host=>host.host));
+    },150);
+  });
+}
 // Declared here, before the first render reaches them. Every exit IP should be placed by both sources, so the cap only
 // guards against runaway pools: 60 IPs are six batched /api/ip/bulk requests, well inside its 30-a-minute limit.
 const regionLookupLimit=60;
@@ -312,10 +327,7 @@ function showRegionBadge(badge,service,hosts) {
   const exits=regionExits(hosts);
   for (const exit of exits.slice(0,regionLookupLimit)) {
     if (regionResolved.has(exit.ip)) exit.ipdb=regionResolved.get(exit.ip);
-    else void ipdbCountry(exit.ip).then(country=>{
-      regionResolved.set(exit.ip,country);
-      showRegionBadge(badge,service,hosts);
-    });
+    else requestRegionPlacement(exit.ip);
   }
   const result=exitRegions(policy,exits);
   badge.hidden=result.state==='unknown';
