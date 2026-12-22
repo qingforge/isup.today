@@ -1883,5 +1883,8 @@
   "regionByIpdb": "by the IP database",
   "regionFactor": "Exit IPs in supported regions",
   "scoreRegionZero": "{n} exit IP(s) are placed outside the service's supported regions, so the score is 0.",
-  "fix_region": "Route this service through an exit in a supported region, then check again: every exit IP must be placed inside the list by both the service edge and the IP database."
+  "fix_region": "Route this service through an exit in a supported region, then check again: every exit IP must be placed inside the list by both the service edge and the IP database.",
+  "regionIpdbPending": "Looking up…",
+  "regionIpdbWaiting": "The IP database is still placing the exit IPs; the verdict can still change.",
+  "regionUnchecked": "{n} more IP(s) are over the lookup limit and were placed by the service edge only."
 }

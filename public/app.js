@@ -302,8 +302,9 @@ const regionDeciding={covered:['listed','territory','clear'],outside:['unlisted'
 const regionCountries=(state,rows)=>[...new Set(rows.filter(row=>regionDeciding[state]?.includes(row.state))
   .map(row=>row.country))].map(countryLabel).join('、');
 const regionResolved=new Map();
-// Declared here, before the first render reaches them: the per-service IP database lookups, at most 20 IPs a service.
-const regionLookupLimit=20;
+// Declared here, before the first render reaches them. Every exit IP should be placed by both sources, so the cap only
+// guards against runaway pools: 60 IPs are six batched /api/ip/bulk requests, well inside its 30-a-minute limit.
+const regionLookupLimit=60;
 const regionIpdb=new Map();
 function showRegionBadge(badge,service,hosts) {
   const policy=regionPolicies[servicePolicies[service]];
@@ -592,7 +593,8 @@ function renderRegionSupport(service,candidates,generation,onVerdict) {
     const {state,groups}=result;
     const waiting=pending && state==='unknown';
     box.dataset.state=waiting ? '' : state;
-    const nodes=[element('p',waiting ? t('loading') : regionSummary(policy,service,result),'region-support-summary')];
+    const nodes=[element('p',waiting ? t('regionIpdbPending') : regionSummary(policy,service,result),'region-support-summary')];
+    if (pending && !waiting && state!=='outside') nodes.push(element('small',t('regionIpdbWaiting')));
     if (groups.length) {
       const table=element('table',undefined,'region-exits');
       const head=element('tr');
@@ -604,7 +606,7 @@ function renderRegionSupport(service,candidates,generation,onVerdict) {
         const row=element('tr');
         row.dataset.state=group.outside ? 'unlisted' : group.state;
         const ips=element('td',group.ips[0]+(group.ips.length>1 ? ' '+t('regionMoreIps',{n:group.ips.length-1}) : ''),'mono');
-        const ipdb=group.ipdb ? countryLabel(group.ipdb) : pending && group.ips.some(ip=>lookedUp.has(ip)) ? t('loading') : '—';
+        const ipdb=group.ipdb ? countryLabel(group.ipdb) : pending && group.ips.some(ip=>lookedUp.has(ip)) ? t('regionIpdbPending') : '—';
         const verdict=group.outside && !['unlisted','restricted'].includes(group.state) ?
           t('regionRow_'+group.ipdbState)+' · '+t('regionByIpdb') :
           t('regionRow_'+group.state)+(group.state==='territory' ? ' · '+countryLabel(group.via) : '');
@@ -616,6 +618,7 @@ function renderRegionSupport(service,candidates,generation,onVerdict) {
       scroll.append(table);
       nodes.push(scroll);
     }
+    if (exits.length>lookedUp.size) nodes.push(element('p',t('regionUnchecked',{n:exits.length-lookedUp.size}),'region-support-conflict'));
     for (const group of groups.filter(group=>group.conflict)) {
       nodes.push(element('p',t('regionConflict',{ip:group.ips[0],edge:countryLabel(group.edge),ipdb:countryLabel(group.ipdb),
         edgeVerdict:t('regionRow_'+group.state),ipdbVerdict:t('regionRow_'+group.ipdbState)}),'region-support-conflict'));
@@ -627,7 +630,8 @@ function renderRegionSupport(service,candidates,generation,onVerdict) {
     if (groups.length) nodes.push(element('small',t('regionMethod',{hosts:hosts.slice(0,3).join('、') || '—'})));
     nodes.push(element('small',t(policy.caveat)));
     $('regionSupportBody').replaceChildren(...nodes);
-    if (!waiting) onVerdict?.({state,ips:new Set(result.outside.map(item=>item.ip)).size,source:policy.name});
+    // Outside is final as soon as one IP is placed outside; anything else waits for every database placement.
+    if (state==='outside' || !pending) onVerdict?.({state,ips:new Set(result.outside.map(item=>item.ip)).size,source:policy.name});
   };
   draw(true);
   void Promise.all(exits.filter(exit=>lookedUp.has(exit.ip)).map(exit=>ipdbCountry(exit.ip).then(country=>{ exit.ipdb=country; })))

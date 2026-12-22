@@ -1883,5 +1883,8 @@
   "regionByIpdb": "según la base de datos IP",
   "regionFactor": "IP de salida en regiones admitidas",
   "scoreRegionZero": "{n} IP de salida están fuera de las regiones admitidas del servicio, así que la puntuación es 0.",
-  "fix_region": "Enruta este servicio por una salida en una región admitida y vuelve a comprobar: cada IP de salida debe quedar dentro de la lista tanto para el servicio como para la base de datos IP."
+  "fix_region": "Enruta este servicio por una salida en una región admitida y vuelve a comprobar: cada IP de salida debe quedar dentro de la lista tanto para el servicio como para la base de datos IP.",
+  "regionIpdbPending": "Consultando…",
+  "regionIpdbWaiting": "La base de datos IP todavía está ubicando las IP de salida; el resultado aún puede cambiar.",
+  "regionUnchecked": "Otras {n} IP superan el límite de consultas y solo se ubicaron según el servicio."
 }

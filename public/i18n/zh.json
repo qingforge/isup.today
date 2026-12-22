@@ -1870,5 +1870,8 @@
   "regionByIpdb": "按 IP 数据库",
   "regionFactor": "出口 IP 位于支持地区",
   "scoreRegionZero": "有 {n} 个出口 IP 被定位在服务支持地区之外，评分为 0。",
-  "fix_region": "让该服务改走位于支持地区的出口后重新检测：每个出口 IP 的服务入口定位和 IP 数据库定位都要在名单内。"
+  "fix_region": "让该服务改走位于支持地区的出口后重新检测：每个出口 IP 的服务入口定位和 IP 数据库定位都要在名单内。",
+  "regionIpdbPending": "查询中…",
+  "regionIpdbWaiting": "IP 数据库仍在定位出口 IP，结论可能还会变化。",
+  "regionUnchecked": "另有 {n} 个 IP 超出查询上限，只按服务入口定位判断。"
 }
