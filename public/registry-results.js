@@ -1,13 +1,8 @@
+import {element as node} from './dom.js';
 import {viewHref} from './routes.js';
 import {t,formatTime} from './shell.js';
 import maps from './map-paths.js';
 
-function node(tag,text,className) {
-  const value=document.createElement(tag);
-  if (text!=null) value.textContent=text;
-  if (className) value.className=className;
-  return value;
-}
 const unknown=()=>t('scoreUnknown');
 
 function rows(items) {

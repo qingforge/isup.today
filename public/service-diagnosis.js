@@ -26,7 +26,7 @@ export function diagnosisTargets(profile) {
     .map(([key,target])=>({key,host:target.host}));
 }
 
-// What this browser saw for the service's hosts (app.js `states`, one record per host).
+// What this browser saw for the service's hosts (check-state.js `states`, one record per host).
 function browserSummary(records) {
   const checked = records.filter(record=>record && !record.busy && (record.ip || record.message));
   const answered = checked.filter(record=>record.ip).length;

@@ -1,21 +1,15 @@
+import {byId,element} from './dom.js';
 import {assessmentDeductions} from './egress-assessment.js';
 import {formatTime,t} from './shell.js';
 import {cloudName} from './registry.js';
 
 const sourceRows = new Map();
-const byId=id=>document.getElementById(id);
 let cloudHealth;
 let health;
 let lastCheck=0;
 let healthRequest;
 const supportedChannels={webhook:'Webhook',email:'watchEmail',telegram:'Telegram',push:'aboutHealthPush'};
 
-function element(tag, content, className) {
-  const node=document.createElement(tag);
-  node.textContent=content;
-  if (className) node.className=className;
-  return node;
-}
 
 function descriptionRows(id,entries) {
   const rows=entries.map(([label,detail,tone])=>{

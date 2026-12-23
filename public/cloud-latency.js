@@ -1,23 +1,17 @@
 // /me/cloud: latency from this browser to cloud regions, measured on demand against the regional endpoints in
 // cloud-endpoints.js. Nothing goes through this site and nothing is kept: the requests go from the browser straight
 // to each provider, and the results live only on the page.
+import {byId as $,element as node} from './dom.js';
 import {t} from './shell.js';
 import {route} from './routes.js';
 import {onRoute} from './navigation.js';
 import {cloudName} from './registry.js';
 import {cloudEndpoints,cloudLatencyPlan,fastest,rankLatencies,requestsPerRun} from './cloud-endpoints.js';
 
-const $=id=>document.getElementById(id);
 let controller=null;
 let results=[];
 let state='idle';
 
-function node(tag,text,className) {
-  const value=document.createElement(tag);
-  if (text!=null) value.textContent=text;
-  if (className) value.className=className;
-  return value;
-}
 
 // One request's time. A no-cors request reveals no status, only that an answer came back; any answer will do.
 async function timed(url,signal) {

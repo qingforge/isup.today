@@ -11,6 +11,7 @@ import {portGroups,portScanId} from './port-groups.js';
 import {scanMetrics,scanRecordMatches,scanResults} from './scan-results.js';
 import {renderAddressTool} from './address-tools.js';
 import {lookupReach} from './reach-tool.js';
+import {mountIpOwnership} from './ip-ownership.js';
 const $ = id => document.getElementById(id);
 const modes = {
   ip: ['ipOwnership','ipOwnershipHelp'],
@@ -128,6 +129,7 @@ function selectTool() {
   const next = page === 'tools' ? (Object.hasOwn(modes, slug) ? slug : 'ip') : null;
   const target = params.get('target');
   const scope = params.get('scope');
+  const loadedNow = mode === undefined;
   if (next === mode && params.toString() === selectedParams) return;
   selectedParams=params.toString();
   active?.abort();
@@ -138,7 +140,8 @@ function selectTool() {
   mode = next;
   $('toolsView').classList.toggle('scan-view',mode==='scan');
   if (!mode) {renderAddressTool(null,params);updateCooldown();return;}
-  $(mode==='ip'?'lookupAddress':'toolTarget').value=target || '';
+  // Keep what was typed while this module was still loading.
+  if (target || !loadedNow) $(mode==='ip'?'lookupAddress':'toolTarget').value=target || '';
   const registry=registryModes.has(mode);
   const remote=remoteModes.has(mode);
   $('toolsView').classList.toggle('registry-view',registry || remote || ['dns','ip','asn'].includes(mode) || panelModes.has(mode));
@@ -587,3 +590,4 @@ document.addEventListener('isup-settings',()=>{
   }
 });
 selectTool();
+mountIpOwnership();

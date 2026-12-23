@@ -1,10 +1,10 @@
+import {byId,element as node} from './dom.js';
 import {incidentPath} from './incident-path.js';
 import {formatTime,t} from './shell.js';
 import {route,viewHref} from './routes.js';
 import {onRoute} from './navigation.js';
 import {prepareShare,serviceNames,shareId,sharedTools} from './share-model.js';
 
-const byId=id=>document.getElementById(id);
 const dialog=byId('shareDialog');
 const copy=byId('shareCopy');
 const address=byId('shareUrl');
@@ -18,12 +18,6 @@ let loadedKey;
 let loading;
 let loadedReport;
 
-function node(tag,value,className) {
-  const element=document.createElement(tag);
-  if (value!==undefined && value!==null) element.textContent=value;
-  if (className) element.className=className;
-  return element;
-}
 function title(report) {
   if (report.kind==='incident') return report.title;
   if (report.kind==='egress') return t('shareServiceTitle',{name:serviceNames[report.service]});

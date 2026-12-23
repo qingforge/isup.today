@@ -1,3 +1,4 @@
+import {byId as $,element as node} from './dom.js';
 import {cloudName,regionName,subRegionParent,subRegionsOf} from './registry.js';
 import {incidentPath} from './incident-path.js';
 import {formatTime,isFollowed,t,timeZonePreference,toggleFollow} from './shell.js';
@@ -8,7 +9,6 @@ import {vendors,watchRegions} from './watch-targets.js';
 import {vendorColors,regionColors} from './incident-trends.js';
 import {areas} from './region-classification.js';
 
-const $=id=>document.getElementById(id);
 const day=86400000;
 let region;
 // A sub-region of `region` (public/registry.js subRegions) narrowing the page, or null for the whole region.
@@ -19,12 +19,6 @@ let state='waiting';
 let lastRequest=0;
 let controller;
 
-function node(tag,content,className) {
-  const el=document.createElement(tag);
-  if (content!==null && content!==undefined) el.textContent=content;
-  if (className) el.className=className;
-  return el;
-}
 function label(id) {
   if (subRegionParent(id)) return regionName(id,document.documentElement.lang);
   return t(watchRegions[id]?.[0] || (id==='global'?'regionGlobalOnly':'regionUnspecified'));
@@ -289,5 +283,7 @@ document.addEventListener('isup-cloud-data',event=>{
   current=new Map(event.detail.map(source=>[source.id,source]));
   render();
 });
+// dashboard.js announced the sources before this section was loaded; ask it to repeat them.
+document.dispatchEvent(new CustomEvent('isup-cloud-data-request'));
 setInterval(refresh,60000);
 navigate();

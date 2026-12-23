@@ -1,5 +1,6 @@
 // Two address tools that need no probe: the subnet calculator (in the browser, nothing sent) and bulk IP lookup
 // (the site's IP database, ten addresses a request, not logged or stored). toolbox.js shows the panel for its mode.
+import {byId as $,element as node} from './dom.js';
 import {viewHref} from './routes.js';
 import {setAddress} from './navigation.js';
 import {t} from './shell.js';
@@ -7,13 +8,6 @@ import {publicAddress} from './ip-address.js';
 import {describePrefix,parsePrefix,prefixContains,splitPrefix} from './cidr.js';
 import {batches,bulkCsv,bulkLimit,bulkRow,parseAddressList} from './bulk-ip.js';
 
-const $=id=>document.getElementById(id);
-function node(tag,text,className) {
-  const value=document.createElement(tag);
-  if (text!=null) value.textContent=text;
-  if (className) value.className=className;
-  return value;
-}
 const number=value=>BigInt(value).toLocaleString(document.documentElement.lang);
 function rows(items) {
   const list=node('dl',null,'registry-rows');

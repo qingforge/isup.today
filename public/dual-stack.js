@@ -1,6 +1,6 @@
 // IPv4 and IPv6 egress side by side (/me): whether both leave through the same network, and the split that matters
 // most, one through a hosting/VPN-type network and the other through an access network. Pure and DOM-free
-// (test/unit/dual-stack.test.mjs). Input: what app.js inlineProfile() returns for each address.
+// (test/unit/dual-stack.test.mjs). Input: what ip-lookup.js inlineProfile() returns for each address.
 
 const asnList=info=>(info?.asns || []).filter(item=>/^AS\d+$/.test(item));
 

@@ -37,8 +37,10 @@ If you change `pipeline/` (the IP database builder, Rust), also run `cargo test`
 
 Steps that are easy to miss:
 
-- After any change under `public/`, run `npm run check:assets -- --fix`. It updates the service worker's cache name and
-  `modulepreload` tags; `npm run check` fails until you do.
+- After any change under `public/`, run `npm run check:assets -- --fix`. It updates the service worker's cache name, the
+  `modulepreload` tags and `public/section-modules.js`; `npm run check` fails until you do.
+- Code only one group of pages needs is loaded with that group (`sectionsOf` in `public/routes.js`, `public/sections.js`),
+  not from `index.html`.
 - Every string goes into all three of `public/i18n/en.json`, `zh.json` and `es.json` with the same keys. If you cannot
   translate, copy the English and say so in the PR.
 - A new page needs both `public/routes.js` (client) and `worker/pages.mjs` (server, sitemap).

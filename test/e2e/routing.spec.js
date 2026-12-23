@@ -113,3 +113,49 @@ test('links from before pages had paths open the same page under its path', asyn
   await expect(page).toHaveURL(/\/status\/incidents\?vendor=aws$/);
   await expect(page.locator('#incidentsView')).toBeVisible();
 });
+
+test('a page loads its own modules only, and the next page brings the rest', async ({page}) => {
+  await mockApis(page);
+  const modules = new Set();
+  page.on('request', request => modules.add(new URL(request.url()).pathname));
+  await page.goto('/?lang=en');
+  await expect(page.locator('#activeOutages')).toBeVisible();
+  await expect.poll(() => modules.has('/provider-votes.js')).toBe(true);
+  expect([...modules].filter(path => ['/check.js', '/toolbox.js', '/region-detail.js', '/speed.js'].includes(path))).toEqual([]);
+  await page.evaluate(() => { window.samePage = true; });
+  await page.locator('.site-header a[href^="/tools"]').first().evaluate(link => link.click());
+  await expect(page.locator('#toolsView')).toBeVisible();
+  await expect.poll(() => modules.has('/toolbox.js')).toBe(true);
+  expect(modules.has('/check.js')).toBe(false);
+  expect(await page.evaluate(() => window.samePage)).toBe(true);
+});
+
+test('a page whose modules no longer match the server reloads once', async ({page}) => {
+  await mockApis(page);
+  await page.goto('/watch?lang=en');
+  await expect(page.locator('#watchView')).toBeVisible();
+  let failures = 0;
+  await page.route('**/toolbox.js', route => failures++ ? route.continue() : route.fulfill({contentType: 'text/javascript', body: 'import {gone} from "./shell.js";'}));
+  await page.locator('.site-header a[href^="/tools"]').first().evaluate(link => link.click());
+  await expect.poll(() => failures).toBeGreaterThan(1);
+  await expect(page.locator('#toolsView')).toBeVisible();
+  await expect(page.locator('#lookupAddress')).toBeVisible();
+});
+
+test('what is typed and submitted before a tool has loaded runs once it has, and never reaches the server', async ({page}) => {
+  await mockApis(page);
+  const pages = [];
+  page.on('request', request => { if (request.isNavigationRequest()) pages.push(request.url()); });
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await page.route('**/toolbox.js', async route => { await held; await route.continue(); });
+  await page.goto('/tools/ip?lang=en', {waitUntil: 'commit'});
+  await page.locator('html:not([data-hydrating])').waitFor({state: 'attached'});
+  await page.locator('#lookupAddress').fill('192.168.1.1');
+  await page.locator('#lookupAddress').press('Enter');
+  await expect(page.locator('#measureStatus')).toHaveText('');
+  release();
+  await expect(page.locator('#lookupAddress')).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.locator('#lookupAddress')).toHaveValue('192.168.1.1');
+  expect(pages).toHaveLength(1);
+});

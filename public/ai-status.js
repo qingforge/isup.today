@@ -1,3 +1,4 @@
+import {byId as $,element as node} from './dom.js';
 import {cloudName,listSeparator,localName} from './registry.js';
 import {route,viewHref} from './routes.js';
 import {onRoute,setAddress} from './navigation.js';
@@ -8,7 +9,6 @@ import {vendorMark} from './logos.js';
 import {probeOnlyCatalog,reachRegions,reachTargets,serviceCatalog,serviceCategories,serviceHref,serviceNames as names} from './service-catalog.js';
 import {diagnosisRows,reachOverview} from './service-diagnosis.js';
 
-const $ = id=>document.getElementById(id);
 const healthy = new Set(['none','noReports']);
 const stateKeys = {none:'aiOperational',minor:'aiMinor',major:'aiMajor',critical:'aiCritical',maintenance:'aiMaintenance',reported:'aiMinor',noReports:'aiOperational',
   operational:'aiOperational',degraded_performance:'aiMinor',partial_outage:'aiMajor',major_outage:'aiCritical',under_maintenance:'aiMaintenance'};
@@ -16,7 +16,7 @@ let sources;
 let probeOnly;
 let reach;
 let upstream;
-// This browser's checks of the open service's hosts, from app.js (`isup-browser-checks`).
+// This browser's checks of the open service's hosts, from check.js (`isup-browser-checks`).
 let browserChecks = {service:null,records:[]};
 let request;
 let lastRequest = 0;
@@ -24,12 +24,6 @@ let lastRequest = 0;
 // when a service is opened or a service check page shows its components.
 let detailed = false;
 
-function node(tag,text,className) {
-  const element = document.createElement(tag);
-  if (text) element.textContent = text;
-  if (className) element.className = className;
-  return element;
-}
 function providerText(tag,text,className) {
   const element=node(tag,text,className);
   if (text) {
@@ -626,7 +620,7 @@ document.addEventListener('isup-browser-checks',event=>{
   const {source,status} = officialStatus(profile);
   renderDiagnosis(service,profile,source,status);
 });
-// app.js ran first; ask it for the checks it already has.
+// check.js may have loaded first; ask it for the checks it already has.
 document.dispatchEvent(new CustomEvent('isup-browser-checks-request'));
 function render() {
   if (sources) document.dispatchEvent(new CustomEvent('isup-ai-data',{detail:[...sources.values()]}));

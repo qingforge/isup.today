@@ -524,7 +524,6 @@ function updatePreference(key,value) {
   }
   save(settingsKey,settings);
   applySettings();
-requestAnimationFrame(() => document.documentElement.removeAttribute('data-hydrating'));
 }
 $('settings').addEventListener('change',event=>{
   const input = event.target;
@@ -542,6 +541,7 @@ $('openSettings').onclick = ()=>{
   $('settings').showModal();
   $('settings').querySelector('input:checked')?.focus();
 };
+$('info').onclick = $('footerPrivacy').onclick = ()=>$('guide').showModal();
 $('openSearch').onclick = $('footerSearch').onclick = openSearch;
 function showStatusPopover(open) {
   $('statusPopover').hidden = !open;
@@ -595,4 +595,3 @@ onRoute(()=>{closeDialogsOnNavigate();renderNav();});
 const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K';
 for (const label of document.querySelectorAll('[data-shortcut]')) label.textContent = shortcut;
 applySettings();
-requestAnimationFrame(() => document.documentElement.removeAttribute('data-hydrating'));

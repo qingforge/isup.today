@@ -59,6 +59,18 @@ export function canonicalHref(at = location) {
   return viewHref(parts.join('/'), params);
 }
 
+// The modules beyond the shared ones that a page needs (sections.js loads them, worker/pages.mjs preloads them).
+export function sectionsOf([page, pane]) {
+  switch (page) {
+    case 'cloud': return ['provider-votes.js'];
+    case 'region': return ['region-detail.js'];
+    case 'network': case 'split': return ['check.js'];
+    case 'mine': return pane === 'speed' ? ['check.js', 'speed.js'] : ['check.js'];
+    case 'tools': return ['toolbox.js'];
+    default: return [];
+  }
+}
+
 export function route(at = location) {
   const hash = at.hash.slice(1);
   const older = olderRoute(hash);

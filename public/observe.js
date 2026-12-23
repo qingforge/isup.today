@@ -1,3 +1,4 @@
+import {byId as $,element as node} from './dom.js';
 import {cloudName} from './registry.js';
 import {incidentPath} from './incident-path.js';
 import {formatTime,t} from './shell.js';
@@ -5,17 +6,10 @@ import {route,viewHref} from './routes.js';
 import {onRoute} from './navigation.js';
 import {watchRegions} from './watch-targets.js';
 
-const $=id=>document.getElementById(id);
 let snapshot;
 let request;
 let lastRequest=0;
 
-function node(tag,text,className) {
-  const el=document.createElement(tag);
-  if (text!==undefined && text!==null) el.textContent=text;
-  if (className) el.className=className;
-  return el;
-}
 function statusLabel(data) {
   if (!data) return t(request?'loading':'observeState_unavailable');
   if (data.state!=='fresh') return t('observeState_'+data.state);

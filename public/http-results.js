@@ -1,3 +1,4 @@
+import {element as node} from './dom.js';
 import {formatTime,t} from './shell.js';
 import {httpTarget} from './http-target.js';
 
@@ -6,12 +7,6 @@ export const httpStepLimit=4;
 const redirects=new Set([301,302,303,307,308]);
 const mainHeaders=['server','content-type','cache-control','cf-ray','alt-svc','strict-transport-security','content-encoding','location'];
 
-function node(tag,content,className) {
-  const element=document.createElement(tag);
-  if (content!==null && content!==undefined) element.textContent=content;
-  if (className) element.className=className;
-  return element;
-}
 const isTime=value=>Number.isFinite(value) && value>=0;
 const ms=value=>isTime(value)?value+' ms':'—';
 const date=value=>Number.isFinite(Date.parse(value))?formatTime(value,{dateStyle:'medium'}):'—';

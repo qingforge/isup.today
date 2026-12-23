@@ -6,6 +6,8 @@ import {serviceProfiles} from '../public/service-profiles.js';
 import {regionIds} from '../public/region-history.js';
 import {baseLanguage,defaultLanguage,languageIds,languageOf,languages,localName,siteRegions,subRegionParent,subRegions} from '../public/registry.js';
 import {incidentIdFromPath,incidentPath} from '../public/incident-path.js';
+import {route,sectionsOf} from '../public/routes.js';
+import {sectionModules} from '../public/section-modules.js';
 import {message} from './messages.mjs';
 import {defaultOrigin,siteOrigin} from './site.mjs';
 
@@ -187,6 +189,12 @@ export function headTags({title, description, canonical, locale, indexable, imag
   return tags.join('');
 }
 
+// The modules only this page needs (public/sections.js), announced so they load together with the shared ones.
+export function sectionPreloads(url) {
+  const files = sectionsOf(route(url).parts).flatMap(section => sectionModules[section]);
+  return [...new Set(files)].map(file => `<link rel="modulepreload" href="/${file}">`).join('');
+}
+
 // Looks up an incident title from the already-cached official sources; never blocks the page for long.
 async function incidentTitle(id, loadCloud, timeoutMs = 1500) {
   const vendor = id.split(':')[0];
@@ -231,7 +239,7 @@ export async function pageResponse(request, env, {loadCloud} = {}) {
     .on('html', {element: element => element.setAttribute('lang', languageOf(lang).htmlLang)})
     .on('title', {element: element => element.setInnerContent(fullTitle)})
     .on('meta[name="description"]', {element: element => element.setAttribute('content', description)})
-    .on('head', {element: element => element.append(head, {html: true})})
+    .on('head', {element: element => element.append(head + sectionPreloads(url), {html: true})})
     // The shell's interface text, in the page's language (public/shell.js applies the same strings in the browser), so
     // the first paint, crawlers and readers without JavaScript get the language the page is served in.
     // data-copy-initial* marks text that scripts replace later but that the first paint should still show translated.

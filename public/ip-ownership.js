@@ -1,35 +1,14 @@
-import {address} from './ip-address.js';
+import {byId as $,element as node} from './dom.js';
+import {address,publicAddress} from './ip-address.js';
 import {route,viewHref} from './routes.js';
 import {onRoute,setAddress} from './navigation.js';
 import {t} from './shell.js';
 import {setToolShare} from './sharing.js';
 import {networkVerdict} from './network-verdict.js';
-import {ipFacts,listChips,renderFacts} from './ip-facts.js';
+import {ipFacts,listChips,rawIpResponses,renderFacts} from './ip-facts.js';
+import {countryLabel,countryList} from './labels.js';
+import {lookupIpOwnership} from './ip-lookup.js';
 import maps from './map-paths.js';
-
-const $=id=>document.getElementById(id);
-function node(tag,text,className) {
-  const element=document.createElement(tag);
-  if (text!=null) element.textContent=text;
-  if (className) element.className=className;
-  return element;
-}
-const factSource={
-  routing:'RIPEstat · Network Info',operator:'RIPEstat · AS Overview',
-  whois:'RIPEstat · Whois',rdap:'RDAP',geo:'RIPEstat · MaxMind GeoLite',reverse:'Cloudflare DNS · PTR',
-  type:'ip-api.dev',ipdb:'isup.today IPDB',
-};
-
-export function rawIpResponses(responses) {
-  const entries=Object.entries(responses).filter(([,value])=>value!=null);
-  if (!entries.length) return null;
-  const panel=node('details',null,'registry-details ip-raw');
-  panel.append(node('summary',t('ipRawResponses')));
-  for (const [id,value] of entries) {
-    panel.append(node('h4',factSource[id]),node('pre',JSON.stringify(value,null,2)));
-  }
-  return panel;
-}
 
 // Operator-declared location (RFC 8805 geofeed) and why it may be missing.
 function geofeedValue(feed) {
@@ -126,7 +105,7 @@ function locationMap(geo) {
   figure.append(map,node('figcaption',[t('ipLocationMapNote'),Number.isFinite(geo.radiusKm)?'±'+geo.radiusKm+' km':''].filter(Boolean).join(' · '),'probe-map-legend'));
   return figure;
 }
-function renderResult(ip,data,formatLocation,country) {
+function renderResult(ip,data) {
   const {network,registration,location,ptr,responses}=data;
   const record=responses?.ipdb || null;
   const article=node('article',null,'ip-ownership-result');
@@ -139,7 +118,7 @@ function renderResult(ip,data,formatLocation,country) {
   const geofeed=data.geofeed;
   const feedSource=geofeed?.feed?.url ? 'Geofeed · '+new URL(geofeed.feed.url).hostname : 'Geofeed';
   const ipdbLocation=data.geoSource?.startsWith('isup.today IPDB');
-  article.append(renderFacts(ipFacts({record,country,registration,registrationSource:data.registrationSource,ptr,
+  article.append(renderFacts(ipFacts({record,country:countryLabel,registration,registrationSource:data.registrationSource,ptr,
     fallback:{asns:data.asns,operators:data.operators,prefix:data.prefix,routingSource:data.routingSource,
       location:!ipdbLocation && location ? formatLocation(location) : '',locationSource:data.geoSource},
     extra:[{group:'location',row:['ipOperatorGeofeed',geofeedValue(geofeed),geofeed?.status==='found'?geofeed.entry?.prefix || '':'',feedSource]}]})));
@@ -157,7 +136,14 @@ function renderResult(ip,data,formatLocation,country) {
   return article;
 }
 
-export function mountIpOwnership({normalize,lookup,formatLocation,country}) {
+function normalize(input) {
+  const ip=address(input);
+  return publicAddress(ip) ? ip : null;
+}
+const formatLocation=location=>location.anycast ? t('ipGeoAnycast') :
+  [countryList(location.countries),location.city,location.radiusKm ? '±'+location.radiusKm+' km' : ''].filter(Boolean).join(' · ');
+
+export function mountIpOwnership() {
   const field=$('lookupAddress');
   const button=$('ipLookup').querySelector('button');
   const view=$('measureResult');
@@ -182,7 +168,7 @@ export function mountIpOwnership({normalize,lookup,formatLocation,country}) {
       return;
     }
     const open=view.querySelector('.ip-raw')?.open;
-    const article=renderResult(target,result,formatLocation,country);
+    const article=renderResult(target,result);
     if (open) article.querySelector('.ip-raw')?.setAttribute('open','');
     view.replaceChildren(article);
   }
@@ -203,7 +189,7 @@ export function mountIpOwnership({normalize,lookup,formatLocation,country}) {
     setToolShare(null);
     paint();
     try {
-      const data=await lookup(ip,request.signal);
+      const data=await lookupIpOwnership(ip,request.signal);
       if (controller!==request || !activeView()) return;
       if (!data.available) {error='ipLookupUnavailable';return;}
       result=data;
@@ -239,12 +225,15 @@ export function mountIpOwnership({normalize,lookup,formatLocation,country}) {
     setAddress(viewHref('tools/ip',{target:ip}));
     void run(ip);
   };
+  let mounted=false;
   function navigate() {
     if (!activeView()) { clear();return; }
     const raw=route().params.get('target') || '';
     const ip=normalize(raw);
     field.setCustomValidity('');
-    field.value=ip || raw;
+    // The first time, keep what was typed while this module was still loading.
+    if (raw || mounted) field.value=ip || raw;
+    mounted=true;
     if (ip && ip!==target) void run(ip);
     else if (!ip) {
       clear();

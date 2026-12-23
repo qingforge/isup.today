@@ -1,6 +1,7 @@
 // /tools/reach, "Is it just me?": the browser requests the URL itself, asks 1.1.1.1 for its addresses, and Globalping
 // requests it from six continents, all at once; then, only for what failed, a TCP connection and a route from the
 // place that got no answer (reach-check.js decides; three measurements at most). Results fill in as they arrive.
+import {element as node} from './dom.js';
 import {t} from './shell.js';
 import {httpTarget} from './http-target.js';
 import {address} from './ip-address.js';
@@ -9,12 +10,6 @@ import {dnsFacts,followUps,placeName,reachFindings} from './reach-check.js';
 
 const browserTimeout=12000;
 
-function node(tag,text,className) {
-  const value=document.createElement(tag);
-  if (text!=null) value.textContent=text;
-  if (className) value.className=className;
-  return value;
-}
 const countryName=code=>{
   try { return /^[A-Z]{2}$/.test(code || '')?new Intl.DisplayNames([document.documentElement.lang],{type:'region'}).of(code):code; }
   catch { return code; }

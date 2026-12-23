@@ -1,10 +1,12 @@
-const shellCache = 'isup-shell-48a737670728';
+const shellCache = 'isup-shell-0e1175f1163b';
 const statusCache = 'isup-public-status-v1';
 const statusPath = '/api/status';
 const shell = [
   '/', '/manifest.webmanifest',
   '/style.css', '/dashboard.css', '/network.css', '/workspace.css', '/console.css', '/theme.css',
-  '/app.js', '/atlas.js', '/catalog.js', '/console-state.js', '/routes.js', '/navigation.js', '/shell.js',
+  '/check.js', '/check-state.js', '/service-assessment.js', '/mine.js', '/self-probes.js', '/manual-check.js', '/echo.js', '/ip-lookup.js', '/ip-details.js',
+  '/dom.js', '/labels.js', '/fact-list.js', '/sections.js', '/section-modules.js',
+  '/atlas.js', '/catalog.js', '/console-state.js', '/routes.js', '/navigation.js', '/shell.js',
   '/dashboard.js', '/map-paths.js', '/about.js', '/ai-status.js', '/maintenance.js', '/watch.js', '/watch-targets.js', '/watch-alerts.js', '/split.js',
   '/sharing.js', '/share-model.js', '/service-profiles.js', '/service-catalog.js', '/service-diagnosis.js', '/registry.js', '/translate.js',
   '/observe.js',

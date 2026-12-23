@@ -113,7 +113,7 @@ Hosting `public/` alone still gives you the egress checks; cloud status needs th
 |---|---|
 | `npm run lint` | 🔍 ESLint (correctness rules; formatting is not enforced) |
 | `npm run check:assets` | 🧩 Verifies module imports, the service worker precache list and its content-hashed cache name, `modulepreload` tags, and that every language has the same strings as English |
-| `npm run check:assets -- --fix` | ♻️ Regenerates the cache name and `modulepreload` tags after changing `public/` |
+| `npm run check:assets -- --fix` | ♻️ Regenerates the cache name, `modulepreload` tags and per-page module list after changing `public/` |
 | `npm test` | 🧪 Unit tests with `node:test` (`test/unit/`) |
 | `npm run test:e2e` | 🎭 Playwright tests on desktop and mobile. Starts `wrangler dev` itself; status APIs are served from production snapshots in `test/fixtures/` with the browser clock pinned to the snapshot time |
 | `npm run check` | ✅ Lint + asset checks + unit tests (run by CI and before `npm run deploy`) |

@@ -1,3 +1,4 @@
+import {byId,element as node} from './dom.js';
 import {route,viewHref} from './routes.js';
 import {onRoute,setAddress} from './navigation.js';
 import {baseLanguage,cloudName,defaultLanguage} from './registry.js';
@@ -5,7 +6,6 @@ import {followedKeys,isFollowed,t,toggleFollow} from './shell.js';
 import {feedFilterLimit,feedTokenLimit,targetForKey,watchBadgeStyles,watchServices,watchState,watchTargets} from './watch-targets.js';
 import {mountWatchAlerts} from './watch-alerts.js';
 
-const byId=id=>document.getElementById(id);
 const badgeTarget=byId('badgeTarget');
 const preview=byId('badgePreview');
 const conditions=['new','change','resolved','region','observe','quiet'];
@@ -28,12 +28,6 @@ const alerts=mountWatchAlerts(()=>({
   lang:baseLanguage(document.documentElement.lang) || defaultLanguage,
 }));
 
-function node(tag,content,className) {
-  const element=document.createElement(tag);
-  if (content) element.textContent=content;
-  if (className) element.className=className;
-  return element;
-}
 function targetName(target) {
   if (target.type==='i') return cloud.find(source=>source.id===target.provider)?.incidents.find(event=>event.id===target.id)?.title || t('watchTypeIncident')+' · '+target.provider.toUpperCase();
   if (target.type==='v') return cloudName(target.id,document.documentElement.lang);

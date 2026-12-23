@@ -1,13 +1,8 @@
+import {element} from './dom.js';
 import {t} from './shell.js';
 
 // Visual verdict for a network profile (see network-profile.js): category chip, operator, confidence meter,
 // one-line analysis, practical impact and the evidence behind it. Shared by egress checks and the IP tool.
-function element(tag, text, className) {
-  const node=document.createElement(tag);
-  if (text!==undefined) node.textContent=text;
-  if (className) node.className=className;
-  return node;
-}
 const confidenceLevels={high:3,medium:2,low:1};
 // A PeeringDB network type (info_type) with what it means, e.g. "NSP (Network Service Provider: backbone and IP
 // transit)". Types without a description keep PeeringDB's own wording.

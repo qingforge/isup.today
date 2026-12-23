@@ -1,3 +1,4 @@
+import {byId,element as node} from './dom.js';
 import {route} from './routes.js';
 import {onRoute} from './navigation.js';
 import {t} from './shell.js';
@@ -79,15 +80,8 @@ const businessAudit={
 const namedRegions=new Set(['CN','HK','TW']);
 const results={country:new Map(),major:new Map()};
 const networkRecords={country:new Map(),major:new Map()};
-const byId=id=>document.getElementById(id);
 export const majorServiceHosts=groupsByKind.major.flatMap(([,items])=>
   items.map(([,target,category])=>({target,domestic:category==='cn'})));
-function node(tag,value,className) {
-  const element=document.createElement(tag);
-  if (value) element.textContent=value;
-  if (className) element.className=className;
-  return element;
-}
 function renderConsistency(target,addresses) {
   const rows=[['IPv4',false],['IPv6',true]].flatMap(([version,ipv6])=>{
     const matching=addresses.filter(ip=>ip.includes(':')===ipv6);

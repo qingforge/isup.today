@@ -1,3 +1,4 @@
+import {byId,element as node} from './dom.js';
 import {cloudName,cloudProviders,listSeparator,siteRegions} from './registry.js';
 import {chronicDays,isAcute,isChronic,officialState} from './incident-tiers.js';
 const chronicDaysLabel=chronicDays;
@@ -14,7 +15,6 @@ import {serviceProfiles} from './service-profiles.js';
 import {vendorMark} from './logos.js';
 const providers = cloudProviders.map(({id,name,names,url})=>({id,name,names,url}));
 const regions = siteRegions.map(({id,labelKey,lon,lat})=>({id,label:labelKey,lon,lat}));
-const byId = id => document.getElementById(id);
 let selectedRegion = null;
 let currentView;
 let sources = new Map();
@@ -23,12 +23,6 @@ const narrowScreen=matchMedia('(max-width:640px)');
 let filterDrawerTouched=false;
 let statusRequest;
 
-function node(tag, content, className) {
-  const el = document.createElement(tag);
-  if (content) el.textContent = content;
-  if (className) el.className = className;
-  return el;
-}
 // The provider's official logo (logos.js); a provider without one keeps a two-letter monogram.
 function logo(id) {
   if (id==='external-link') {
@@ -688,8 +682,10 @@ function showStatusTag(global=mapState(null)) {
   return last;
 }
 document.addEventListener('isup-probe-quota',()=>showStatusTag());
+const announceSources=()=>document.dispatchEvent(new CustomEvent('isup-cloud-data',{detail:[...sources.values()]}));
+document.addEventListener('isup-cloud-data-request',announceSources);
 function showMap() {
-  document.dispatchEvent(new CustomEvent('isup-cloud-data',{detail:[...sources.values()]}));
+  announceSources();
   renderAboutSources(providers,sources,loading);
   const global=mapState(null);
   const last=showStatusTag(global);
