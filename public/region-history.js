@@ -1,9 +1,15 @@
 import {siteRegionIds,subRegionParent} from './registry.js';
-import {areas} from './region-classification.js';
+import {areas,titlePlaces} from './region-classification.js';
 const maxGap=45*60000;
 export const regionIds=[...siteRegionIds,'global','unspecified'];
 // An event's sub-regions. Events archived before sub-regions existed carry none, so they come from its locations.
 export const eventSubregions=event=>event.subregions ?? areas(event.locations || []).subregions;
+// An archived event as this site reads it today. Cloudflare names the place of many incidents only in the title; events
+// archived before titles were read this way have no region although their title names one.
+export function placedEvent(event) {
+  const places=event.provider==='cloudflare' && event.unspecified && !event.regions.length ? titlePlaces(event.title) : null;
+  return places ? {...event,...areas(places),locationSource:'title'} : event;
+}
 // Whether an event concerns a site region, a sub-region (public/registry.js subRegions), "global" or "unspecified".
 // Global events concern every region and sub-region.
 export function regionalEvent(event,id) {

@@ -1,12 +1,12 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {sectionPreloads} from '../../worker/pages.mjs';
+import {pageRoute, sectionPreloads} from '../../worker/pages.mjs';
 import {sectionModules} from '../../public/section-modules.js';
 
 // routes.js reads window.location; give it a minimal stand-in.
 globalThis.location = new URL('https://isup.today/');
-const {canonicalHref, route, sectionsOf, viewHref} = await import('../../public/routes.js');
+const {canonicalHref, mineTabs, route, sectionsOf, toolIds, viewHref} = await import('../../public/routes.js');
 const at = href => { globalThis.location = new URL(href, 'https://isup.today'); return route(); };
 
 test('path and hash routes map to views', () => {
@@ -35,6 +35,16 @@ test('incident permalinks select the event', () => {
 
 test('unknown paths render the not-found view instead of the homepage', () => {
   assert.deepEqual(at('/does/not/exist').parts, ['notfound']);
+});
+
+test('the browser and the server agree on which pages exist', () => {
+  const pages = [...toolIds.map(id => '/tools/' + id), ...mineTabs.map(id => '/me/' + id), '/', '/tools', '/tools/ping', '/me', '/check',
+    '/check/claude', '/check/hosts', '/check/checks', '/check/split/major', '/status/region/asia', '/status/region/asia/cn',
+    '/status/region/global', '/status/region/unspecified', '/status/observe', '/about/api', '/watch', '/incidents/aws/x'];
+  const missing = ['/tools/nothing', '/tools/dns/x', '/check/nothing', '/check/claude/x', '/check/constructor', '/me/nothing', '/status/region/zz',
+    '/status/region/asia/zz', '/status/region/eu/cn', '/check/split/x', '/about/x', '/status/x'];
+  for (const path of pages) assert.ok(at(path).parts[0] !== 'notfound' && pageRoute(path), path);
+  for (const path of missing) assert.ok(at(path).parts[0] === 'notfound' && !pageRoute(path), path);
 });
 
 test('viewHref and route are each other\'s inverse', () => {
@@ -72,7 +82,9 @@ test('every page announces exactly the modules it needs beyond the shared ones',
   assert.match(at('/tools/dns'), /href="\/toolbox\.js"/);
   assert.doesNotMatch(at('/tools/dns'), /\/check\.js/);
   assert.match(at('/check/claude'), /href="\/check\.js"/);
-  assert.equal(at('/me/speed').split('/ip-address.js').length, 2, 'a module two sections share is announced once');
+  const announced = at('/me/speed').match(/href="[^"]+"/g);
+  assert.ok(announced.includes('href="/check.js"') && announced.includes('href="/speed.js"'));
+  assert.equal(new Set(announced).size, announced.length, 'a module two sections share is announced once');
 });
 test('the browser can load every section a page names', () => {
   const loader = readFileSync(new URL('../../public/sections.js', import.meta.url), 'utf8');

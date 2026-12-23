@@ -1,4 +1,4 @@
-import {areas} from './regions.mjs';
+import {areas,titlePlaces} from './regions.mjs';
 import {countryName} from '../public/registry.js';
 
 const sources = {
@@ -199,20 +199,12 @@ async function cloudflare(fetcher) {
     const regional = components.filter(component => /\([A-Z]{3}\)$/.test(component.name) ||
       (component.group && areas([component.name]).regions.length));
     const locations = regional.map(component => [groups.get(component.group_id), component.name].filter(Boolean).join(' · '));
-    const componentScope=areas(locations);
-    const suffix=/\b(?:in|across)\s+([^!?.]+)$/i.exec(text(entry.name))?.[1];
-    const named=suffix?.split(/\s*,\s*(?:and\s+)?|\s+and\s+/i).map(place=>place.trim()) || [];
-    const titleScope=named.length && named.every(place=>{
-      // "Western North America", "Northern Europe": a direction before a place this site knows.
-      const scope=[place,place.replace(/^(?:(?:north|south)?(?:east|west)|north|south|central)(?:ern)?\s+/i,'')]
-        .map(name=>areas([name],{exact:true})).find(({global,regions})=>global || regions.length) || areas([]);
-      return scope.global || scope.regions.length;
-    });
-    const useTitle=!componentScope.global && !componentScope.regions.length && titleScope;
+    const {global,regions}=areas(locations);
+    const named=!global && !regions.length ? titlePlaces(entry.name) : null;
     return event('cloudflare', {
       id: entry.id, title: entry.name, started: entry.started_at || entry.created_at, updated: entry.updated_at, ended: entry.resolved_at,
       active: !['resolved', 'postmortem', 'completed'].includes(entry.status),
-      location: useTitle?named:locations, locationSource:useTitle?'title':undefined,
+      location: named || locations, locationSource: named ? 'title' : undefined,
       services: components.filter(component => !regional.includes(component)).map(component => component.name),
       summary: newest.body, url: entry.shortlink,
       kind: entry.impact === 'maintenance' ? 'maintenance' : 'incident',

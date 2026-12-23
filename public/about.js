@@ -26,7 +26,10 @@ export function renderAboutCopy() {
   descriptionRows('aboutScoring',[[t('aboutMismatch'),t('aboutZero')],...Object.entries(assessmentDeductions)
     .map(([factor,points])=>[t('factor_'+factor),'−'+points])]);
   descriptionRows('aboutMethods',['egress','dns','rtc','relay','dnsCompare','probe','speed','registry','observe'].map(key=>[t(key==='observe'?'observeNav':'aboutMethod_'+key),t('aboutHow_'+key)]));
-  descriptionRows('aboutPrivacyRows',['local','worker','thirdParty'].map(key=>[t('aboutPrivacy_'+key),t('aboutAccess_'+key)]));
+  // Cloudflare adds its analytics script to the pages it serves (a setting of the zone, not part of this repository), so
+  // the page says so exactly when the script is there.
+  const analytics=document.querySelector('script[data-cf-beacon],script[src*="cloudflareinsights.com"]');
+  descriptionRows('aboutPrivacyRows',['local','worker','thirdParty',...(analytics?['analytics']:[])].map(key=>[t('aboutPrivacy_'+key),t('aboutAccess_'+key)]));
   descriptionRows('aboutApiRows',[
     ['GET /api/status',t('aboutApi_cloud')],['GET /api/incidents?vendor=&region=',t('aboutApi_incidents')],
     ['GET /api/health',t('aboutApi_health')],['GET /api/ip/{ip}',t('aboutApi_ip')],['GET /api/prefix/{cidr}',t('aboutApi_prefix')],['GET /api/asn/{asn}',t('aboutApi_asn')],['GET /api/ipdb/manifest',t('aboutApi_manifest')],['POST /api/ip/{ip}/verify',t('aboutApi_verify')],['POST /api/ip/{ip}/feedback',t('aboutApi_feedback')],['GET /api/ip-lists?ip=',t('aboutApi_ipLists')],['GET /api/ai-status',t('aboutApi_ai')],

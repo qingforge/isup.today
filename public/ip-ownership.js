@@ -1,5 +1,6 @@
 import {byId as $,element as node} from './dom.js';
 import {address,publicAddress} from './ip-address.js';
+import {pastedHost} from './query-target.js';
 import {route,viewHref} from './routes.js';
 import {onRoute,setAddress} from './navigation.js';
 import {t} from './shell.js';
@@ -138,7 +139,7 @@ function renderResult(ip,data) {
 }
 
 function normalize(input) {
-  const ip=address(input);
+  const ip=address(pastedHost(input).host);
   return publicAddress(ip) ? ip : null;
 }
 const formatLocation=location=>location.anycast ? t('ipGeoAnycast') :
@@ -214,7 +215,7 @@ export function mountIpOwnership() {
     if (!ip) {
       // Show the reason inline like the other tools; the native bubble alone is easy to miss.
       clear();
-      error=address(field.value.trim())?'ipLookupPrivate':'publicIpInvalid';
+      error=address(pastedHost(field.value).host)?'ipLookupPrivate':'publicIpInvalid';
       field.setAttribute('aria-invalid','true');
       field.setCustomValidity(t(error));
       field.reportValidity();

@@ -1,3 +1,4 @@
+import {baseLanguage} from './registry.js';
 import {t} from './shell.js';
 
 const statusCache = 'isup-public-status-v1';
@@ -110,5 +111,7 @@ window.addEventListener('offline',syncConnectivity);
 syncConnectivity();
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('/sw.js').catch(()=>{ /* The site is also usable without offline installation. */ });
+  navigator.serviceWorker.register('/sw.js').then(()=>navigator.serviceWorker.ready).then(({active})=>
+    active?.postMessage({dictionary:'/i18n/'+baseLanguage(document.documentElement.lang)+'.json'}))
+    .catch(()=>{ /* The site is also usable without offline installation. */ });
 }

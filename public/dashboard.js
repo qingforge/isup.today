@@ -67,6 +67,11 @@ function eventLabel(event) {
 function status(label, tone) {
   return node('span', label, 'service-status ' + tone);
 }
+// An incident known only from this site's archive that was still open when last seen. If the provider's current list was
+// read and no longer has it, say that; otherwise all that is known is the archived state.
+const unfinished=event=>t(sources.get(event.provider)?.availability==='fresh'?'incidentDelisted':'incidentLastActive');
+const eventStatus=(event,stale)=>event.archivedActive?unfinished(event):event.active && stale?t('incidentLastActive'):
+  chronic(event)?t('incidentLongRunning'):eventLabel(event);
 function vendorStatus(source, events) {
   if (loading) return status(t('getting'), 'unknown');
   const [key, tone] = {unavailable:['sourceUnavailable','unknown'],stale:['dataStale','unknown'],incident:['incidentReported','degraded'],
@@ -105,7 +110,8 @@ function metrics(pairs) {
 function eventTimeline(event,stale) {
   const timeline = node('ol','','event-timeline');
   for (const [label,value] of [['timelineStart',event.startedAt],['timelineUpdate',event.updatedAt],
-    [event.active ? (stale?'incidentLastActive':'timelineOngoing') : 'timelineEnd',event.active ? null : event.endedAt]]) {
+    event.archivedActive ? ['timelineLastSeen',new Date(event.archivedSeenAt).toISOString()] :
+      [event.active ? (stale?'incidentLastActive':'timelineOngoing') : 'timelineEnd',event.active ? null : event.endedAt]]) {
     const step = node('li');
     if (label==='timelineUpdate') step.dataset.step='update';
     if (label==='timelineOngoing') step.dataset.step='ongoing';
@@ -129,13 +135,17 @@ function followButton(button,key) {
   show();
   return button;
 }
-let archivedIncident,currentArchivedId;
+let archivedIncident,currentArchivedId,missingIncidentId;
 async function ensureArchivedIncident(id) {
   if (!id || id===currentArchivedId) return;
   currentArchivedId=id;
   archivedIncident=null;
   try {
     const response=await fetch('/api/region-history?'+new URLSearchParams({event:id}),{signal:AbortSignal.timeout(12000)});
+    if (response.status===404 && currentArchivedId===id) {
+      missingIncidentId=id;
+      showIncidents();
+    }
     if (!response.ok) return;
     const {event}=await response.json();
     if (currentArchivedId!==id || event?.id!==id || !providers.some(provider=>provider.id===event.provider)) return;
@@ -198,7 +208,7 @@ function renderCloudRecent(entries) {
     const identity=node('strong',providerName(provider),'incident-provider');
     identity.style.setProperty('--facet-color',vendorColors[provider.id]);
     const stale=sources.get(provider.id)?.availability==='stale';
-    header.append(identity,status(event.archivedActive || event.active && stale?t('incidentLastActive'):eventLabel(event),
+    header.append(identity,status(eventStatus(event,stale),
       (outage(event) || chronic(event)) && !stale?'degraded':'unknown'),incidentTime(event));
     if (stale) header.append(status(t('dataStale'),'unknown'));
     const title=node('strong',event.title);
@@ -281,8 +291,7 @@ function incidentCard(provider,event,open) {
   const heading=node('div',null,'incident-card-top');
   const providerTag=node('span',providerName(provider),'incident-provider');
   providerTag.style.setProperty('--facet-color',vendorColors[provider.id]);
-  const statusText=event.archivedActive || event.active && stale?t('incidentLastActive'):chronic(event)?t('incidentLongRunning'):eventLabel(event);
-  heading.append(providerTag,status(statusText,chronic(event) && !stale?'long-running':outage(event) && !stale?'degraded':event.active?'unknown':'operational'));
+  heading.append(providerTag,status(eventStatus(event,stale),chronic(event) && !stale?'long-running':outage(event) && !stale?'degraded':event.active || event.archivedActive?'unknown':'operational'));
   const places=event.global ? [specialRegions[0]] : event.unspecified ? [specialRegions[1]] :
     regions.filter(region=>event.regions.includes(region.id));
   for (const place of places) {
@@ -370,6 +379,9 @@ function showIncidents() {
     ids.kind?t('activeIncidentsOnly'):'',
     !loading && archived?t('eventComposition',{live:events.length-archived,archived}):'',
   ].filter(Boolean).join(' · ');
+  // Neither the provider's list nor this site's archive has the incident the address names.
+  const missing=Boolean(direct) && missingIncidentId===direct && !events.some(({event})=>event.id===direct);
+  byId('incidentMissing').hidden=!missing;
   const signature=JSON.stringify([document.documentElement.lang,timeZonePreference(),loading,direct,
     events.map(({provider,event})=>[sources.get(provider.id)?.availability,event,isFollowed('event:'+event.id)])]);
   const reveal=pendingIncident?.id===direct && events.some(({event})=>event.id===direct) ? pendingIncident : null;

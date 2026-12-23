@@ -1,4 +1,4 @@
-import {regionIds,regionalEvent} from '../public/region-history.js';
+import {placedEvent,regionIds,regionalEvent} from '../public/region-history.js';
 import {cloudIncidentPattern} from '../public/registry.js';
 const day=86400000;
 const retention=45*day;
@@ -66,7 +66,7 @@ export async function regionHistoryResponse(request,db,{loadArchive=()=>regionAr
     try {
       const row=await db.prepare('SELECT payload,sampled_at FROM status_history_events WHERE provider=? AND event_id=?').bind(match[1],id).first();
       if (!row) return Response.json({error:'Event not found'},{status:404,headers});
-      return Response.json({event:{...JSON.parse(row.payload),archivedSeenAt:row.sampled_at}},{headers});
+      return Response.json({event:{...placedEvent(JSON.parse(row.payload)),archivedSeenAt:row.sampled_at}},{headers});
     } catch {
       return Response.json({error:'History unavailable'},{status:503,headers});
     }
@@ -78,7 +78,7 @@ export async function regionHistoryResponse(request,db,{loadArchive=()=>regionAr
       id:row.provider,coverageStart:row.coverage_start,sampledAt:row.sampled_at,events:[],
     }]));
     for (const row of events) {
-      const event=JSON.parse(row.payload);
+      const event=placedEvent(JSON.parse(row.payload));
       const source=read.get(row.provider);
       if (!source || !matchesRegion(event,region)) continue;
       source.events.push({...event,archivedSeenAt:row.sampled_at});

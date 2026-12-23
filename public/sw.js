@@ -1,4 +1,4 @@
-const shellCache = 'isup-shell-10adb29d7515';
+const shellCache = 'isup-shell-5a34ab7beb99';
 const statusCache = 'isup-public-status-v1';
 const statusPath = '/api/status';
 const shell = [
@@ -14,7 +14,7 @@ const shell = [
   '/incident-trends.js',
   '/provider-candidates.js', '/provider-votes.js',
   '/speed.js', '/speed-measure.js', '/device-info.js', '/probes.js', '/dns-compare.js', '/port-groups.js', '/scan-results.js',
-  '/incident-path.js', '/incident-tiers.js', '/egress-pools.js', '/network-profile.js', '/network-verdict.js', '/toolbox.js', '/address-tools.js', '/cidr.js', '/bulk-ip.js', '/reach-tool.js', '/reach-check.js', '/dual-stack.js', '/site-view.js', '/service-regions.js', '/cloud-latency.js', '/cloud-endpoints.js', '/probe-results.js', '/http-results.js', '/http-target.js', '/registry-results.js', '/ip-ownership.js','/ip-facts.js', '/ip-address.js', '/ip-lists.js', '/egress-assessment.js', '/discovery.js', '/logos.js',
+  '/incident-path.js', '/incident-tiers.js', '/egress-pools.js', '/network-profile.js', '/network-verdict.js', '/toolbox.js', '/address-tools.js', '/cidr.js', '/bulk-ip.js', '/reach-tool.js', '/reach-check.js', '/dual-stack.js', '/site-view.js', '/service-regions.js', '/cloud-latency.js', '/cloud-endpoints.js', '/probe-results.js', '/http-results.js', '/http-target.js', '/query-target.js', '/registry-results.js', '/ip-ownership.js','/ip-facts.js', '/ip-address.js', '/ip-lists.js', '/egress-assessment.js', '/discovery.js', '/logos.js',
   '/data/apple-relay.json', '/data/region-heuristics.json',
   '/media/app-192.png', '/media/app-512.png', '/media/activity.svg', '/media/alibaba.svg',
   '/media/aws.svg', '/media/azure.svg', '/media/claude.svg', '/media/cloud.svg',
@@ -25,8 +25,32 @@ const shell = [
   '/media/tool.svg', '/media/world-land.webp',
 ];
 const shellPaths = new Set(shell);
+// Dictionaries are not precached (a visitor needs one language, not all); the ones a visitor uses are kept for offline.
+const dictionaryPath = /^\/i18n\/[\w-]+\.json$/;
+async function usedDictionaries() {
+  const paths=new Set();
+  for (const key of await caches.keys()) {
+    if (!key.startsWith('isup-shell-') || key===shellCache) continue;
+    for (const {url} of await (await caches.open(key)).keys()) paths.add(new URL(url).pathname);
+  }
+  return [...paths].filter(path=>dictionaryPath.test(path));
+}
 self.addEventListener('install',event=>{
-  event.waitUntil(caches.open(shellCache).then(cache=>cache.addAll(shell.map(path=>new Request(path,{cache:'reload'})))));
+  event.waitUntil((async()=>{
+    const cache=await caches.open(shellCache);
+    const fresh=path=>new Request(path,{cache:'reload'});
+    await cache.addAll(shell.map(fresh));
+    // A new version starts with the languages the previous one had; one that is gone must not stop the update.
+    await Promise.all((await usedDictionaries()).map(path=>cache.add(fresh(path)).catch(()=>{})));
+  })());
+});
+// The first visit loads its dictionary before this worker exists, so the page names it (console-state.js).
+self.addEventListener('message',event=>{
+  const path=event.data?.dictionary;
+  if (typeof path!=='string' || !dictionaryPath.test(path)) return;
+  event.waitUntil(caches.open(shellCache).then(async cache=>{
+    if (!await cache.match(path)) await cache.add(path);
+  }).catch(()=>{}));
 });
 self.addEventListener('activate',event=>{
   event.waitUntil((async()=>{
@@ -63,8 +87,8 @@ self.addEventListener('fetch',event=>{
     event.respondWith(fromNetwork(request,shellCache,'/'));
   } else if (shellPaths.has(url.pathname)) {
     event.respondWith(fromNetwork(request,shellCache,url.pathname));
-  } else if (/^\/i18n\/[\w-]+\.json$/.test(url.pathname)) {
-    // Dictionaries are not precached (a visitor needs one language, not all); each is kept once used, for offline.
+  } else if (dictionaryPath.test(url.pathname) || /^\/media\/[\w./-]+$/.test(url.pathname)) {
+    // Service logos, like dictionaries, are kept once used.
     event.respondWith(fromNetwork(request,shellCache,url.pathname,{keep:true}));
   }
 });

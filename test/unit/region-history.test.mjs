@@ -42,3 +42,18 @@ test('every region is filtered from one archive read per data centre', async () 
     globalThis.caches = originalCaches;
   }
 });
+
+test('an archived Cloudflare incident is placed by its title, one from another provider is not', async () => {
+  const {regionHistoryResponse} = await import('../../worker/region-history.mjs');
+  const payload = (provider, title) => JSON.stringify({id: provider + ':1', provider, title, active: false, global: false, regions: [], subregions: [],
+    unspecified: true, locations: []});
+  const loadArchive = async () => ({sources: ['cloudflare', 'azure'].map(provider => ({provider, coverage_start: 1, sampled_at: 2})),
+    events: [{provider: 'cloudflare', sampled_at: 2, payload: payload('cloudflare', 'Elevated R2 errors in Tel Aviv region')},
+      {provider: 'azure', sampled_at: 2, payload: payload('azure', 'Errors in Paris')}]});
+  const read = async region => (await (await regionHistoryResponse(new Request('https://isup.today/api/region-history?region=' + region), null, {loadArchive})).json())
+    .providers.flatMap(source => source.events);
+  const [event, ...rest] = await read('mea');
+  assert.equal(rest.length, 0);
+  assert.deepEqual([event.regions, event.subregions, event.locations, event.unspecified, event.locationSource], [['mea'], ['me'], ['Tel Aviv'], false, 'title']);
+  assert.deepEqual((await read('unspecified')).map(item => item.provider), ['azure']);
+});

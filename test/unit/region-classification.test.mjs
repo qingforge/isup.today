@@ -1,8 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {areas} from '../../public/region-classification.js';
+import {areas, titlePlaces} from '../../public/region-classification.js';
 import {siteRegionIds, subRegionIds, subRegionParent, subRegions} from '../../public/registry.js';
+
+// Titles seen on production in November and December 2026.
+test('the place a title ends with is read however it is written, and nothing else is taken for a place', () => {
+  const read = title => { const places = titlePlaces(title); return places && [places.join('|'), areas(places).regions.join()]; };
+  for (const [title, places, regions] of [
+    ['Network Performance Issues in Asia Pacific', 'Asia Pacific', 'asia,oc'],
+    ['Elevated R2 errors for buckets in APAC region', 'Asia Pacific', 'asia,oc'],
+    ['Cloudflare Dashboard issues in EU region', 'Europe', 'eu'],
+    ['Increased latency and errors for Workflows, Pages, and Workers Builds in WNAM', 'Western North America', 'na'],
+    ['Elevated R2 latency for North America region', 'North America', 'na'],
+    ['Increased Errors for Durable Objects and Downstream Services in Paris datacenter', 'Paris', 'eu'],
+    ['Network Performance Issues in Washington, DC datacenter (IAD)', 'Washington, DC', 'na'],
+    ['Network Performance Issues in Dallas–Fort Worth', 'Dallas–Fort Worth', 'na'],
+    ['Increased HTTP 5xx Errors in Bangkok, Thailand region', 'Bangkok|Thailand', 'asia'],
+    ['Network Performance Issues in Luoyang Beijiao, China', 'China', 'asia'],
+    ['Network performance issues in Los Angeles (LAX) and Frankfurt (FRA) datacenters', 'Los Angeles|Frankfurt', 'na,eu'],
+    ['Degraded connectivity between Europe and Asia Pacific', 'Europe|Asia Pacific', 'eu,asia,oc'],
+    ['R2 elevated errors and timeouts for requests from South America', 'South America', 'sa'],
+    ['Delays across London, Paris, and Berlin.', 'London|Paris|Berlin', 'eu'],
+  ]) assert.deepEqual(read(title), [places, regions], title);
+  for (const title of ['Workers for Platforms deploy errors in Wrangler', 'Increased errors with Cloudflare Workers and Pages Uploads',
+    'Availability issues affecting Workers AI Deepgram models', 'Increased errors in Western dashboards', 'Billing issues for us',
+    'Errors in Workers KV, D1', 'Elevated error rates on subset of R2 requests', '', undefined]) assert.equal(titlePlaces(title), null, String(title));
+  assert.deepEqual(areas(['Asia Pacific (Mumbai)']).regions, ['asia']);
+});
 
 const sub = label => areas([label]).subregions;
 

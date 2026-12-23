@@ -1,1 +1,1 @@
-export {areas} from '../public/region-classification.js';
+export {areas,titlePlaces} from '../public/region-classification.js';

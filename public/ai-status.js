@@ -182,7 +182,7 @@ function buildCards(ids,heading='h2') {
     header.append(mark,identity,badge(source));
     card.append(header);
     if (probeDown(source?.probe)) {
-      card.append(node('p',t(problem(source)?'probeConfirms':'probeUnreported'),'ai-notice probe-alert'));
+      card.append(node('p',t(reported(source)?'probeConfirms':'probeUnreported'),'ai-notice probe-alert'));
     }
     if (source?.headline || source?.description && source.state !== 'none') {
       card.append(providerText('p',source.headline || source.description,'ai-notice'));
@@ -235,9 +235,10 @@ function buildCards(ids,heading='h2') {
     return card;
   });
 }
-function problem(source) {
-  return Boolean(source && (source.availability==='fresh' || source.availability==='stale') && !healthy.has(source.state));
-}
+// Maintenance is announced work, not a problem being reported; it keeps its own badge.
+const reported = source=>Boolean(source && (source.availability==='fresh' || source.availability==='stale') && !healthy.has(source.state));
+const inMaintenance = source=>['maintenance','under_maintenance'].includes(source?.state);
+const problem = source=>reported(source) && !inMaintenance(source);
 const isProbeOnly = id=>Object.hasOwn(probeOnlyCatalog,id);
 const probeOf = id=>isProbeOnly(id) ? probeOnly?.get(id)?.probe : sources?.get(id)?.probe;
 const issue = id=>isProbeOnly(id) ? probeDown(probeOf(id)) : problem(sources?.get(id)) || probeDown(probeOf(id));
@@ -249,11 +250,11 @@ const displayName = id=>{
   return localName(entry?.names,document.documentElement.lang,entry?.name || names[id] || id);
 };
 const statusBadge = id=>isProbeOnly(id) ? probeBadge(probeOf(id)) :
-  problem(sources?.get(id)) || !probeDown(probeOf(id)) ? badge(sources?.get(id)) : probeBadge(probeOf(id));
+  reported(sources?.get(id)) || !probeDown(probeOf(id)) ? badge(sources?.get(id)) : probeBadge(probeOf(id));
 // How bad a service looks right now, for putting problems first: official severity, then failing probes.
 const severityRank = {critical:5,major_outage:5,major:4,partial_outage:4,minor:3,degraded_performance:3,reported:3,maintenance:1,under_maintenance:1};
 function severity(id) {
-  const official = isProbeOnly(id) ? 0 : problem(sources?.get(id)) ? severityRank[sources.get(id).state] || 2 : 0;
+  const official = isProbeOnly(id) ? 0 : reported(sources?.get(id)) ? severityRank[sources.get(id).state] || 2 : 0;
   return Math.max(official,probeDown(probeOf(id)) ? 4 : 0);
 }
 
@@ -487,10 +488,12 @@ function reachSection() {
     'service-group-note'),scroller);
   return section;
 }
+// Without an answer yet: still loading, or (offline, or the request failed) nothing to show.
+const waitingText = ()=>t(request || navigator.onLine && !lastRequest ? 'loading' : 'unavailable');
 function servicesSummary() {
   const ids = allIds();
   const issues = ids.filter(issue).sort((a,b)=>severity(b)-severity(a));
-  const summary = node('p',sources ? t(issues.length ? 'servicesIssues' : 'servicesAllClear',{n:ids.length,issues:issues.length}) : t('loading'),'services-summary');
+  const summary = node('p',sources ? t(issues.length ? 'servicesIssues' : 'servicesAllClear',{n:ids.length,issues:issues.length}) : waitingText(),'services-summary');
   if (issues.length) {
     const list = node('span',null,'services-issue-links');
     for (const id of issues) {
@@ -535,7 +538,7 @@ function homeLists() {
     rows.unshift(hint);
   }
   const rest = node('div',null,'ai-component services-rest');
-  rest.append(node('span',sources ? t(issues.length ? 'servicesOthersClear' : 'servicesAllClearShort',{n:ids.length-issues.length}) : t('loading')));
+  rest.append(node('span',sources ? t(issues.length ? 'servicesOthersClear' : 'servicesAllClearShort',{n:ids.length-issues.length}) : waitingText()));
   $('cloudServiceList').replaceChildren(...rows,rest);
   // The ongoing card counts cloud incidents; services with problems get their own line beside it.
   const line = $('serviceOutages');

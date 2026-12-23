@@ -6,6 +6,7 @@ import {asnDistributionResult,asnTarget,lookupAsnDistribution,lookupRegistry,reg
 import {probeReplied,probeResults} from './probe-results.js';
 import {describeHttp,httpMeasurement,httpResults,httpStepDestination,httpStepLimit} from './http-results.js';
 import {httpTarget} from './http-target.js';
+import {pastedHost} from './query-target.js';
 import {setToolShare} from './sharing.js';
 import {portGroups,portScanId} from './port-groups.js';
 import {scanMetrics,scanRecordMatches,scanResults} from './scan-results.js';
@@ -478,7 +479,11 @@ async function submitMeasure(event,fromLink=false) {
   const field = $('toolTarget');
   const registry=registryModes.has(mode);
   const remote=remoteModes.has(mode);
-  const raw=field.value.trim();
+  // The other tools take a host: from a pasted URL or "host:port", use that part and show it.
+  const pasted=webModes.has(mode) || mode==='asn' ? {host:field.value.trim()} : pastedHost(field.value);
+  const raw=pasted.host;
+  if (raw!==field.value.trim()) field.value=raw;
+  if (mode==='port' && pasted.port) $('toolPort').value=pasted.port;
   // WHOIS covers domains. An IP, prefix or ASN belongs to the IP or BGP tool, so send it there instead of failing.
   // A shared link is redirected too, replacing its history entry so Back does not return to the bounce.
   if (mode==='whois') {
@@ -507,8 +512,12 @@ async function submitMeasure(event,fromLink=false) {
     selectedParams=params.toString();
   }
   if (!target) {
-    field.setCustomValidity(t(webModes.has(mode)?'httpInvalid':mode==='asn'?'asnInvalid':'probeInvalid'));
+    const reason=t(webModes.has(mode)?'httpInvalid':mode==='asn'?'asnInvalid':'probeInvalid');
+    field.setCustomValidity(reason);
     field.reportValidity();
+    // Shown inline too: the browser's bubble is easy to miss, and may not appear for an address opened from a link.
+    $('measureResult').replaceChildren();
+    $('measureStatus').textContent=(raw?raw+' · ':'')+reason;
     return;
   }
   const controller = new AbortController();
