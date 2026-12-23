@@ -280,8 +280,10 @@ export async function registryQuery(request,kind) {
     }
     const query=routeTarget(target);
     if (!query) return failure(400,'registryInvalidTarget');
-    const result=await edgeCached('bgp',query.resource,url.origin,()=>analysis(query,signal));
-    return Response.json(result,{headers:{'Cache-Control':'public, max-age=90','X-Content-Type-Options':'nosniff'}});
+    // Networks and ASNs are cached; a single address is not (the site says it does not cache addresses looked up).
+    const single=query.kind==='ip';
+    const result=await (single ? analysis(query,signal) : edgeCached('bgp',query.resource,url.origin,()=>analysis(query,signal)));
+    return Response.json(result,{headers:{'Cache-Control':(single?'private':'public')+', max-age=90','X-Content-Type-Options':'nosniff'}});
   } catch (error) {
     console.warn('Registry query unavailable',kind,error.message);
     return failure(502,'registryUnavailable');

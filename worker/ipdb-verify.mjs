@@ -135,8 +135,19 @@ export async function verifyLocation(request,env,lookupGeo) {
   return reply(body);
 }
 
+// The salt is a secret: with a public one, the hashes could be reversed by trying every address. A deployment that has
+// not set FEEDBACK_SALT gets a random one, kept in KV, apart from the D1 rows it protects.
+const SALT_KEY='ipdb:feedback:salt';
+async function feedbackSalt(env) {
+  if (env.FEEDBACK_SALT) return env.FEEDBACK_SALT;
+  const saved=await env.SHARE_RESULTS.get(SALT_KEY);
+  if (saved) return saved;
+  const salt=[...crypto.getRandomValues(new Uint8Array(32))].map(byte=>byte.toString(16).padStart(2,'0')).join('');
+  await env.SHARE_RESULTS.put(SALT_KEY,salt);
+  return salt;
+}
 async function reporterHash(request,env) {
-  const salt=env.FEEDBACK_SALT || 'isup.today feedback';
+  const salt=await feedbackSalt(env);
   const data=new TextEncoder().encode(salt+'|'+(request.headers.get('cf-connecting-ip') || 'local'));
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256',data))].slice(0,12).map(b=>b.toString(16).padStart(2,'0')).join('');
 }
@@ -186,13 +197,20 @@ export async function lastSamplingRun(env) {
 // Addresses a visitor asked to measure (POST /api/ip/{ip}/verify, rows without a feed) are kept this long. The page says
 // so next to the button (ipVerifyStored), and the build only reads the last 90 days (pipeline/feedback-export.mjs).
 export const VISITOR_CHECK_RETENTION=90*24*3600*1000;
+// Location reports (POST /api/ip/{ip}/feedback: network, place, reporter hash) are kept this long, as the form says
+// (ipFeedbackStored); the build reads the same 180 days.
+export const FEEDBACK_RETENTION=180*24*3600*1000;
 
 // 6 samples x 5 probes, four times an hour: 120 probe results an hour, within Globalping's anonymous 250.
 export async function consumeGeoQueue(env,batch=6,now=Date.now()) {
   if (!env.OBSERVATIONS) return {measured:0};
   try {
-    await env.OBSERVATIONS.prepare('DELETE FROM geo_checks WHERE feed IS NULL AND measured_at<?').bind(now-VISITOR_CHECK_RETENTION).run();
-  } catch (error) { console.warn('geo_checks retention failed',error.message); }
+    // One batch is one subrequest, which the budget below counts.
+    await env.OBSERVATIONS.batch([
+      env.OBSERVATIONS.prepare('DELETE FROM geo_checks WHERE feed IS NULL AND measured_at<?').bind(now-VISITOR_CHECK_RETENTION),
+      env.OBSERVATIONS.prepare('DELETE FROM geo_feedback WHERE created_at<?').bind(now-FEEDBACK_RETENTION),
+    ]);
+  } catch (error) { console.warn('Visitor data retention failed',error.message); }
   const run=await consumeBatch(env,batch).catch(error=>({measured:0,error:String(error.message).slice(0,200)}));
   return recordRun(env,run);
 }

@@ -9,15 +9,40 @@ const responseHeaders={'Cache-Control':'public, max-age=60','X-Content-Type-Opti
 const label = (target,lang)=>target.type==='r' ? regionName(target.id,lang) : target.type==='v' ? cloudName(target.id,lang) : target.name;
 const cloudIds = targets=>new Set(targets.flatMap(target=>target.type==='r' ? Object.keys(vendors) : target.ai ? [] : [target.provider || target.id]));
 
-export async function statusFeed(url,cloud,aiIncidents) {
+// Commas in source incident IDs are encoded inside the individual token.
+const feedTarget=token=>{
+  try { return targetForToken(decodeURIComponent(token)); } catch { return null; }
+};
+// The one URL for a subscription: its valid tokens, each once and in a fixed order, and nothing else; null when a
+// token is unknown or there are too many. The response is cached under it.
+export function feedUrl(url) {
   const filter=url.searchParams.get('w');
-  if (filter!==null && filter.length>feedFilterLimit) return new Response('Invalid subscription',{status:400});
-  const tokens=filter?filter.split(','):[];
-  // Commas in source incident IDs are encoded inside the individual token.
-  const targets=tokens.map(token=>{
-    try { return targetForToken(decodeURIComponent(token)); } catch { return null; }
-  });
-  if (targets.length>feedTokenLimit || targets.some(target=>!target)) return new Response('Invalid subscription',{status:400});
+  const canonical=new URL('/feed.xml',url.origin);
+  if (!filter) return canonical;
+  if (filter.length>feedFilterLimit) return null;
+  const tokens=[...new Set(filter.split(','))].sort();
+  if (tokens.length>feedTokenLimit || !tokens.every(feedTarget)) return null;
+  canonical.searchParams.set('w',tokens.join(','));
+  return canonical;
+}
+// The one URL for a badge: a known target, style and language, defaults left out; null when there is no such badge.
+export function badgeUrl(url) {
+  const match=url.pathname.match(/^\/badge\/([vrsai])\/([^/]+)\.svg$/);
+  let id;
+  try { id=decodeURIComponent(match[2]); } catch { return null; }
+  const style=url.searchParams.get('style') || 'flat';
+  if (!targetForToken(match[1]+'-'+id) || !watchBadgeStyles.has(style)) return null;
+  const canonical=new URL('/badge/'+match[1]+'/'+encodeURIComponent(id)+'.svg',url.origin);
+  const lang=baseLanguage(url.searchParams.get('lang')) || defaultLanguage;
+  if (style!=='flat') canonical.searchParams.set('style',style);
+  if (lang!==defaultLanguage) canonical.searchParams.set('lang',lang);
+  return canonical;
+}
+
+export async function statusFeed(url,cloud,aiIncidents) {
+  if (!feedUrl(url)) return new Response('Invalid subscription',{status:400});
+  const filter=url.searchParams.get('w');
+  const targets=filter?filter.split(',').map(feedTarget):[];
   const ids=filter?cloudIds(targets):Object.keys(vendors);
   const aiIds=new Set(targets.map(target=>target.ai).filter(Boolean));
   const [cloudSources,aiSources]=await Promise.all([

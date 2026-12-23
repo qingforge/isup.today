@@ -92,7 +92,7 @@ function verifyControls(ip) {
     done.textContent=t(result.accepted?'ipFeedbackThanks':'ipFeedbackFailed');
     send.disabled=false;
   };
-  report.append(form,done);
+  report.append(form,node('small',t('ipFeedbackStored'),'ip-verify-note'),done);
   box.append(measure,node('small',t('ipVerifyStored'),'ip-verify-note'),output,report);
   return box;
 }

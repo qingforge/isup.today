@@ -55,7 +55,7 @@ Set with `npx wrangler secret put NAME`. Locally, put them in an uncommitted `.d
 
 | Secret | Purpose |
 |---|---|
-| `FEEDBACK_SALT` | Salt for the hashed reporter id on IP-location feedback. Set a long random value (`openssl rand -hex 32`); without it a public default is used and the hashes can be reversed by guessing addresses |
+| `FEEDBACK_SALT` | Salt for the hashed reporter id on IP-location feedback. Set a long random value (`openssl rand -hex 32`); without it the Worker generates one and keeps it in the `SHARE_RESULTS` KV namespace |
 | `OBSERVE_TOKEN` | Globalping token. Enables continuous independent observations and doubles the region-probe rate |
 | `GLOBALPING_TOKEN` | Globalping token for the IP location measurement (`/api/ip/{ip}/verify`) |
 | `GITHUB_DISPATCH_TOKEN` | Fine-grained token with Actions read and write on `IPDB_REPO`, used to start an IP database build |

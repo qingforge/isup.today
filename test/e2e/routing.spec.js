@@ -12,6 +12,17 @@ test('unknown hash routes show the not-found view', async ({page}) => {
   await expect(page.locator('#notfoundView')).toBeVisible();
 });
 
+test('a shared result opens from its link', async ({page, request}) => {
+  const created = await request.post('/api/shares', {data: {kind: 'egress', service: 'claude', checked: 3, total: 3, masked: true,
+    exits: [{ip: '203.0.113.9', asn: 'AS64500', country: 'DE', hosts: 3}]}});
+  expect(created.status(), await created.text()).toBe(201);
+  const {path} = await created.json();
+  const response = await page.goto(path + '?lang=en');
+  expect(response.status()).toBe(200);
+  await expect(page.locator('#sharedView')).toBeVisible();
+  await expect(page.locator('#sharedContent')).toContainText('AS64500');
+});
+
 test('unknown API paths return JSON 404', async ({request}) => {
   const response = await request.get('/api/nonexistent');
   expect(response.status()).toBe(404);

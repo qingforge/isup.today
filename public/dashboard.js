@@ -1,5 +1,5 @@
 import {cloudName,cloudProviders,siteRegions} from './registry.js';
-import {chronicDays,isAcute,isChronic} from './incident-tiers.js';
+import {chronicDays,isAcute,isChronic,officialState} from './incident-tiers.js';
 const chronicDaysLabel=chronicDays;
 import mapPaths from './map-paths.js';
 import {route} from './routes.js';
@@ -73,12 +73,10 @@ function status(label, tone) {
 }
 function vendorStatus(source, events) {
   if (loading) return status(t('getting'), 'unknown');
-  if (!source || source.availability === 'unavailable') return status(t('sourceUnavailable'), 'unknown');
-  if (source.availability === 'stale') return status(t('dataStale'), 'unknown');
-  if (events.some(outage)) return status(t('incidentReported'), 'degraded');
-  if (selectedRegion && source.incidents.some(event => outage(event) && event.unspecified)) return status(t('unlocatedOutage'), 'unknown');
-  if (events.some(event => event.active)) return status(t('maintenance'), 'maintenance');
-  return status(t('noPublicOutage'), 'operational');
+  const [key, tone] = {unavailable:['sourceUnavailable','unknown'],stale:['dataStale','unknown'],incident:['incidentReported','degraded'],
+    unlocated:['unlocatedOutage','unknown'],longRunning:['longRunningOnly','long-running'],maintenance:['maintenance','maintenance'],
+    none:['noPublicOutage','operational']}[officialState(source,events,{region:selectedRegion})];
+  return status(t(key,{n:events.filter(chronic).length}), tone);
 }
 function official(provider, event) {
   const link = node('a',t(event && event.url!==provider.url?'incidentOfficialNotice':'incidentOfficialStatus'),'official-link');

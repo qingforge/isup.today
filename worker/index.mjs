@@ -14,10 +14,10 @@ import {maintenanceAdapters} from './maintenance.mjs';
 import {calendarRegion,maintenanceCalendar} from './maintenance-calendar.mjs';
 import {connectionDetails,dnsProbe} from './diagnostics.mjs';
 import {lookupIpLists,refreshIpLists,relayLists} from './ip-lists.mjs';
-import {statusBadge,statusFeed} from './public-status.mjs';
+import {badgeUrl,feedUrl,statusBadge,statusFeed} from './public-status.mjs';
 import {runGlobalping} from './globalping.mjs';
 import {portScan} from './port-scan.mjs';
-import {isSharePage,shareRequest} from './shares.mjs';
+import {shareRequest} from './shares.mjs';
 import {observationsEnabled,observeResponse,recordObservations} from './observations.mjs';
 import {cloudPayload,readCloudSources,refreshCloudSources} from './cloud-store.mjs';
 import {matchesRegion,refreshRegionHistory,regionArchive,regionHistoryResponse} from './region-history.mjs';
@@ -254,12 +254,6 @@ export default {
     if (url.pathname==='/api/services/suggest') return serviceSuggestion(request,env);
     if (url.pathname==='/api/provider-votes') return providerVotes(request,env);
     if (url.pathname === '/api/shares' || url.pathname.startsWith('/api/shares/')) return shareRequest(request,env);
-    if (isSharePage(url.pathname)) {
-      const asset=await env.ASSETS.fetch(request);
-      const headers=new Headers(asset.headers);
-      headers.set('X-Robots-Tag','noindex, nofollow');
-      return new Response(asset.body,{status:asset.status,headers});
-    }
     if (url.pathname === '/api/tools/probes') return runGlobalping(request,env);
     if (url.pathname.startsWith('/api/tools/probes/')) return runGlobalping(request,env,url.pathname.slice('/api/tools/probes/'.length));
     if (url.pathname === '/api/tools/port-scan') return portScan(request,env);
@@ -293,7 +287,8 @@ export default {
       if (url.pathname==='/robots.txt') return robots(siteOrigin(env));
       if (url.pathname==='/sitemap.xml') return sitemap(siteOrigin(env));
       if (/\.[a-z0-9]+$/i.test(url.pathname)) return env.ASSETS.fetch(request);
-      const {cloud}=incidentReaders(globalThis.caches?.default,url.origin);
+      // An incident page takes its title from the stored snapshots: one D1 query, whichever provider it is.
+      const {cloud}=incidentReaders(globalThis.caches?.default,url.origin,{db:env.OBSERVATIONS});
       return pageResponse(request,env,{loadCloud:id=>Object.hasOwn(adapters,id)?cloud(id):null});
     }
     if (request.method !== 'GET') return new Response(null, {status: 405, headers: {Allow: 'GET'}});
@@ -302,7 +297,7 @@ export default {
       // One shared copy of the archive rows per data centre; each region's answer is filtered from it.
       const loadArchive=async()=>(await edgeCached(new Request(new URL('/api/region-history/archive',url)),context,
         {ttl:45000,compute:async()=>Response.json(await regionArchive(env.OBSERVATIONS))})).json();
-      return edgeCached(request,context,{ttl:45000,compute:()=>regionHistoryResponse(request,env.OBSERVATIONS,{loadArchive})});
+      return edgeCached(request,context,{ttl:45000,params:['region','event'],compute:()=>regionHistoryResponse(request,env.OBSERVATIONS,{loadArchive})});
     }
     if (url.pathname === '/api/maintenance') {
       const sources=await maintenanceSources(cache,url.origin);
@@ -317,8 +312,17 @@ export default {
       return response;
     };
     // Badges sit in other sites' pages and feeds are polled; both are cached per data centre for a minute.
-    if (badge) return edgeCached(request,context,{ttl:60000,compute:async ()=>saved(await statusBadge(url,cloud,ai))});
-    if (feed) return edgeCached(request,context,{ttl:60000,compute:async ()=>saved(await statusFeed(url,cloud,aiIncidents))});
+    // The canonical URL is the key and the input, so extra or reordered parameters cannot buy another computation.
+    if (badge) {
+      const canonical=badgeUrl(url);
+      if (!canonical) return new Response('Badge not found',{status:404});
+      return edgeCached(request,context,{ttl:60000,key:canonical,compute:async ()=>saved(await statusBadge(canonical,cloud,ai))});
+    }
+    if (feed) {
+      const canonical=feedUrl(url);
+      if (!canonical) return new Response('Invalid subscription',{status:400});
+      return edgeCached(request,context,{ttl:60000,key:canonical,compute:async ()=>saved(await statusFeed(canonical,cloud,aiIncidents))});
+    }
     if (url.pathname === '/api/ai-status' && url.searchParams.get('view')==='summary') return summaryResponse(await fullStatus());
     if (url.pathname === '/api/ai-status') return fullStatus();
     return cloudStatus();

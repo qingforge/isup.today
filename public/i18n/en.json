@@ -50,6 +50,7 @@
   "ipVerifyFailed": "Measurement is unavailable right now; try again later",
   "ipVerifyQuota": "The measurement quota is used up; try again later",
   "ipFeedbackTitle": "Wrong location? Report it",
+  "ipFeedbackStored": "Sending saves this address's network (/24 or /48), the place you enter and a salted hash of your own IP on isup.today for 180 days. Neither address is saved.",
   "ipFeedbackCountry": "Country code, e.g. DE",
   "ipFeedbackCity": "City (optional)",
   "ipFeedbackSend": "Send",

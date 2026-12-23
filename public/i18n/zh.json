@@ -50,6 +50,7 @@
   "ipVerifyFailed": "实测暂不可用，请稍后再试",
   "ipVerifyQuota": "测量额度已用完，请稍后再试",
   "ipFeedbackTitle": "位置不对？报告正确位置",
+  "ipFeedbackStored": "提交后，本站会保存该地址所在网段（/24 或 /48）、你填写的位置，以及你自己 IP 的加盐哈希，保留 180 天；两个地址本身都不保存。",
   "ipFeedbackCountry": "国家代码，如 CN",
   "ipFeedbackCity": "城市（可选）",
   "ipFeedbackSend": "提交",

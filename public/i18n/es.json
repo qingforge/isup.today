@@ -50,6 +50,7 @@
   "ipVerifyFailed": "La medición no está disponible ahora; inténtalo más tarde",
   "ipVerifyQuota": "Se agotó la cuota de mediciones; inténtalo más tarde",
   "ipFeedbackTitle": "¿Ubicación incorrecta? Repórtala",
+  "ipFeedbackStored": "Al enviar, isup.today guarda durante 180 días la red de esta dirección (/24 o /48), el lugar que indiques y un hash con sal de tu propia IP. No se guarda ninguna de las dos direcciones.",
   "ipFeedbackCountry": "Código de país, p. ej. DE",
   "ipFeedbackCity": "Ciudad (opcional)",
   "ipFeedbackSend": "Enviar",

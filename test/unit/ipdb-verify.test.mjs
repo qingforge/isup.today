@@ -56,7 +56,7 @@ test('the geofeed sampling cron measures pending samples and records them with t
         claim:JSON.stringify({cc:'DE',city:'Frankfurt',lat:50.11,lon:8.68})}]}),
       run:async()=>{ writes.push([sql.split(' ').slice(0,3).join(' '),args]); },
     }; }};
-  }};
+  },async batch() {}};
   const realFetch=globalThis.fetch, realTimeout=globalThis.setTimeout;
   globalThis.setTimeout=(fn)=>realTimeout(fn,0);
   globalThis.fetch=async(url,init)=>{
@@ -84,7 +84,7 @@ test('measurements of IPv6 addresses send no ipVersion, which Globalping refuses
   const db={prepare() { return {bind() { return {
     all:async()=>({results:[{id:1,network:'2001:db8:1::/48',ip:'2001:db8:1::1',feed:'f',claim:JSON.stringify({cc:'DE',lat:50.11,lon:8.68})}]}),
     run:async()=>{},
-  }; }}; }};
+  }; }}; },async batch() {}};
   const realFetch=globalThis.fetch, realTimeout=globalThis.setTimeout;
   globalThis.setTimeout=(fn)=>realTimeout(fn,0);
   globalThis.fetch=async(url,init)=>{
@@ -109,7 +109,7 @@ test('a sampling run stays within the subrequest budget and leaves unfinished sa
   const db={prepare(sql) { return {bind(...args) { return {
     all:async()=>{ d1++; return {results:rows}; },
     run:async()=>{ d1++; if (sql.startsWith('UPDATE')) updates.push(args[0]); },
-  }; }}; }};
+  }; }}; },async batch() { d1++; }};
   const kvStore={put:async()=>{ kv++; }};
   const realFetch=globalThis.fetch, realTimeout=globalThis.setTimeout;
   globalThis.setTimeout=(fn)=>realTimeout(fn,0);
@@ -128,13 +128,11 @@ test('a sampling run stays within the subrequest budget and leaves unfinished sa
   }
 });
 
-test('visitor-requested measurements are deleted after 90 days; sampled geofeed checks are kept', async () => {
-  const {consumeGeoQueue,VISITOR_CHECK_RETENTION}=await import('../../worker/ipdb-verify.mjs');
+test('visitor-requested measurements are deleted after 90 days and location reports after 180; sampled geofeed checks are kept', async () => {
+  const {consumeGeoQueue,FEEDBACK_RETENTION,VISITOR_CHECK_RETENTION}=await import('../../worker/ipdb-verify.mjs');
   const statements=[];
-  const db={prepare(sql) { return {bind(...args) { return {
-    all:async()=>({results:[]}),
-    run:async()=>{ statements.push([sql,args]); },
-  }; }}; }};
+  const db={prepare(sql) { return {bind(...args) { return {statement:[sql,args],all:async()=>({results:[]})}; }}; },
+    batch:async list=>{ statements.push(...list.map(item=>item.statement)); }};
   const now=Date.parse('2026-12-14T00:00:00Z');
   await consumeGeoQueue({OBSERVATIONS:db},6,now);
   const deletion=statements.find(([sql])=>sql.startsWith('DELETE FROM geo_checks'));
@@ -142,6 +140,7 @@ test('visitor-requested measurements are deleted after 90 days; sampled geofeed 
   assert.match(deletion[0],/feed IS NULL/);
   assert.equal(VISITOR_CHECK_RETENTION,90*24*3600*1000);
   assert.deepEqual(deletion[1],[now-VISITOR_CHECK_RETENTION]);
+  assert.deepEqual(statements.find(([sql])=>sql.startsWith('DELETE FROM geo_feedback'))?.[1],[now-FEEDBACK_RETENTION]);
 });
 
 test('the sampling budget leaves room for every D1 and KV call of the run', async () => {

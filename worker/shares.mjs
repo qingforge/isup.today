@@ -1,4 +1,4 @@
-import {prepareShare,shareId,sharedTools} from '../public/share-model.js';
+import {prepareShare,shareId} from '../public/share-model.js';
 
 const lifetime=30*86400;
 const maxBody=12288;
@@ -57,11 +57,4 @@ export async function shareRequest(request,env) {
   } catch {
     return json({error:'shareUnavailable'},503);
   }
-}
-
-export function isSharePage(pathname) {
-  if (pathname.startsWith('/r/')) return shareId.test(pathname.slice(3));
-  if (!pathname.startsWith('/t/')) return false;
-  const [tool,id,extra]=pathname.slice(3).split('/');
-  return !extra && sharedTools.has(tool) && shareId.test(id || '');
 }

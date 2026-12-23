@@ -37,17 +37,23 @@ export function upLink(record) {
 
 // Registries occasionally fail transiently between Cloudflare and their origin (for example HTTP 525, a failed
 // TLS handshake, seen from rdap.arin.net). One quick retry without edge caching recovers those.
-export async function fetchRdapJson(url,signal) {
+//
+// `shared` answers may stay in the edge cache for an hour. A URL that names the address someone asked about is never
+// shared: the site says looked-up addresses are not cached, and the cache is keyed by URL. Errors carry the host, not
+// the URL, for the same reason: what they carry ends up in logs.
+export async function fetchRdapJson(url,signal,{shared=true}={}) {
   const accept={Accept:'application/rdap+json, application/json'};
-  let response=await fetch(url,{headers:accept,signal,cf:{cacheEverything:true,cacheTtlByStatus:{'200-299':3600,'400-599':0}}});
+  let response=await fetch(url,{headers:accept,signal,...(shared?{cf:{cacheEverything:true,cacheTtlByStatus:{'200-299':3600,'400-599':0}}}:{})});
   if (response.status>=500) {
     await response.body?.cancel();
     await new Promise(resolve=>setTimeout(resolve,400));
     response=await fetch(url,{headers:accept,signal});
   }
-  if (!response.ok) throw Object.assign(Error('HTTP '+response.status),{status:response.status,url});
+  if (!response.ok) throw Object.assign(Error('HTTP '+response.status),{status:response.status,host:new URL(url).hostname});
   return response.json();
 }
+// What a log line may say about a failed lookup. Messages of network errors can quote the URL, and with it the address.
+export const failureReason=error=>(error?.status?'HTTP '+error.status:error?.name || 'Error')+(error?.host?' from '+error.host:'');
 
 // The registry's RDAP base URL for an address, from the IANA bootstrap (longest matching prefix, https only).
 export async function rdapBaseFor(ip,signal) {
@@ -77,7 +83,7 @@ export async function* walkUp(ip,signal,{maxHops=3}={}) {
     if (!registryHosts.has(new URL(url).hostname)) return;
     let record;
     try {
-      record=await fetchRdapJson(url,signal);
+      record=await fetchRdapJson(url,signal,{shared:hop>0});
     } catch (error) {
       if (hop===0) throw error;
       return;
