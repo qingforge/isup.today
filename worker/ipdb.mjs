@@ -17,6 +17,11 @@ const LRU_BYTES=16*1024*1024;
 const BULK_BLOCK_BUDGET=18;
 // A prefix answer walks parents and lists more-specifics; this bounds the blocks it may read.
 const PREFIX_BLOCK_BUDGET=24;
+// Workers Free also allows 50 subrequests per invocation, Cache API calls included. A block that is not in the colo
+// cache costs three (cache read, R2 read, cache write), one that is costs one. Around the blocks a request spends at
+// most six: the manifest, the index region's three, and the monthly R2 count read from and written to D1. Two are spare.
+const COLD_READ=3;
+const BLOCK_SUBREQUESTS=50-6-2;
 const MORE_SPECIFICS=64;
 const BULK_MAX=10;
 const LIVE_SECONDS=24*3600;
@@ -143,7 +148,7 @@ async function rangeBytes(env,origin,version,name,offset,length,stats) {
     const hit=await cache?.match(key);
     if (hit) {
       usage.cache++;
-      if (stats) stats.cache++;
+      if (stats) { stats.cache++; stats.left+=COLD_READ-1; }
       return new Uint8Array(await hit.arrayBuffer());
     }
   } catch { /* A cache outage only costs an R2 read. */ }
@@ -180,19 +185,21 @@ async function open(env,origin,at) {
   return {version,index};
 }
 
-// A block loader for one request. `budget` limits how many blocks it may decompress (LRU hits are free). Reads in
+// A block loader for one request. `budget` limits how many blocks it may decompress and BLOCK_SUBREQUESTS what reading
+// them may cost (LRU hits are free); a read is charged as a cold one until the cache has answered. Reads in
 // progress are shared only within the request: workerd drops the I/O of a request that has ended, so a promise kept
 // for other requests may never settle, and every later one that awaits it fails.
 function blockLoader(env,origin,db,budget=Infinity) {
-  const state={inflated:0,lru:0,cache:0,r2:0,origin:0};
+  const state={inflated:0,left:BLOCK_SUBREQUESTS,lru:0,cache:0,r2:0,origin:0};
   const inflight=new Map();
   const load=async(section,n)=>{
     const key=db.version.buildId+'/'+section.id+'/'+n;
     const hit=blocks.get(key);
     if (hit) { state.lru++; return hit; }
     if (!inflight.has(key)) {
-      if (state.inflated>=budget) throw Object.assign(Error('Block budget spent'),{deferred:true});
+      if (state.inflated>=budget || state.left<COLD_READ) throw Object.assign(Error('Block budget spent'),{deferred:true});
       state.inflated++;
+      state.left-=COLD_READ;
       const {offset,length}=blockLocation(db.index,section,n);
       inflight.set(key,rangeBytes(env,origin,db.version,section.id+'/'+n,offset,length,state).then(inflateRaw)
         .then(bytes=>{ blocks.set(key,bytes); return bytes; }).finally(()=>inflight.delete(key)));
