@@ -1,5 +1,6 @@
 import {candidates,voterFormat} from './provider-candidates.js';
 import {route} from './routes.js';
+import {onRoute} from './navigation.js';
 import {t} from './shell.js';
 import {localName} from './registry.js';
 
@@ -105,7 +106,7 @@ for (const [id,item] of Object.entries(candidates)) {
 }
 function refresh() {void loadVote('GET');}
 document.addEventListener('isup-settings',render);
-window.addEventListener('hashchange',refresh);
+onRoute(refresh);
 window.addEventListener('online',()=>{loadedAt=0;render();refresh();});
 window.addEventListener('offline',()=>{
   activeRequest?.controller.abort();

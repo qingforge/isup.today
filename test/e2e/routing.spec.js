@@ -1,4 +1,5 @@
 import {expect, test} from '@playwright/test';
+import {mockApis} from './helpers.js';
 
 test('unknown paths return 404 with the not-found view', async ({page}) => {
   const response = await page.goto('/does/not/exist');
@@ -72,4 +73,43 @@ test('robots.txt and sitemap.xml are real files', async ({request}) => {
   expect(robots.headers()['content-type']).toContain('text/plain');
   const sitemap = await request.get('/sitemap.xml');
   expect(sitemap.headers()['content-type']).toContain('xml');
+});
+
+test('moving between pages changes the path, the title and the canonical address together', async ({page}) => {
+  await mockApis(page);
+  await page.goto('/check?lang=en');
+  const loads = [];
+  page.on('request', request => { if (request.isNavigationRequest()) loads.push(request.url()); });
+  await page.locator('#subNav a[href="/check/split/major"]').click();
+  await expect(page).toHaveURL(/\/check\/split\/major\?lang=en$/);
+  await expect(page).toHaveTitle(/^Global egress for major services/);
+  await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', /\/check\/split\/major$/);
+  await expect(page.locator('link[hreflang="zh-CN"]')).toHaveAttribute('href', /\/check\/split\/major\?lang=zh$/);
+  await expect(page.locator('#splitView')).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/check\?lang=en$/);
+  await expect(page.locator('#networkView')).toBeVisible();
+  expect(loads).toEqual([]);
+});
+
+test('an address typed into a tool stays in the browser, also after a reload', async ({page}) => {
+  await mockApis(page);
+  const pages = [];
+  page.on('request', request => { if (request.isNavigationRequest()) pages.push(request.url()); });
+  await page.goto('/tools/cidr');
+  await page.locator('#cidrTarget').fill('198.51.100.0/24');
+  await page.locator('#cidrTarget').press('Enter');
+  await expect(page).toHaveURL(/\/tools\/cidr#target=198\.51\.100\.0%2F24$/);
+  await page.reload();
+  await expect(page.locator('#cidrTarget')).toHaveValue('198.51.100.0/24');
+  expect(pages.filter(url => new URL(url).search.includes('198.51'))).toEqual([]);
+  // Referrer and server see the path only.
+  await expect(page).toHaveTitle(/^子网计算/);
+});
+
+test('links from before pages had paths open the same page under its path', async ({page}) => {
+  await mockApis(page);
+  await page.goto('/#incidents?vendor=aws');
+  await expect(page).toHaveURL(/\/status\/incidents\?vendor=aws$/);
+  await expect(page.locator('#incidentsView')).toBeVisible();
 });

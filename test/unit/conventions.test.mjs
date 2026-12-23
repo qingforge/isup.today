@@ -57,3 +57,23 @@ test('D1 migrations are numbered in sequence, and the deploy applies them only f
   assert.ok(steps.length, 'deploy.yml has a migration step');
   for (const step of steps) assert.match(step, /if: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.apply_migrations \}\}/);
 });
+
+test('links use the real page paths, so they can be opened, copied and indexed', () => {
+  const root = new URL('../../public/', import.meta.url);
+  const views = '(?:cloud|incidents|maint|services|ai|observe|region|network|split|mine|tools|watch|about)';
+  assert.doesNotMatch(readFileSync(new URL('index.html', root), 'utf8'), new RegExp(`<a[^>]*href="#${views}[/?"]`));
+  for (const name of readdirSync(root).filter(name => name.endsWith('.js') && name !== 'routes.js')) {
+    const code = readFileSync(new URL(name, root), 'utf8');
+    assert.doesNotMatch(code, new RegExp(`(?:href|hash)['"]?\\s*[=,(]\\s*['"\`]#?${views}[/?'"\`]`), `${name}: use viewHref (public/routes.js)`);
+    assert.doesNotMatch(code, /location\.hash\s*=[^=]|addEventListener\('hashchange'/, `${name}: use navigate and onRoute (public/navigation.js)`);
+  }
+});
+
+test('a push notification opens the page its alert is about', () => {
+  const code = readFileSync(new URL('../../public/sw.js', import.meta.url), 'utf8');
+  const alertUrl = new Function('self', code.match(/function alertUrl[\s\S]*?\n}/)[0] + '; return alertUrl;')({location: {origin: 'https://isup.today'}});
+  for (const path of ['/status/services?provider=npm', '/status/incidents?vendor=aws&event=aws%3A1', '/status/observe']) {
+    assert.equal(alertUrl(path), 'https://isup.today' + path);
+  }
+  assert.equal(alertUrl('https://elsewhere.example/status/services'), 'https://isup.today/watch');
+});

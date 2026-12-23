@@ -5,7 +5,8 @@ import './toolbox.js';
 import {mountDnsComparison} from './dns-compare.js';
 import {mountSplit} from './split.js';
 import {t,formatTime} from './shell.js';
-import {route} from './routes.js';
+import {route,viewHref} from './routes.js';
+import {navigate,onRoute,setAddress} from './navigation.js';
 import {countryName,listSeparator,withNote} from './registry.js';
 import {browserEnvironment,displayFingerprints,readConnectionDetails} from './device-info.js';
 import {exitCountry,siteViewRows} from './site-view.js';
@@ -208,7 +209,7 @@ for (const [id, service] of Object.entries(profiles)) {
   choice.checked = true;
   choice.setAttribute('aria-label', service.name);
   const link = element('a', undefined, 'service-heading');
-  link.href = '#network/' + id;
+  link.href = viewHref('network/' + id);
   const logo = element('img');
   logo.src = '/media/' + service.logo + '.svg';
   logo.alt = '';
@@ -438,7 +439,7 @@ function renderServicePicker(service) {
   if (!service) return;
   picker.replaceChildren(...Object.entries(profiles).map(([key, profile]) => {
     const link = document.createElement('a');
-    link.href = '#network/' + key;
+    link.href = viewHref('network/' + key);
     link.className = 'service-pill';
     const logo = document.createElement('img');
     logo.src = '/media/' + profile.logo + '.svg';
@@ -463,6 +464,7 @@ function renderServiceAssessment() {
   const slot = $(current ? 'serviceControls' : 'configurationSlot');
   if ($('detectionConfig').parentElement !== slot) slot.append($('detectionConfig'));
   $('networkTitle').textContent = current?t('serviceHeading',{name:profiles[service].name}):t('networkTitle');
+  if (view==='network') document.title=$('networkTitle').textContent+' · isup.today';
   $('networkView').classList.toggle('single-service-view',current);
   $('runOverview').hidden = $('overviewRequestService').hidden = !overview;
   $('networkIntroText').textContent = current
@@ -808,7 +810,7 @@ function egressMetadata(ip,traces=[],leading=[],{full=false,compact=false}={}) {
     if (leading.length) groups[0].rows.unshift(...leading.filter(([,value])=>value).map(([label,value])=>[{text:label},value,'','']));
     let next=renderFacts(groups,{headings:full});
     const more=element('a',t('ipFullDetails')+' →','egress-more');
-    more.href='#tools/ip?target='+encodeURIComponent(ip);
+    more.href=viewHref('tools/ip',{target:ip});
     next.append(more);
     // Overview: one line (origin AS, operator, place) with the fact table one click away.
     if (compact) {
@@ -937,7 +939,7 @@ function renderMineExit(groups) {
     const sources=element('div',undefined,'mine-services-links');
     for (const id of providers) {
       const link=element('a',profiles[id].name,'service-pill');
-      link.href='#network/'+id;
+      link.href=viewHref('network/'+id);
       sources.append(link);
     }
     const version=ip.includes(':')?'IPv6':'IPv4';
@@ -1359,7 +1361,7 @@ $('refreshServiceAvailability').onclick=$('runAll').onclick=()=>{
 };
 $('stop').onclick=$('stopOverview').onclick=()=>{stopRequested=true; render();};
 function startOverview(targets, baselineCheck = false) {
-  location.hash='network';
+  navigate(viewHref('network'));
   if (baselineCheck) runEnvironmentChecks();
   void runBatch(targets,'overviewBatch');
 }
@@ -1377,9 +1379,9 @@ function updateDirectoryLink(replace) {
     if (value) params.set(key,value);
     else params.delete(key);
   }
-  const hash='#mine/dir'+(params.size?'?'+params:'');
-  if (replace) history.replaceState(history.state,'',hash);
-  else location.hash=hash;
+  const address=viewHref('mine/dir',params);
+  if (replace) setAddress(address,{replace});
+  else navigate(address);
   return true;
 }
 $('search').oninput=()=>{resetList();updateDirectoryLink(true);};
@@ -1403,14 +1405,13 @@ function switchProfile(key) {
 }
 for (const [key, service] of Object.entries(profiles)) {
   const choice=button(service.name,'service-pill',()=>{
-    if(location.hash==='#network/'+key) switchProfile(key);
-    else location.hash='network/'+key;
+    navigate(viewHref('network/'+key));
   });
   choice.dataset.profile=key;
   $('profiles').append(choice);
 }
 document.addEventListener('service-profile',event=>switchProfile(event.detail));
-window.addEventListener('hashchange',()=>{renderMineRoute();render();});
+onRoute(()=>{renderMineRoute();render();});
 window.addEventListener('online',()=>{
   deviceConnectionRequest=undefined;
   void renderDevice();
@@ -1866,7 +1867,7 @@ function openDetails(ip, host, trace={}) {
   });
   all.dataset.onlineAction='';
   const full=element('a',t('completeIpLookup'),'quiet-action');
-  full.href='#tools/ip?'+new URLSearchParams({target:ip});
+  full.href=viewHref('tools/ip',{target:ip});
   full.onclick=()=>$('ipDetails').close();
   actions.append(all,...details.map(section=>section.trigger),full);
   const matches=[...states.entries()].filter(([, result])=>result.ip===ip).map(([name])=>name);

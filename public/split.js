@@ -1,4 +1,5 @@
 import {route} from './routes.js';
+import {onRoute} from './navigation.js';
 import {t} from './shell.js';
 import {countryName,listSeparator} from './registry.js';
 import {siteLogo,vendorMark} from './logos.js';
@@ -313,7 +314,8 @@ export function mountSplit({readEcho,openManual,exitColor,egressMetadata}) {
     return runChecks(kind,groupsByKind[kind].flatMap(([,entries])=>entries).filter(item=>!item[4]),true);
   };
   byId('stopSplit').onclick=()=>{stopped=true;render();};
-  for (const event of ['hashchange','online','offline']) window.addEventListener(event,render);
+  onRoute(render);
+  for (const event of ['online','offline']) window.addEventListener(event,render);
   document.addEventListener('isup-settings',render);
   render();
 }

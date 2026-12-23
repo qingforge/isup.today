@@ -67,7 +67,7 @@ export async function statusFeed(url,cloud,aiIncidents) {
     .sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)).slice(0,60);
   const site=new URL('/',url.origin);
   const linkForEvent = event=>{
-    if (event.ai) return event.url;
+    if (event.ai) return new URL(event.url,url.origin).href;
     const params=new URLSearchParams({vendor:event.provider,event:event.id});
     return new URL('/status/incidents?'+params,url.origin).href;
   };

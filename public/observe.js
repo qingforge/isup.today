@@ -1,7 +1,8 @@
 import {cloudName} from './registry.js';
 import {incidentPath} from './incident-path.js';
 import {formatTime,t} from './shell.js';
-import {route} from './routes.js';
+import {route,viewHref} from './routes.js';
+import {onRoute} from './navigation.js';
 import {watchRegions} from './watch-targets.js';
 
 const $=id=>document.getElementById(id);
@@ -39,7 +40,7 @@ function clueRow(clue,compact=false) {
   const row=node('article',null,'observe-clue');
   const line=node('div',null,'observe-clue-heading');
   const target=node(compact?'a':'h3',clue.host,'mono');
-  if (compact) target.href='#observe';
+  if (compact) target.href=viewHref('observe');
   line.append(target,placedBadge(clue));
   const metrics=t('observeFailedCount',{failed:clue.failed,seen:clue.seen});
   const reason=[clue.serverErrors?t('observe5xx',{n:clue.serverErrors}):'',clue.transportErrors?t('observeTransport',{n:clue.transportErrors}):''].filter(Boolean);
@@ -100,7 +101,7 @@ async function refresh() {
 function retainSnapshot() {
   snapshot={...snapshot,state:snapshot?.collectedAt?'stale':'unavailable',clues:[]};
 }
-window.addEventListener('hashchange',refresh);
+onRoute(refresh);
 window.addEventListener('online',()=>{lastRequest=0;void refresh();});
 window.addEventListener('offline',()=>{
   request?.abort();

@@ -1,4 +1,5 @@
-import {route} from './routes.js';
+import {route,viewHref} from './routes.js';
+import {onRoute,setAddress} from './navigation.js';
 import {baseLanguage,cloudName,defaultLanguage} from './registry.js';
 import {followedKeys,isFollowed,t,toggleFollow} from './shell.js';
 import {feedFilterLimit,feedTokenLimit,targetForKey,watchBadgeStyles,watchServices,watchState,watchTargets} from './watch-targets.js';
@@ -133,7 +134,7 @@ function updateBadge() {
   const target=targetForKey(badgeTarget.value);
   if (!target) return;
   const title=t('watchBadgeAlt',{name:targetName(target)});
-  const href=new URL('/'+target.href,location.origin);
+  const href=new URL(target.href,location.origin);
   const url=new URL('/badge/'+target.type+'/'+encodeURIComponent(target.id)+'.svg',location.origin);
   url.searchParams.set('style',style);
   url.searchParams.set('lang',baseLanguage(document.documentElement.lang) || defaultLanguage);
@@ -243,7 +244,7 @@ function updateBadgeLink() {
   params.set('tab','badge');
   params.set('target',badgeTarget.value);
   params.set('style',style);
-  history.replaceState(history.state,'','#watch?'+params);
+  setAddress(viewHref('watch',params),{replace:true});
   updateBadge();
 }
 badgeTarget.addEventListener('change',updateBadgeLink);
@@ -281,6 +282,6 @@ document.addEventListener('isup-cloud-data',event=>{cloud=event.detail;renderFol
 document.addEventListener('isup-ai-data',event=>{ai=event.detail;renderFollowed();});
 document.addEventListener('isup-settings',()=>{renderConditions();renderFollowed();alerts.render();alerts.sync();});
 document.addEventListener('isup-watch',()=>{renderFollowed();alerts.sync();});
-window.addEventListener('hashchange',renderRoute);
+onRoute(renderRoute);
 renderConditions();
 renderRoute();

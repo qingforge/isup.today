@@ -1,4 +1,5 @@
-import {route} from './routes.js';
+import {route,viewHref} from './routes.js';
+import {onRoute} from './navigation.js';
 import {regionalEvent,regionIds} from './region-history.js';
 import {t,formatTime,timeZonePreference} from './shell.js';
 import {cloudName} from './registry.js';
@@ -53,7 +54,7 @@ function maintLink({day,region,event} = {}) {
   if (day) params.set('day',day);
   if (region) params.set('region',region);
   if (event) params.set('event',event);
-  return '#maint' + (params.size ? '?' + params : '');
+  return viewHref('maint',params);
 }
 const longWindowMinutes=3*1440;
 function durationMinutes(event) {
@@ -219,7 +220,7 @@ function render() {
   $('maintListTitle').textContent = [t('maintAll'),...filters].join(' · ');
   $('maintSort').hidden = Boolean(filters.length);
   $('maintClearDay').hidden = !filters.length;
-  $('maintClearDay').href = '#maint';
+  $('maintClearDay').href = viewHref('maint');
   const visible = matching.filter(item=>!selectedDay || item.days.includes(selectedDay));
   const list = $('maintList');
   const opened = new Set([...list.querySelectorAll('.maint-row:has(details[open])')].map(item=>item.id));
@@ -307,7 +308,7 @@ $('copyMaintenanceCalendar').addEventListener('click',async ()=>{
   }
 });
 $('maintenanceWatch').addEventListener('click',()=>subscribeDialog.close());
-window.addEventListener('hashchange',()=>{
+onRoute(()=>{
   if (subscribeDialog.open) subscribeDialog.close();
   updateRoute();
 });

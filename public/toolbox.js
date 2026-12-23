@@ -1,4 +1,5 @@
-import {route} from './routes.js';
+import {route,viewHref} from './routes.js';
+import {navigate,onRoute,setAddress} from './navigation.js';
 import {address,publicAddress} from './ip-address.js';
 import {formatTime,t} from './shell.js';
 import {asnDistributionResult,asnTarget,lookupAsnDistribution,lookupRegistry,registryResult} from './registry-results.js';
@@ -99,6 +100,7 @@ function renderLabels(scope,group=$('scanGroup').value) {
   $('toolsIntro').textContent=t(mode==='ip'?'ipOwnershipIntro':modes[mode][1]);
   $('toolHeading').textContent=t(modes[mode][0]);
   $('toolHelp').textContent=t(modes[mode][1]);
+  document.title=$('toolHeading').textContent+' · isup.today';
   $('targetLabel').textContent=t(webModes.has(mode)?'httpTarget':mode==='asn'?'asnTargetLabel':mode==='bgp'?'bgpTarget':['dns','whois','gdns'].includes(mode)?'dnsCompareDomain':'probeTarget');
   if (mode==='scan') {
     const select=$('scanGroup');
@@ -164,7 +166,7 @@ function selectTool() {
   $('toolTarget').placeholder=webModes.has(mode)?'https://isup.today/':mode==='bgp'?'1.1.1.1 / 1.1.1.0/24 / AS13335':mode==='asn'?'AS13335':'isup.today';
   if (mode==='port') $('toolPort').value=params.get('port') || '443';
   for (const link of document.querySelectorAll('.tool-menu a')) {
-    if (link.hash === '#tools/' + mode) link.setAttribute('aria-current', 'page');
+    if (link.getAttribute('href') === viewHref('tools/'+mode)) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
   // Lookups that cost no probe credits run straight from a link; probes wait for the visitor to start them.
@@ -478,9 +480,7 @@ async function submitMeasure(event,fromLink=false) {
   if (mode==='whois') {
     const network=networkTool(raw);
     if (network) {
-      const hash='#tools/'+network+'?'+new URLSearchParams({target:raw});
-      if (fromLink) location.replace(hash);
-      else location.hash=hash;
+      navigate(viewHref('tools/'+network,{target:raw}),{replace:fromLink});
       return;
     }
   }
@@ -499,7 +499,7 @@ async function submitMeasure(event,fromLink=false) {
     if (mode==='port') params.set('port',$('toolPort').value);
     if (mode==='scan') params.set('group',$('scanGroup').value);
     if (mode==='dns') params.set('type',$('recordType').value);
-    history.replaceState(null,'','#tools/'+mode+'?'+params);
+    setAddress(viewHref('tools/'+mode,params),{replace:true});
     selectedParams=params.toString();
   }
   if (!target) {
@@ -556,7 +556,7 @@ async function submitMeasure(event,fromLink=false) {
       delete report.probe;
       const ids=lastProbe.kind==='http'?lastProbe.steps.map(step=>step.id):[lastProbe.data.id];
       for (const id of ids) params.append('measurement',id);
-      history.replaceState(null,'','#tools/'+mode+'?'+params);
+      setAddress(viewHref('tools/'+mode,params),{replace:true});
       selectedParams=params.toString();
     }
     setToolShare(report);
@@ -572,7 +572,7 @@ async function submitMeasure(event,fromLink=false) {
   }
 }
 $('measureForm').addEventListener('submit',submitMeasure);
-window.addEventListener('hashchange', selectTool);
+onRoute(selectTool);
 document.addEventListener('isup-settings',()=>{
   if (!mode) return;
   renderLabels($('probeRegion').value);

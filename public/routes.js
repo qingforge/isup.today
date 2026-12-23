@@ -1,3 +1,5 @@
+// Page addresses: which view an address shows (`route`), and the address of a view (`viewHref`). Pure, and shared with
+// the Worker; navigation.js moves between addresses.
 import {incidentIdFromPath} from './incident-path.js';
 
 const paths = [
@@ -18,21 +20,57 @@ const paths = [
 // Rule export was retired; old links land on the service overview.
 const retired = parts => parts[0] === 'network' && parts[1] === 'rules' ? ['network'] : parts;
 
-export function route() {
-  const [hash, query] = location.hash.slice(1).split('?');
-  if (hash) {
-    const parts = hash.split('/');
-    if (parts[0] === 'tools' && parts[1] === 'ping') parts[1] = 'gping';
-    const params = new URLSearchParams(query);
-    // AI services are one category of the services directory.
-    if (parts[0] === 'ai') {
-      parts[0] = 'services';
-      if (!params.has('category') && !params.has('provider')) params.set('category', 'ai');
-    }
-    return {parts: retired(parts), params};
+// What a visitor types into a tool or searches for on "My network" may be an address they check. It goes in the fragment
+// ("/tools/ip#target=…"), which browsers never send, so reloading or opening such a link does not tell the server.
+const localParameters = new Set(['tools', 'mine']);
+const viewPaths = {cloud: '/', incidents: '/status/incidents', maint: '/status/maintenance', services: '/status/services',
+  observe: '/status/observe', region: '/status/region', network: '/check', split: '/check/split', mine: '/me', tools: '/tools',
+  watch: '/watch', about: '/about'};
+
+// viewHref('tools/ip', {target: '1.1.1.1'}) -> "/tools/ip#target=1.1.1.1"
+export function viewHref(view, parameters = '') {
+  const [page, ...rest] = view.split('/');
+  const path = [viewPaths[page], ...(view === 'mine/exit' ? [] : rest)].join('/');
+  const query = new URLSearchParams(parameters).toString();
+  return path + (query ? (localParameters.has(page) ? '#' : '?') + query : '');
+}
+
+// Before pages had real paths, the fragment named the view: "#tools/dns?target=…". Those links keep working.
+function olderRoute(hash) {
+  const [view, query] = hash.split('?');
+  const parts = view.split('/');
+  if (parts[0] !== 'ai' && !Object.hasOwn(viewPaths, parts[0])) return null;
+  if (parts[0] === 'tools' && parts[1] === 'ping') parts[1] = 'gping';
+  const params = new URLSearchParams(query);
+  // AI services are one category of the services directory.
+  if (parts[0] === 'ai') {
+    parts[0] = 'services';
+    if (!params.has('category') && !params.has('provider')) params.set('category', 'ai');
   }
-  const pathname = location.pathname.replace(/\/$/, '');
-  const params=new URLSearchParams(location.search);
+  return {parts: retired(parts), params};
+}
+
+// The current form of an address written in an older one, or null when it already is.
+export function canonicalHref(at = location) {
+  const query = new URLSearchParams(at.search);
+  query.delete('lang');
+  const {parts, params} = route(at);
+  if (!olderRoute(at.hash.slice(1)) && !(localParameters.has(parts[0]) && query.size)) return null;
+  return viewHref(parts.join('/'), params);
+}
+
+export function route(at = location) {
+  const hash = at.hash.slice(1);
+  const older = olderRoute(hash);
+  if (older) return older;
+  const pathname = at.pathname.replace(/\/$/, '');
+  const params = new URLSearchParams(at.search);
+  params.delete('lang');
+  if (/^[a-z]+=/i.test(hash)) {
+    const local = new URLSearchParams(hash);
+    for (const key of new Set(local.keys())) params.delete(key);
+    for (const [key, value] of local) params.append(key, value);
+  }
   if (pathname === '/status/ai') {
     if (!params.has('category') && !params.has('provider')) params.set('category', 'ai');
     return {parts: ['services'], params};
@@ -51,5 +89,6 @@ export function route() {
     const match = pathname.match(pattern);
     if (match) return {parts: retired((prefix + (match[1] || '')).replace(/\/$/, '').split('/')), params};
   }
-  return {parts: pathname ? ['notfound'] : ['cloud'], params};
+  // An older link to a view that never existed says so instead of showing the home page.
+  return {parts: pathname || hash && !hash.includes('=') ? ['notfound'] : ['cloud'], params};
 }

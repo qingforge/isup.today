@@ -99,7 +99,7 @@ test('the services directory lists problems first, and the home page counts them
   await page.goto('/');
   await expect(page.locator('#cloudServiceList a.ai-component:not(.upstream-home)')).toHaveCount(3);
   await expect(page.locator('#serviceOutages')).toHaveText('另有 3 项服务报告问题 →');
-  await expect(page.locator('#serviceOutages')).toHaveAttribute('href', '#services?problems=1');
+  await expect(page.locator('#serviceOutages')).toHaveAttribute('href', '/status/services?problems=1');
 });
 
 test('the directory filters by category, problems and search, and deep links open a service', async ({page}) => {
@@ -178,15 +178,16 @@ test('the status menu and search cover every service group and service', async (
   if (await opener.isVisible()) {
     await opener.click();
     const menu = page.locator('#megaMenu');
-    await expect(menu.getByRole('link', {name: '代码托管与软件包'})).toHaveAttribute('href', '#services?category=dev');
-    await expect(menu.getByRole('link', {name: '仅独立探测'})).toHaveAttribute('href', '#services?category=probe');
+    await expect(menu.getByRole('link', {name: '代码托管与软件包'})).toHaveAttribute('href', '/status/services?category=dev');
+    await expect(menu.getByRole('link', {name: '仅独立探测'})).toHaveAttribute('href', '/status/services?category=probe');
     await page.keyboard.press('Escape');
   }
+  await expect(page.locator('#activeOutages')).not.toHaveText('—');
   await page.keyboard.press('Control+k');
   await page.fill('#paletteQuery', '华为');
   // Huawei Cloud is both a cloud provider (its incidents) and a service (its status card).
-  await expect(page.locator('#paletteResults .palette-option[href="#incidents?vendor=huawei"]')).toBeVisible();
-  await expect(page.locator('#paletteResults .palette-option[href="#services?provider=huawei"]')).toBeVisible();
+  await expect(page.locator('#paletteResults .palette-option[href="/status/incidents?vendor=huawei"]')).toBeVisible();
+  await expect(page.locator('#paletteResults .palette-option[href="/status/services?provider=huawei"]')).toBeVisible();
 });
 
 test('the directory can show just the followed services', async ({page}) => {

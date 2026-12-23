@@ -1,5 +1,6 @@
 import {cloudName,listSeparator,localName} from './registry.js';
-import {route} from './routes.js';
+import {route,viewHref} from './routes.js';
+import {onRoute,setAddress} from './navigation.js';
 import {incidentPath} from './incident-path.js';
 import {t,formatTime,isFollowed,toggleFollow} from './shell.js';
 import {serviceProfiles} from './service-profiles.js';
@@ -123,7 +124,6 @@ function reachLines(id) {
 }
 const providerName = id=>cloudName(id,document.documentElement.lang);
 const serviceName = id=>displayName(id);
-const cardHref = id=>Object.hasOwn(probeOnlyCatalog,id) ? '#services?provider='+id : serviceHref(id);
 const evidenceKey = item=>item.evidence === 'mentioned' ? 'upstreamMentioned' : item.evidence === 'upstream' ? 'upstreamBlamed' :
   item.source === 'probe' ? 'upstreamConcurrentProbe' : 'upstreamConcurrentOfficial';
 function incidentLink(cluster) {
@@ -150,7 +150,7 @@ function upstreamPanel(ids) {
     for (const item of cluster.services) {
       const entry = node('li');
       const link = node('a',serviceName(item.id));
-      link.href = cardHref(item.id);
+      link.href = serviceHref(item.id);
       entry.append(link,node('small',t(evidenceKey(item))));
       affected.append(entry);
     }
@@ -222,7 +222,7 @@ function buildCards(ids,heading='h2') {
     const links = node('div',null,'ai-links');
     for (const [slug,profile] of Object.entries(serviceProfiles).filter(([,profile])=>profile.provider===id)) {
       const link = node('a',profile.name+' →');
-      link.href = '#network/'+slug;
+      link.href = viewHref('network/'+slug);
       links.append(link);
     }
     const follow = node('button',null,'quiet-action ai-follow');
@@ -306,7 +306,7 @@ function syncUrl() {
   if (directory.problems) params.set('problems','1');
   if (directory.mine) params.set('mine','1');
   if (directory.query) params.set('q',directory.query);
-  history.replaceState(null,'','#services'+(params.size?'?'+params:''));
+  setAddress(viewHref('services',params),{replace:true});
 }
 // Compact columns for one row: independent probe and reachability by region.
 function probeCell(id) {
@@ -501,7 +501,7 @@ function servicesSummary() {
     const list = node('span',null,'services-issue-links');
     for (const id of issues) {
       const link = node('a',displayName(id));
-      link.href = '#services?provider='+id;
+      link.href = serviceHref(id);
       list.append(link);
     }
     summary.append(' ',list);
@@ -527,14 +527,14 @@ function homeLists() {
   const issues = ids.filter(issue).sort((a,b)=>severity(b)-severity(a));
   const rows = issues.slice(0,8).map(id=>{
     const item = node('a',null,'ai-component');
-    item.href = '#services?provider='+id;
+    item.href = serviceHref(id);
     item.append(node('span',displayName(id)),statusBadge(id));
     return item;
   });
   const clusters = upstream?.clusters || [];
   if (clusters.length) {
     const hint = node('a',null,'ai-component upstream-home');
-    hint.href = '#services';
+    hint.href = viewHref('services');
     hint.append(node('span',t('upstreamHome',{provider:clusters.map(cluster=>providerName(cluster.provider))
       .filter((name,index,all)=>all.indexOf(name)===index).join(' / '),
       services:[...new Set(clusters.flatMap(cluster=>cluster.services.map(item=>serviceName(item.id))))].join(', ')})));
@@ -734,7 +734,7 @@ function renderRoute() {
   // Opening a service from a link needs its details now, not at the next minute.
   void refresh({force:Boolean(sources) && !detailed && needsDetails()});
 }
-window.addEventListener('hashchange',renderRoute);
+onRoute(renderRoute);
 document.addEventListener('isup-watch',()=>render());
 window.addEventListener('offline',()=>{
   request?.abort();

@@ -1,5 +1,6 @@
 import {historyByExit,runSpeedMeasurement} from './speed-measure.js';
 import {route} from './routes.js';
+import {onRoute} from './navigation.js';
 import {t,formatTime} from './shell.js';
 
 const $ = id=>document.getElementById(id);
@@ -187,7 +188,7 @@ $('startSpeed').onclick=()=>void start();
 $('cancelSpeed').onclick=()=>controller?.abort();
 $('clearSpeed').onclick=()=>void updateHistory(()=>[]);
 document.addEventListener('isup-settings',()=>{render();renderHistory();});
-window.addEventListener('hashchange',()=>{
+onRoute(()=>{
   if (route().parts.join('/')!=='mine/speed') controller?.abort();
 });
 window.addEventListener('offline',()=>controller?.abort('offline'));

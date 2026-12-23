@@ -1,5 +1,7 @@
 // Two address tools that need no probe: the subnet calculator (in the browser, nothing sent) and bulk IP lookup
 // (the site's IP database, ten addresses a request, not logged or stored). toolbox.js shows the panel for its mode.
+import {viewHref} from './routes.js';
+import {setAddress} from './navigation.js';
 import {t} from './shell.js';
 import {publicAddress} from './ip-address.js';
 import {describePrefix,parsePrefix,prefixContains,splitPrefix} from './cidr.js';
@@ -81,7 +83,7 @@ function cidrPanel(panel,params) {
     const value=target.value.trim();
     if (value!==(current.params.get('target') || '')) {
       current.params=new URLSearchParams({target:value});
-      history.replaceState(null,'','#tools/cidr?'+current.params);
+      setAddress(viewHref('tools/cidr',current.params),{replace:true});
     }
     status('');
     result.replaceChildren(...cidrResult(prefix,current.params));
@@ -156,7 +158,7 @@ function cidrResult(prefix,params) {
 
   if (publicAddress(info.network)) {
     const link=node('a',t('cidrBgp')+' →','egress-more');
-    link.href='#tools/bgp?'+new URLSearchParams({target:info.cidr});
+    link.href=viewHref('tools/bgp',{target:info.cidr});
     out.push(link);
   }
   return out;
@@ -252,7 +254,7 @@ function bulkResult(state) {
     const line=body.insertRow();
     const ipCell=line.insertCell();
     const link=node('a',row.ip,'mono');
-    link.href='#tools/ip?'+new URLSearchParams({target:row.ip});
+    link.href=viewHref('tools/ip',{target:row.ip});
     ipCell.append(link);
     if (row.state!=='found') {
       const cell=line.insertCell();

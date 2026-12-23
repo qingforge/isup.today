@@ -2,7 +2,8 @@ import {cloudName,cloudProviders,listSeparator,siteRegions} from './registry.js'
 import {chronicDays,isAcute,isChronic,officialState} from './incident-tiers.js';
 const chronicDaysLabel=chronicDays;
 import mapPaths from './map-paths.js';
-import {route} from './routes.js';
+import {route,viewHref} from './routes.js';
+import {navigate as navigateTo,onRoute,setAddress} from './navigation.js';
 import {t, formatTime, isFollowed, timeZonePreference, toggleFollow} from './shell.js';
 import {refreshAboutHealth,renderAboutCopy,renderAboutSources} from './about.js';
 import {readStatusSnapshot,saveStatusSnapshot} from './console-state.js';
@@ -398,7 +399,7 @@ function showIncidents() {
       params.set('scope','week');
       params.delete('event');
       const week=node('a',t('incidentViewWeek'));
-      week.href='#incidents?'+params;
+      week.href=viewHref('incidents',params);
       empty.append(week);
     }
     list.replaceChildren(empty);
@@ -452,6 +453,11 @@ function showIncidents() {
     });
   }
 }
+// These views name their pages themselves: one title per tool, service, region or report.
+const selfTitled = new Set(['mine','network','region','shared','split','tools']);
+function titlePage(view) {
+  if (!selfTitled.has(view)) document.title = byId(view + 'Title').textContent + ' · isup.today';
+}
 function navigate() {
   const {parts: [target, slug], params} = route();
   const views = ['cloud', 'incidents', 'network', 'split', 'tools', 'watch', 'about', 'services', 'maint', 'mine','shared','observe','region','notfound'];
@@ -486,7 +492,7 @@ function navigate() {
     if (isService) document.dispatchEvent(new CustomEvent('service-profile', {detail: service}));
   }
   void refreshIncidentArchive();
-  if (view !== 'mine') document.title = byId(view + 'Title').textContent + ' · isup.today';
+  titlePage(view);
 }
 function mapState(region) {
   let active = 0;
@@ -525,7 +531,7 @@ function regionFiltersHref(region,vendor,scope,kind) {
   if (region) params.set('region',region.id);
   if (scope) params.set('scope',scope);
   if (kind) params.set('kind',kind);
-  return '#incidents'+(params.size?'?'+params:'');
+  return viewHref('incidents',params);
 }
 function renderRegionMatrix(entries) {
   const table=byId('regionMatrix');
@@ -555,7 +561,7 @@ function renderRegionMatrix(entries) {
     const heading=node('th');
     heading.scope='row';
     const detail=node('a',regionName(region));
-    detail.href='#region/'+region.id;
+    detail.href=viewHref('region/'+region.id);
     heading.append(detail);
     row.append(heading);
     for (const provider of providers) {
@@ -700,7 +706,6 @@ function showMap() {
   const hasObservations=global.fresh || last;
   const cached=!global.fresh && Boolean(last);
   byId('activeEventsLink').href=regionFiltersHref(selectedRegion,null,'active','incident');
-  const selectedScope = selectedRegion ? '&region=' + selectedRegion.id : '';
   byId('activeOutages').textContent = hasObservations ? active.length : '—';
   byId('activeOutageLabel').textContent=t(cached?'activeSnapshotCount':'activeCount');
   byId('activeOutages').closest('.active-total').toggleAttribute('data-cached',cached);
@@ -723,7 +728,7 @@ function showMap() {
   for (const [id, entries] of [['liveEvents',active]]) {
     const rows = entries.slice(0,6).map(({provider,event})=>{
       const link = node('a','','incident-preview');
-      link.href = '#incidents?vendor=' + provider.id + selectedScope + '&event=' + encodeURIComponent(event.id);
+      link.href = viewHref('incidents',{vendor:provider.id,...(selectedRegion && {region:selectedRegion.id}),event:event.id});
       const title = node('strong',event.title);
       title.lang = 'en';
       const metadata=node('small',null,'incident-preview-meta');
@@ -804,7 +809,7 @@ for (const region of regions) {
   shape.id = 'map-shape-' + region.id;
   shape.setAttribute('d',mapPaths[region.id]);
   const areaLink=document.createElementNS(map.namespaceURI,'a');
-  areaLink.setAttribute('href','#cloud?region='+region.id);
+  areaLink.setAttribute('href',viewHref('cloud',{region:region.id}));
   areaLink.setAttribute('tabindex','-1');
   areaLink.addEventListener('pointerdown',event=>event.preventDefault());
   areaLink.append(shape);
@@ -818,7 +823,7 @@ for (const region of regions) {
   for (const control of [marker, row]) {
     control.type = 'button';
     control.dataset.region = region.id;
-    control.onclick = () => { location.hash = 'cloud?region=' + region.id; };
+    control.onclick = () => { navigateTo(viewHref('cloud',{region:region.id})); };
   }
   byId('mapMarkers').append(marker);
   byId('mapRegions').append(row);
@@ -828,12 +833,12 @@ byId('allRegions').onclick=()=>{
   const control=region==='global'?byId('mapGlobalScope'):region==='unspecified'?byId('mapUnlocatedScope'):
     document.querySelector('.map-marker[data-region="'+region+'"]');
   (control || byId('mapTitle')).focus({preventScroll:true});
-  location.hash='cloud';
+  navigateTo(viewHref('cloud'));
 };
 byId('clearIncidentFacets').onclick=()=>{
   const {params}=route();
   for (const key of ['vendor','region','kind','event']) params.delete(key);
-  location.hash='incidents'+(params.size?'?'+params:'');
+  navigateTo(viewHref('incidents',params));
 };
 function setIncidentFilter(key,value,replace=false) {
   incidentPages=1;
@@ -841,13 +846,13 @@ function setIncidentFilter(key,value,replace=false) {
   params.delete('event');
   if (value) params.set(key,value);
   else params.delete(key);
-  const hash='#incidents'+(params.size?'?'+params:'');
+  const address=viewHref('incidents',params);
   if (replace) {
-    history.replaceState(null,'',hash);
+    setAddress(address,{replace});
     requestedIncidentId=null;
     pendingIncident=null;
     showIncidents();
-  } else location.hash=hash;
+  } else navigateTo(address);
 }
 byId('incidentQuery').oninput=()=>setIncidentFilter('q',byId('incidentQuery').value,true);
 window.addEventListener('online',()=>{
@@ -868,10 +873,9 @@ document.addEventListener('isup-settings',()=>{
   renderAboutCopy();
   showMap();
   showIncidents();
-  const visible = document.querySelector('main > section:not([hidden]) h1');
-  if (visible) document.title = visible.textContent + ' · isup.today';
+  titlePage(currentView);
 });
-window.addEventListener('hashchange', navigate);
+onRoute(navigate);
 renderAboutCopy();
 setRegion(null);
 navigate();

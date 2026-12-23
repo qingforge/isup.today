@@ -1,5 +1,6 @@
 import {address} from './ip-address.js';
-import {route} from './routes.js';
+import {route,viewHref} from './routes.js';
+import {onRoute,setAddress} from './navigation.js';
 import {t} from './shell.js';
 import {setToolShare} from './sharing.js';
 import {networkVerdict} from './network-verdict.js';
@@ -235,9 +236,7 @@ export function mountIpOwnership({normalize,lookup,formatLocation,country}) {
       return;
     }
     field.value=ip;
-    const params=new URLSearchParams({target:ip});
-    const url='#tools/ip?'+params;
-    if (location.hash!==url) history.pushState(null,'',url);
+    setAddress(viewHref('tools/ip',{target:ip}));
     void run(ip);
   };
   function navigate() {
@@ -254,7 +253,7 @@ export function mountIpOwnership({normalize,lookup,formatLocation,country}) {
       paint();
     } else paint();
   }
-  window.addEventListener('hashchange',navigate);
+  onRoute(navigate);
   window.addEventListener('online',()=>{
     if (activeView() && target && !pending && !result) void run(target);
     else if (activeView()) paint();

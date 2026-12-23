@@ -1,4 +1,5 @@
-import {route} from './routes.js';
+import {route,viewHref} from './routes.js';
+import {onRoute} from './navigation.js';
 import {serviceProfiles} from './service-profiles.js';
 import {areas} from './region-classification.js';
 import {probeOnlyCatalog,serviceCatalog,serviceCategories,serviceHref} from './service-catalog.js';
@@ -67,14 +68,14 @@ export function formatTime(value, options) {
 }
 
 const services = Object.entries(serviceProfiles).map(([id, profile]) =>
-  [profile.name, '#network/' + id, 'navService_'+id, profile.category, null, null, profile.core.join(' · ')]);
+  [profile.name, viewHref('network/' + id), 'navService_'+id, profile.category, null, null, profile.core.join(' · ')]);
 // Each cloud provider's colour, for every element marked data-vendor (sources, maintenance, cards).
 const vendorStyle = document.createElement('style');
 vendorStyle.textContent = cloudProviders.map(provider=>'[data-vendor="'+provider.id+'"]{--about-dot:'+providerColor(provider.id)+'}').join('');
 document.head.append(vendorStyle);
 // A label is an i18n key, or a function for names that come from the registry in the current language.
 const providers = cloudProviders.map(provider=>[()=>cloudName(provider.id,document.documentElement.lang,{short:true}),
-  '#incidents?vendor='+provider.id,null,null,providerColor(provider.id),null,[provider.id,provider.name,...Object.values(provider.names || {})].join(' ')]);
+  viewHref('incidents',{vendor:provider.id}),null,null,providerColor(provider.id),null,[provider.id,provider.name,...Object.values(provider.names || {})].join(' ')]);
 // Place names people type in Chinese; English names and cloud region codes are matched by region-classification.js.
 const regionAliases = {
   na:'美国 美东 美西 加拿大 墨西哥 弗吉尼亚 俄勒冈 俄亥俄 加州 硅谷 纽约 芝加哥 达拉斯 西雅图 洛杉矶 多伦多 蒙特利尔',
@@ -84,7 +85,7 @@ const regionAliases = {
   asia:'中国 北京 上海 广州 深圳 杭州 张家口 成都 香港 台湾 台北 日本 东京 大阪 韩国 首尔 新加坡 印度 孟买 海得拉巴 印尼 雅加达 泰国 曼谷 越南 马来西亚 吉隆坡 菲律宾',
   oc:'澳大利亚 澳洲 悉尼 墨尔本 新西兰 奥克兰',
 };
-const regions = siteRegionIds.map(id=>['navRegion_'+id,'#region/'+id,null,null,null,null,regionAliases[id]]);
+const regions = siteRegionIds.map(id=>['navRegion_'+id,viewHref('region/'+id),null,null,null,null,regionAliases[id]]);
 // Sub-regions are found by search (their names in every language, and the same kind of Chinese place names).
 const subRegionAliases = {
   cn:'中国 北京 上海 广州 深圳 杭州 张家口 成都 乌兰察布 呼和浩特 青岛 河源 郑州',
@@ -94,28 +95,28 @@ const subRegionAliases = {
   me:'阿联酋 迪拜 阿布扎比 巴林 卡塔尔 多哈 以色列 特拉维夫 沙特 利雅得',
   africa:'南非 开普敦 约翰内斯堡 尼日利亚 拉各斯 肯尼亚 内罗毕 埃及 开罗',
 };
-const subRegionItems = subRegions.map(({id,parent,names})=>[()=>regionName(id,document.documentElement.lang),'#region/'+parent+'/'+id,
+const subRegionItems = subRegions.map(({id,parent,names})=>[()=>regionName(id,document.documentElement.lang),viewHref('region/'+parent+'/'+id),
   null,null,null,null,[...Object.values(names),subRegionAliases[id]].join(' ')]);
-const statusLinks = [['cloudHeading','#cloud'],['incidents','#incidents'],['maintNav','#maint'],
-  ['servicesNav','#services'],['reachNav','#services?group=reach'],['observeNav','#observe'],['region','#region/asia']];
+const statusLinks = [['cloudHeading','/'],['incidents','/status/incidents'],['maintNav','/status/maintenance'],
+  ['servicesNav','/status/services'],['reachNav','/status/services?group=reach'],['observeNav','/status/observe'],['region','/status/region/asia']];
 // Every service page group, and every tracked service by name, so the menu and search cover all of them.
-const serviceGroups = [...serviceCategories,'probe'].map(category=>['serviceGroup_'+category,'#services?category='+category]);
+const serviceGroups = [...serviceCategories,'probe'].map(category=>['serviceGroup_'+category,viewHref('services',{category})]);
 const statusServices = [
   ...Object.entries(serviceCatalog).map(([id,entry])=>[()=>localName(entry.names,document.documentElement.lang,entry.name),serviceHref(id),
     'serviceGroup_'+entry.category,null,null,null,[id,entry.name,...Object.values(entry.names || {}),new URL(entry.url).hostname,new URL(entry.probe).hostname].join(' ')]),
-  ...Object.entries(probeOnlyCatalog).map(([id,entry])=>[entry.name,'#services?provider='+id,'serviceGroup_probe',null,null,null,
+  ...Object.entries(probeOnlyCatalog).map(([id,entry])=>[entry.name,serviceHref(id),'serviceGroup_probe',null,null,null,
     [id,...Object.values(entry.names || {}),new URL(entry.probe).hostname].join(' ')]),
 ];
-const overview = ['checkOverview','#network'];
-const split = [['splitCountry','#split/country','navCountryHint'],['splitMajor','#split/major','navMajorHint']];
-const hosts = ['hostList','#network/hosts'];
-const mine = [['exit','#mine/exit'],['speed','#mine/speed'],['cloudLatency','#mine/cloud'],['leaks','#mine/leak'],['device','#mine/device'],['directory','#mine/dir']];
+const overview = ['checkOverview','/check'];
+const split = [['splitCountry','/check/split/country','navCountryHint'],['splitMajor','/check/split/major','navMajorHint']];
+const hosts = ['hostList','/check/hosts'];
+const mine = [['exit','/me'],['speed','/me/speed'],['cloudLatency','/me/cloud'],['leaks','/me/leak'],['device','/me/device'],['directory','/me/dir']];
 const tools = [
-  ['navQuery',[['ip','#tools/ip'],['dns','#tools/dns'],['gdns','#tools/gdns'],['whois','#tools/whois'],['bgp','#tools/bgp'],['asnTool','#tools/asn'],
-    ['cidrTool','#tools/cidr'],['bulkTool','#tools/bulk']]],
-  ['navProbes',[['gping','#tools/gping'],['trace','#tools/trace'],['mtr','#tools/mtr'],['gtrace','#tools/gtrace']]],
-  ['navPorts',[['port','#tools/port'],['scan','#tools/scan']]],
-  ['navWeb',[['reachTool','#tools/reach'],['http','#tools/http'],['ghttp','#tools/ghttp'],['cdn','#tools/cdn']]],
+  ['navQuery',[['ip','/tools/ip'],['dns','/tools/dns'],['gdns','/tools/gdns'],['whois','/tools/whois'],['bgp','/tools/bgp'],['asnTool','/tools/asn'],
+    ['cidrTool','/tools/cidr'],['bulkTool','/tools/bulk']]],
+  ['navProbes',[['gping','/tools/gping'],['trace','/tools/trace'],['mtr','/tools/mtr'],['gtrace','/tools/gtrace']]],
+  ['navPorts',[['port','/tools/port'],['scan','/tools/scan']]],
+  ['navWeb',[['reachTool','/tools/reach'],['http','/tools/http'],['ghttp','/tools/ghttp'],['cdn','/tools/cdn']]],
 ];
 const categories = ['assistant','api','cloud','dev'].map(category=>
   ['serviceCategory'+category[0].toUpperCase()+category.slice(1),services.filter(item=>item[3]===category)]);
@@ -123,7 +124,7 @@ const menus = {
   // Providers live in the menu, search and the overview's provider list; the tab row stays one line of pages.
   status: [[null,statusLinks]],
   // One row of pages: the services are picked on the single-check page itself.
-  checks: [[null,[overview,...split,['singleCheck','#network/claude'],hosts]]],
+  checks: [[null,[overview,...split,['singleCheck','/check/claude'],hosts]]],
   mine: [[null,mine]],
   tools,
 };
@@ -134,7 +135,7 @@ const megaMenus = {
   checks: [['splitNav',split],...categories],
 };
 const commands = [
-  ['navPages',[...statusLinks.slice(0,-1),overview,...split,hosts,['watch','#watch'],['about','#about']]],
+  ['navPages',[...statusLinks.slice(0,-1),overview,...split,hosts,['watch','/watch'],['about','/about']]],
   ['mine',mine],['navProviders',providers],['navStatusServices',statusServices],['region',[...regions,...subRegionItems]],['navServices',services],
   ['tools',tools.flatMap(([,items])=>items)],
   ['navActions',[['requestService',openServiceRequest],['navSwitchTheme',switchTheme],['navSwitchLanguage',switchLanguage]]],
@@ -144,7 +145,7 @@ const label = key=>typeof key === 'function' ? key() : t(key);
 function anchor([key, href, , , color]) {
   const link = document.createElement('a');
   link.href = href;
-  link.textContent = href==='#cloud' && key==='cloudHeading' ? t('overview') : label(key);
+  link.textContent = href==='/' && key==='cloudHeading' ? t('overview') : label(key);
   if (color) {
     const dot = document.createElement('span');
     dot.className = 'nav-provider-dot';
@@ -155,7 +156,7 @@ function anchor([key, href, , , color]) {
 }
 function matches(item, query, group) {
   const [name,url,description,,,,hosts] = item;
-  return [typeof url === 'string' ? url : '', description, hosts, ...[...dictionaries.values()].flatMap(words=>[
+  return [typeof url === 'string' ? url.split('/').at(-1) : '', description, hosts, ...[...dictionaries.values()].flatMap(words=>[
     typeof name === 'function' ? name() : words[name] || name, words[description], words[group],
   ])].some(value=>value?.toLowerCase().includes(query));
 }
@@ -218,9 +219,9 @@ function renderNav() {
   document.documentElement.dataset.section = active || 'status';
   const {parts, params} = route();
   const [page, sub] = parts;
-  const target = page==='tools' && !sub ? '#tools/ip' : page==='mine' && !sub ? '#mine/exit' :
-    page==='network' && sub==='checks' ? '#mine/leak' : page==='split' && !sub ? '#split/country' :
-    page==='services' && ['reach','china'].includes(params.get('group')) ? '#services?group=reach' : '#'+parts.join('/');
+  const target = page==='tools' && !sub ? '/tools/ip' : page==='mine' && !sub ? '/me' :
+    page==='network' && sub==='checks' ? '/me/leak' : page==='split' && !sub ? '/check/split/country' :
+    page==='services' && ['reach','china'].includes(params.get('group')) ? '/status/services?group=reach' : page==='shared' || page==='notfound' ? null : viewHref(parts.join('/'));
   const selectedProvider = page==='incidents' && params.getAll('vendor').length===1 ? params.get('vendor') : null;
   const groups = menus[active] || [];
   $('subNav').parentElement.hidden = !groups.length;
@@ -236,11 +237,11 @@ function renderNav() {
     for (const item of items) {
       const link = anchor(item);
       if (item[0]==='singleCheck' && page==='network' && Object.hasOwn(serviceProfiles,sub)) {
-        link.href='#network/'+sub;
+        link.href=viewHref('network/'+sub);
         link.setAttribute('aria-current','page');
       }
       if ((item[1]===target && !selectedProvider) || (page==='region' && item[0]==='region') ||
-        (selectedProvider && item[1]==='#incidents?vendor='+selectedProvider)) link.setAttribute('aria-current','page');
+        (selectedProvider && item[1]===viewHref('incidents',{vendor:selectedProvider}))) link.setAttribute('aria-current','page');
       group.append(link);
     }
     return group;
@@ -253,8 +254,8 @@ function renderNav() {
     nav.scrollLeft += offset - 16;
   }
   const bottom = [
-    ['status','mobileStatus','#cloud'], ['checks','mobileChecks','#network'], ['mine','mine','#mine/exit'],
-    ['tools','mobileTools','#tools'], ['watch','mobileWatch','#watch'],
+    ['status','mobileStatus','/'], ['checks','mobileChecks','/check'], ['mine','mine','/me'],
+    ['tools','mobileTools','/tools'], ['watch','mobileWatch','/watch'],
   ];
   $('bottomNav').replaceChildren(...bottom.map(([sectionId,label,href]) => {
     const link = anchor([label,href]);
@@ -340,14 +341,14 @@ function selectCommand(scroll = false) {
 function renderSearch() {
   const query = $('paletteQuery').value.trim();
   const direct = queryTools(query);
-  const groups = direct ? [['navQuery',direct[1].map(id=>[id,'#tools/'+id+'?target='+encodeURIComponent(direct[0]),null,null,null,query])],...commands] : commands;
+  const groups = direct ? [['navQuery',direct[1].map(id=>[id,viewHref('tools/'+id,{target:direct[0]}),null,null,null,query])],...commands] : commands;
   searchItems = [];
   const sections = [];
   for (const [group, items] of groups) {
     // A typed place or region code ("Tokyo", "ap-south-1") finds its region and sub-region.
     const place = group==='region' && query.length>=3 ? areas([query]) : null;
-    const placeLinks = new Set(place ? [...place.regions.map(id=>'#region/'+id),
-      ...place.subregions.map(id=>'#region/'+subRegionParent(id)+'/'+id)] : []);
+    const placeLinks = new Set(place ? [...place.regions.map(id=>viewHref('region/'+id)),
+      ...place.subregions.map(id=>viewHref('region/'+subRegionParent(id)+'/'+id))] : []);
     const options = items.filter(item=>!query || item[5] || matches(item,query.toLowerCase(),group) ||
       placeLinks.has(item[1]));
     if (!options.length) continue;
@@ -551,12 +552,6 @@ for (const trigger of document.querySelectorAll('[data-menu]')) trigger.onclick 
 document.addEventListener('click', event => {
   if (shownMenu && !event.target.closest('[data-menu], #megaMenu')) toggleMenu(shownMenu);
   if (!$('statusPopover').hidden && !event.target.closest('.source-info')) showStatusPopover(false);
-  const destination = event.target.closest('a[href^="#"]');
-  if (destination) {
-    $('palette').close();
-    $('settings').close();
-    if (shownMenu) toggleMenu(shownMenu);
-  }
 });
 document.addEventListener('keydown', event=>{
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
@@ -596,8 +591,7 @@ function closeDialogsOnNavigate() {
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
   if (shownMenu) toggleMenu(shownMenu);
 }
-window.addEventListener('hashchange',()=>{closeDialogsOnNavigate();renderNav();});
-window.addEventListener('popstate',()=>{closeDialogsOnNavigate();renderNav();});
+onRoute(()=>{closeDialogsOnNavigate();renderNav();});
 const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K';
 for (const label of document.querySelectorAll('[data-shortcut]')) label.textContent = shortcut;
 applySettings();

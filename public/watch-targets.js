@@ -1,3 +1,4 @@
+import {viewHref} from './routes.js';
 import {serviceProfiles} from './service-profiles.js';
 import {serviceHref,serviceNames} from './service-catalog.js';
 import {cloudIncidentPattern,cloudProviders,defaultLanguage,localName,siteRegions} from './registry.js';
@@ -12,9 +13,9 @@ export const watchAi = serviceNames;
 export {serviceHref};
 export const watchServices=Object.fromEntries(Object.entries(serviceProfiles).flatMap(([id,{name,provider}])=>provider?[[id,[name,provider]]]:[]));
 export const watchTargets = [
-  ...Object.entries(vendors).map(([id,name])=>({key:id,id,name,type:'v',href:'#incidents?vendor='+id})),
-  ...Object.entries(watchRegions).map(([id,[label,name]])=>({key:'region:'+id,id,label,name,type:'r',href:'#region/'+id})),
-  ...Object.entries(watchServices).map(([id,[name,ai]])=>({key:'service:'+id,id,name,ai,type:'s',href:'#network/'+id})),
+  ...Object.entries(vendors).map(([id,name])=>({key:id,id,name,type:'v',href:viewHref('incidents',{vendor:id})})),
+  ...Object.entries(watchRegions).map(([id,[label,name]])=>({key:'region:'+id,id,label,name,type:'r',href:viewHref('region/'+id)})),
+  ...Object.entries(watchServices).map(([id,[name,ai]])=>({key:'service:'+id,id,name,ai,type:'s',href:viewHref('network/'+id)})),
   ...Object.entries(watchAi).map(([id,name])=>({key:'ai:'+id,id,name,ai:id,type:'a',href:serviceHref(id)})),
 ];
 const incidentPattern=cloudIncidentPattern;
@@ -24,7 +25,7 @@ export function targetForKey(key) {
   if (target || !key.startsWith('event:')) return target;
   const id=key.slice(6);
   const match=id.match(incidentPattern);
-  if (match) return {key,id,provider:match[1],type:'i',href:'#incidents?vendor='+match[1]+'&event='+encodeURIComponent(id)};
+  if (match) return {key,id,provider:match[1],type:'i',href:viewHref('incidents',{vendor:match[1],event:id})};
 }
 
 export function targetForToken(token) {

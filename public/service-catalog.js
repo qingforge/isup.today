@@ -1,6 +1,7 @@
 // Services whose official status pages isup.today reads, shared by the Worker (adapters) and the browser (labels).
 // Cloud providers with region-level incident data live in worker/sources.mjs instead; these are tracked as a whole.
 // Ids are stable: they appear in watch keys ("ai:<id>"), badges, feeds and alert history, so never rename one.
+import {viewHref} from './routes.js';
 export const serviceCategories = ['ai','compute','dev','deploy','edge','observability','comms'];
 
 export const serviceCatalog = {
@@ -94,7 +95,7 @@ export const reachTargets = {
 export const reachRegions = ['na','sa','eu','mea','asia','oc','cn'];
 
 // Where a service's details live in the services directory.
-export const serviceHref = id=>'#services?provider='+id;
+export const serviceHref = id=>viewHref('services',{provider:id});
 
 export const serviceNames = Object.fromEntries(Object.entries(serviceCatalog).map(([id,{name}])=>[id,name]));
 export const servicesIn = category=>Object.keys(serviceCatalog).filter(id=>serviceCatalog[id].category===category);

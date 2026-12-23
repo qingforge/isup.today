@@ -3,6 +3,7 @@
 // to each provider, and the results live only on the page.
 import {t} from './shell.js';
 import {route} from './routes.js';
+import {onRoute} from './navigation.js';
 import {cloudName} from './registry.js';
 import {cloudEndpoints,cloudLatencyPlan,fastest,rankLatencies,requestsPerRun} from './cloud-endpoints.js';
 
@@ -104,5 +105,5 @@ function render() {
 $('startCloudLatency')?.addEventListener('click',()=>void run());
 $('cancelCloudLatency')?.addEventListener('click',()=>controller?.abort());
 document.addEventListener('isup-settings',renderCloudLatency);
-window.addEventListener('hashchange',()=>{ if (route().parts.join('/')!=='mine/cloud') controller?.abort(); });
+onRoute(()=>{ if (route().parts.join('/')!=='mine/cloud') controller?.abort(); });
 window.addEventListener('offline',()=>controller?.abort());
