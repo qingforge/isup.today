@@ -348,6 +348,8 @@ const hopPlace=record=>{
   const geo=record?.geo;
   if (!geo) return '';
   if (geo.level==='anycast' || geo.anycast) return 'Anycast';
+  // Only the registry's country is known: where the network's owner is registered, not where the router stands.
+  if (geo.rule==='registry') return '';
   return [geo.city,geo.cc].filter(Boolean).join(' · ');
 };
 const project=(lon,lat)=>[(lon+180)*1000/360,(80-lat)*378/136];

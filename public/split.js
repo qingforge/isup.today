@@ -3,6 +3,7 @@ import {route} from './routes.js';
 import {onRoute} from './navigation.js';
 import {t} from './shell.js';
 import {countryName,listSeparator} from './registry.js';
+import {egressPool} from './egress-pools.js';
 import {siteLogo,vendorMark} from './logos.js';
 
 const groupsByKind={
@@ -86,24 +87,30 @@ function renderConsistency(target,addresses) {
   const rows=[['IPv4',false],['IPv6',true]].flatMap(([version,ipv6])=>{
     const matching=addresses.filter(ip=>ip.includes(':')===ipv6);
     if (!matching.length) return [];
-    const hosts=matching.length,ips=new Set(matching).size;
+    const hosts=matching.length,ips=new Set(matching).size,pools=new Set(matching.map(egressPool)).size;
     const item=node('div');
-    item.append(node('dt',version),node('dd',t(hosts===1?'splitFamilySingle':ips===1?'splitFamilySame':'splitFamilyDifferent',{hosts,ips})));
+    item.append(node('dt',version),node('dd',t(hosts===1?'splitFamilySingle':ips===1?'splitFamilySame':pools===1?'splitFamilyPool':'splitFamilyPools',{hosts,ips,pools})));
     return [item];
   });
   target.hidden=!rows.length;
   target.replaceChildren(...rows);
 }
 
-export function splitExits(kind) {
+// One exit is one network: addresses that rotate inside a /24 or /48 (egress-pools.js) are the same exit, as on the
+// service check pages. Returns [{pool, ips, items}], most used first.
+function splitExits(kind) {
   const exits=new Map();
   for (const [,items] of groupsByKind[kind]) for (const [label,primary,category] of items) {
     const trace=results[kind].get(primary);
     if (!trace?.ip) continue;
-    if (!exits.has(trace.ip)) exits.set(trace.ip,[]);
-    exits.get(trace.ip).push([label,trace.host,category,primary]);
+    const pool=egressPool(trace.ip);
+    if (!exits.has(pool)) exits.set(pool,{pool,ips:new Set(),items:[]});
+    const exit=exits.get(pool);
+    exit.ips.add(trace.ip);
+    exit.items.push([label,trace.host,category,primary]);
   }
-  return [...exits].sort((a,b)=>b[1].length-a[1].length || a[0].localeCompare(b[0]));
+  return [...exits.values()].map(exit=>({...exit,ips:[...exit.ips]}))
+    .sort((a,b)=>b.items.length-a.items.length || a.pool.localeCompare(b.pool));
 }
 
 export function mountSplit({readEcho,openManual,exitColor,egressMetadata}) {
@@ -126,8 +133,11 @@ export function mountSplit({readEcho,openManual,exitColor,egressMetadata}) {
     const records=results[kind];
     const local=networkRecords[kind];
     const exits=splitExits(kind);
-    const names=new Map(exits.map(([ip],index)=>[ip,t('splitExit',{n:index+1})]));
-    const verified=exits.reduce((n,[,items])=>n+items.length,0);
+    const names=new Map(exits.map(({pool},index)=>[pool,t('splitExit',{n:index+1})]));
+    // Every address of an exit has the exit's colour.
+    const colors=new Map(exits.flatMap(({ips})=>ips.map(ip=>[ip,exitColor(ips[0])])));
+    const address=({pool,ips})=>ips.length>1?t('splitExitPool',{pool,n:ips.length}):ips[0];
+    const verified=exits.reduce((n,{items})=>n+items.length,0);
     const manualVerified=allItems.filter(item=>item[4] && records.get(item[1])?.ip).length;
     const total=autoItems.length+manualVerified;
     const missing=[...records.values()].filter(record=>record.state==='failed').length;
@@ -138,7 +148,7 @@ export function mountSplit({readEcho,openManual,exitColor,egressMetadata}) {
       !verified?'splitUnverified':exits.length>1?'splitMultiple':verified===1?'splitOnlyOne':'splitSame',{n:exits.length});
     byId('splitCoverage').textContent=records.size?t('splitCoverage',{verified,missing,total}):t('splitWaitingHint',{total});
     byId('splitExplain').textContent=t(country?'splitExplain':'splitMajorExplain');
-    const measuredIps=exits.flatMap(([ip,items])=>items.map(()=>ip));
+    const measuredIps=exits.flatMap(({items})=>items.map(([, , , primary])=>records.get(primary).ip));
     renderConsistency(byId('splitConsistency'),measuredIps);
     const supplemental=[...local].filter(([primary,evidence])=>{
       const current=records.get(primary);
@@ -153,21 +163,23 @@ export function mountSplit({readEcho,openManual,exitColor,egressMetadata}) {
     byId('stopSplit').disabled=stopped;
     const exitCards=byId('splitExits');
     exitCards.hidden=!exits.length;
-    exitCards.replaceChildren(...exits.map(([ip,items])=>{
+    exitCards.replaceChildren(...exits.map(exit=>{
+      const {pool,ips:[ip],items}=exit;
       const card=node('div',null,'split-exit');
-      card.style.setProperty('--exit-color',exitColor(ip));
+      card.style.setProperty('--exit-color',colors.get(ip));
       const identity=node('div');
-      identity.append(node('strong',names.get(ip)),node('span',ip,'mono'));
+      identity.append(node('strong',names.get(pool)),node('span',address(exit),'mono'));
       card.append(identity,node('strong',String(items.length),'split-exit-count'),
         egressMetadata(ip,items.map(([, , , primary])=>records.get(primary))));
       return card;
     }));
     byId('splitInference').hidden=!exits.length || running===kind;
-    byId('splitRuleRows').replaceChildren(...exits.map(([ip,items])=>{
+    byId('splitRuleRows').replaceChildren(...exits.map(entry=>{
+      const {pool,ips:[ip],items}=entry;
       const row=node('li');
-      const exit=node('span',names.get(ip),'split-rule-exit');
-      exit.style.setProperty('--exit-color',exitColor(ip));
-      exit.append(node('code',ip));
+      const exit=node('span',names.get(pool),'split-rule-exit');
+      exit.style.setProperty('--exit-color',colors.get(ip));
+      exit.append(node('code',address(entry)));
       const counts=new Map();
       for (const item of items) {
         const label=name(kind,item);
@@ -198,7 +210,7 @@ export function mountSplit({readEcho,openManual,exitColor,egressMetadata}) {
         const evidence=local.get(primary);
         const card=node('article',null,'split-card');
         card.dataset.state=record?.state || (manualOnly?'manual':'unchecked');
-        if (record?.ip) card.style.setProperty('--exit-color',exitColor(record.ip));
+        if (record?.ip) card.style.setProperty('--exit-color',colors.get(record.ip));
         const caption=node('div',null,'split-caption');
         const title=node('strong',name(kind,item));
         // Every site gets a tile: its logo, or two letters of its domain if a site is ever added without an icon file.

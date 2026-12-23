@@ -178,7 +178,7 @@ Unknown `/api/*` paths return `404 {"error":"notFound"}`.
 - **Leak tests:**
   - DNS uses one-time names answered by DNS Leak's authoritative servers.
   - WebRTC uses Cloudflare STUN, compared with an ipify HTTPS baseline.
-  - VPN/proxy lists (Tor, Mullvad, Apple Private Relay, Google and Bing crawlers) are refreshed by the Worker about every 30 minutes and kept in D1 for up to 24 hours when a source fails. The leak test matches your own addresses in the browser; the IP tool asks `/api/ip-lists` for the one address you looked up.
+  - VPN/proxy lists (Tor, Mullvad, Apple Private Relay, Google and Bing crawlers) are refreshed by the Worker about every 30 minutes (Apple's 12 MB list every 6 hours) and kept in D1 for up to 24 hours when a source fails. The leak test matches your own addresses in the browser; the IP tool asks `/api/ip-lists` for the one address you looked up, which is neither logged nor stored.
 - **Speed test** connects directly to Cloudflare. Latency is time to first byte and jitter is the mean difference between neighbouring samples. Upload time runs from request start to response headers, and implausibly high uploads (usually a buffering proxy) are flagged and not saved.
 - **Device details:** Canvas and WebGL fingerprints are computed locally. TLS and HTTP fields come from Cloudflare for the current request and are not stored.
 

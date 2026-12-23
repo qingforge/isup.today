@@ -10,7 +10,7 @@ import {probeOnlyCatalog,reachRegions,reachTargets,serviceCatalog,serviceCategor
 import {diagnosisRows,reachOverview} from './service-diagnosis.js';
 
 const healthy = new Set(['none','noReports']);
-const stateKeys = {none:'aiOperational',minor:'aiMinor',major:'aiMajor',critical:'aiCritical',maintenance:'aiMaintenance',reported:'aiMinor',noReports:'aiOperational',
+const stateKeys = {none:'aiOperational',minor:'aiMinor',major:'aiMajor',critical:'aiCritical',maintenance:'aiMaintenance',reported:'watchState_reported',noReports:'watchState_noReports',
   operational:'aiOperational',degraded_performance:'aiMinor',partial_outage:'aiMajor',major_outage:'aiCritical',under_maintenance:'aiMaintenance'};
 let sources;
 let probeOnly;
@@ -33,12 +33,12 @@ function providerText(tag,text,className) {
   return element;
 }
 // One status scale everywhere: Operational, Degraded, Partial outage, Major outage, Maintenance. Sources that publish
-// only incidents ("no public outage reported") or no severity ("incident reported") map onto it, with the original
-// meaning kept in the tooltip.
+// only incidents, or no severity, say just that ("No incidents reported", "Incident reported"): they never claimed the
+// service works, or how bad an incident is.
 function badge(source) {
   const key = !source ? (request ? 'loading' : 'unavailable') :
     source.availability === 'stale' ? 'stale' : source.availability === 'unavailable' ? 'unavailable' : stateKeys[source.state] || 'scoreUnknown';
-  const tone = key === 'aiOperational' ? 'operational' : ['aiMinor','aiMajor','aiCritical'].includes(key) ? 'degraded' :
+  const tone = ['aiOperational','watchState_noReports'].includes(key) ? 'operational' : ['aiMinor','aiMajor','aiCritical','watchState_reported'].includes(key) ? 'degraded' :
     key === 'aiMaintenance' ? 'maintenance' : 'unknown';
   const element = node('span',t(key),'service-status '+tone);
   if (source?.state === 'noReports') element.title = t('aiNoReportsHint');

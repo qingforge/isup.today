@@ -28,6 +28,21 @@ test('exits in different networks are still reported as different', async ({page
   await expect(page.locator('#egressVerdict')).toHaveAttribute('data-state', 'different', {timeout: 30000});
 });
 
+test('the routing check counts rotating addresses of one network as one exit', async ({page}) => {
+  await mockApis(page);
+  await page.route('**/api/**', route => route.fulfill({status: 503, json: {}}));
+  await page.route(/stat\.ripe\.net|cloudflare-dns\.com/, route => route.abort());
+  await mockTraces(page, n => '160.79.106.' + (16 + (n % 21)));
+  await page.goto('/check/split/country');
+  await page.click('#runSplit');
+  await expect(page.locator('#splitHeadline')).toHaveText('已测站点使用同一个出口', {timeout: 60000});
+  await expect(page.locator('.split-exit')).toHaveCount(1);
+  await expect(page.locator('.split-exit .mono').first()).toHaveText(/160\.79\.106\.0\/24 · \d+ 个轮换 IP/);
+  await expect(page.locator('#splitConsistency')).toContainText('同属一个网段');
+  const colors = await page.locator('.split-card').evaluateAll(cards => [...new Set(cards.map(card => card.style.getPropertyValue('--exit-color')).filter(Boolean))]);
+  expect(colors).toHaveLength(1);
+});
+
 async function mockNetworkSources(page, {asn, holder, prefix, infoType}) {
   await page.route('**/api/diagnostics/relays', route => route.fulfill({json: {lists: [
     // A real entry from mask-api.icloud.com/egress-ip-ranges.csv.

@@ -26,10 +26,24 @@ test('a WHOIS link for an IP address lands on the IP ownership tool instead of a
 test('a DNS link runs the lookup in the browser', async ({page}) => {
   await page.route(/cloudflare-dns\.com/, route => {
     const type = new URL(route.request().url()).searchParams.get('type');
-    route.fulfill({json: {Status: 0, AD: false, Answer: type === 'A' ? [{name: 'isup.today.', type: 1, TTL: 300, data: '104.21.55.177'}] : []}});
+    route.fulfill({json: {Status: 0, AD: false, Answer: type === 'A' ? [{name: 'isup.today.', type: 1, TTL: 300, data: '104.21.55.177'},
+      {name: 'isup.today.', type: 46, TTL: 300, data: 'a 13 2 300 1798000000 1797800000 34505 isup.today. c2lnbmF0dXJl'}] : []}});
   });
   await page.goto('/#tools/dns?target=isup.today&type=A');
   await expect(page.locator('#measureResult')).toContainText('104.21.55.177');
+  // The signature that comes with DNSSEC data is not one of the records asked for.
+  await expect(page.locator('#measureResult ul')).not.toContainText('c2lnbmF0dXJl');
+});
+
+test('an ASN lookup keeps the known facts and says the city view failed', async ({page}) => {
+  await page.route('**/api/asn/13335', route => route.fulfill({json: {asn: 13335, name: 'CLOUDFLARENET', prefixes: {v4: 2735, v6: 3000}, upstreams: []}}));
+  await page.route(/stat\.ripe\.net/, async route => { await new Promise(resolve => setTimeout(resolve, 1500)); await route.fulfill({status: 500, json: {}}); });
+  await page.goto('/#tools/asn?target=AS13335');
+  const result = page.locator('#measureResult');
+  await expect(result).toContainText('正在按城市定位');
+  await expect(result).toContainText('没有取到按城市的分布', {timeout: 15000});
+  await expect(result).toContainText('CLOUDFLARENET');
+  await expect(result).not.toContainText('正在按城市定位');
 });
 
 test('WHOIS sends an ASN to the BGP tool', async ({page}) => {

@@ -124,7 +124,7 @@ jobs:
           echo "VERSION=$(date -u +%Y%m%dT%H%MZ)" >> "$GITHUB_ENV"
           ipdb=pipeline/target/release/ipdb
           $ipdb build --src "$RUNNER_TEMP/src" --asn-types pipeline/data/asn-types.json \
-            --cloud-regions pipeline/data/cloud-regions.json --out "$RUNNER_TEMP/ipdb.bin" \
+            --cloud-regions pipeline/data/cloud-regions.json --anycast pipeline/data/anycast.json --out "$RUNNER_TEMP/ipdb.bin" \
             --stats "$RUNNER_TEMP/stats.json" --open-data
           $ipdb verify "$RUNNER_TEMP/ipdb.bin" --golden pipeline/golden.json --stats "$RUNNER_TEMP/stats.json" \
             --previous "$RUNNER_TEMP/previous-stats.json" --probes "$RUNNER_TEMP/src/atlas-probes.jsonl"

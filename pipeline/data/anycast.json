@@ -1,0 +1,23 @@
+{
+  "_comment": "Services documented as anycast (one address served from many places), with the page that says so and their addresses. The geo layer marks the /24 or /48 around each address, the smallest blocks routed on their own across the internet, as anycast instead of giving it one city. Add a service only with such a source.",
+  "services": [
+    {"name": "Cloudflare DNS", "source": "https://adguard-dns.io/kb/general/dns-providers/#public-anycast-resolvers", "addresses": ["1.1.1.1", "1.0.0.1", "2606:4700:4700::1111"]},
+    {"name": "Google Public DNS", "source": "https://developers.google.com/speed/public-dns/faq", "addresses": ["8.8.8.8", "8.8.4.4", "2001:4860:4860::8888"]},
+    {"name": "Quad9", "source": "https://quad9.net/support/faq/", "addresses": ["9.9.9.9", "149.112.112.112", "2620:fe::fe"]},
+    {"name": "Cisco OpenDNS", "source": "https://adguard-dns.io/kb/general/dns-providers/#public-anycast-resolvers", "addresses": ["208.67.222.222", "208.67.220.220", "2620:119:35::35", "2620:119:53::53"]},
+    {"name": "AdGuard DNS", "source": "https://adguard-dns.io/kb/general/dns-providers/#public-anycast-resolvers", "addresses": ["94.140.14.14", "94.140.15.15", "2a10:50c0::ad1:ff"]},
+    {"name": "A-root", "source": "https://root-servers.org/", "addresses": ["198.41.0.4", "2001:503:ba3e::2:30"]},
+    {"name": "B-root", "source": "https://root-servers.org/", "addresses": ["170.247.170.2", "2801:1b8:10::b"]},
+    {"name": "C-root", "source": "https://root-servers.org/", "addresses": ["192.33.4.12", "2001:500:2::c"]},
+    {"name": "D-root", "source": "https://root-servers.org/", "addresses": ["199.7.91.13", "2001:500:2d::d"]},
+    {"name": "E-root", "source": "https://root-servers.org/", "addresses": ["192.203.230.10", "2001:500:a8::e"]},
+    {"name": "F-root", "source": "https://root-servers.org/", "addresses": ["192.5.5.241", "2001:500:2f::f"]},
+    {"name": "G-root", "source": "https://root-servers.org/", "addresses": ["192.112.36.4", "2001:500:12::d0d"]},
+    {"name": "H-root", "source": "https://root-servers.org/", "addresses": ["198.97.190.53", "2001:500:1::53"]},
+    {"name": "I-root", "source": "https://root-servers.org/", "addresses": ["192.36.148.17", "2001:7fe::53"]},
+    {"name": "J-root", "source": "https://root-servers.org/", "addresses": ["192.58.128.30", "2001:503:c27::2:30"]},
+    {"name": "K-root", "source": "https://root-servers.org/", "addresses": ["193.0.14.129", "2001:7fd::1"]},
+    {"name": "L-root", "source": "https://root-servers.org/", "addresses": ["199.7.83.42", "2001:500:9f::42"]},
+    {"name": "M-root", "source": "https://root-servers.org/", "addresses": ["202.12.27.33", "2001:dc3::35"]}
+  ]
+}

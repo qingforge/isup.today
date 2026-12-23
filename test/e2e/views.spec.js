@@ -32,11 +32,13 @@ test('a single-service check lists every service in one row, and rules export is
 });
 
 const traceHops = [
-  ['192.168.1.1', [1.2]], ['61.152.1.1', [6.4]], ['154.54.1.1', [132.5]], [null, []], ['1.1.1.1', [150.4]],
+  ['192.168.1.1', [1.2]], ['61.152.1.1', [6.4]], ['154.54.1.1', [132.5]], ['62.115.212.212', [140.1]], [null, []], ['1.1.1.1', [150.4]],
 ];
 const hopRecords = {
   '61.152.1.1': {geo: {cc: 'CN', city: 'Shanghai', lat: 31.23, lon: 121.47}, routing: {origins: [{asn: 4812, org: 'China Telecom'}]}},
   '154.54.1.1': {geo: {cc: 'US', city: 'Los Angeles', lat: 34.05, lon: -118.24}, routing: {origins: [{asn: 174, org: 'Cogent'}]}},
+  // Only the registry's country is known: that is where the owner is registered, not where the router stands.
+  '62.115.212.212': {geo: {level: 'country', cc: 'SE', rule: 'registry', confidence: 0.3}, routing: {origins: [{asn: 1299, org: 'Arelion'}]}},
   '1.1.1.1': {geo: {level: 'anycast', cc: 'AU'}, routing: {origins: [{asn: 13335, org: 'Cloudflare'}]}},
 };
 
@@ -61,14 +63,16 @@ test('route tracing names each hop\'s operator and place and draws the located p
   await page.fill('#toolTarget', '1.1.1.1');
   await page.click('#measureSubmit');
   const rows = page.locator('.probe-single-path .probe-table tbody tr');
-  await expect(rows).toHaveCount(5, {timeout: 15000});
+  await expect(rows).toHaveCount(6, {timeout: 15000});
   await expect(rows.nth(0)).toContainText('内网地址');
   await expect(rows.nth(1)).toContainText('AS4812 · China Telecom');
   await expect(rows.nth(1)).toContainText('Shanghai · CN');
   await expect(rows.nth(2)).toContainText('Los Angeles · US');
-  await expect(rows.nth(4)).toContainText('Anycast');
+  await expect(rows.nth(3)).toContainText('AS1299 · Arelion');
+  await expect(rows.nth(3).locator('.probe-hop-place')).toHaveText('—');
+  await expect(rows.nth(5)).toContainText('Anycast');
   // Private addresses never leave the browser.
-  expect(looked.sort()).toEqual(['1.1.1.1', '154.54.1.1', '61.152.1.1']);
+  expect(looked.sort()).toEqual(['1.1.1.1', '154.54.1.1', '61.152.1.1', '62.115.212.212']);
   // The Shanghai hop shares the probe's stop; the anycast destination has no place on the map.
   await expect(page.locator('.probe-route-map .probe-route g')).toHaveCount(2);
   await expect(page.locator('.probe-route-map figcaption')).toContainText('已定位 2 处跳点');
