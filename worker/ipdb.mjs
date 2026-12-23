@@ -7,6 +7,7 @@
 import {address,ipBits,publicAddress} from '../public/ip-address.js';
 import {asnInfo,blockLocation,findRoute,inflateRaw,lookup,lookupIds,parseIndex,prefixKey,routeRecord,routingInfo} from './ipdb-format.mjs';
 import {failureReason,summarizeNetwork,walkUp} from './rdap-ip.mjs';
+import {readJsonBody} from './request-body.mjs';
 
 const MANIFEST_KEY='ipdb/manifest.json';
 const MANIFEST_MS=5*60*1000;
@@ -300,12 +301,7 @@ export async function ipBulk(request,env,context) {
   if (env.IP_BULK && !(await env.IP_BULK.limit({key:clientKey(request)})).success) {
     return Response.json({error:'ipRateLimit'},{status:429,headers:{...noStore,'Retry-After':'60'}});
   }
-  let ips;
-  try {
-    const text=await request.text();
-    if (text.length>4096) throw Error('Too large');
-    ips=JSON.parse(text)?.ips;
-  } catch {}
+  const ips=(await readJsonBody(request,4096,{anyType:true}))?.ips;
   if (!Array.isArray(ips) || !ips.length || ips.length>BULK_MAX || !ips.every(item=>typeof item==='string')) {
     return Response.json({error:'ipBulkInvalid',max:BULK_MAX},{status:400,headers:noStore});
   }

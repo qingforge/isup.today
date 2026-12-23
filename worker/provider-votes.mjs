@@ -1,4 +1,5 @@
 import {candidates,voterFormat} from '../public/provider-candidates.js';
+import {readJsonBody} from './request-body.mjs';
 
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 const json=(body,status=200,extra)=>Response.json(body,{status,headers:{...headers,...extra}});
@@ -28,22 +29,10 @@ export async function providerVotes(request,env) {
     if (method==='POST') {
       const origin=request.headers.get('origin');
       if (request.headers.get('sec-fetch-site')==='cross-site' || origin && origin!==url.origin) return json({error:'cloudVoteInvalid'},403);
-      if (!voter || request.headers.get('Content-Type')?.split(';')[0]!=='application/json' || Number(request.headers.get('Content-Length'))>512 || !request.body) {
-        return json({error:'cloudVoteInvalid'},400);
-      }
+      if (!voter) return json({error:'cloudVoteInvalid'},400);
       const key=request.headers.get('cf-connecting-ip') || 'local';
       if (!(await env.VOTE_WRITE.limit({key})).success) return json({error:'cloudVoteLimited'},429);
-      const stream=request.body.getReader(), decoder=new TextDecoder();
-      let raw='',size=0;
-      for (;;) {
-        const {value,done}=await stream.read();
-        if (done) break;
-        size+=value.byteLength;
-        if (size>512) { await stream.cancel();return json({error:'cloudVoteInvalid'},400); }
-        raw+=decoder.decode(value,{stream:true});
-      }
-      let input;
-      try { input=JSON.parse(raw+decoder.decode()); } catch {return json({error:'cloudVoteInvalid'},400);}
+      const input=await readJsonBody(request,512);
       if (!Object.hasOwn(candidates,input?.vendor) || typeof input.selected!=='boolean') return json({error:'cloudVoteInvalid'},400);
       const query=input.selected?'INSERT INTO provider_votes(voter,vendor) VALUES (?,?) ON CONFLICT DO NOTHING':
         'DELETE FROM provider_votes WHERE voter=? AND vendor=?';

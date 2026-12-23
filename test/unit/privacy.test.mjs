@@ -75,7 +75,7 @@ function feedbackEnv(extra = {}) {
   }};
 }
 const report = (env, from) => locationFeedback(new Request('https://isup.today/api/ip/' + ip + '/feedback',
-  {method: 'POST', headers: {'cf-connecting-ip': from}, body: JSON.stringify({cc: 'DE', city: 'Berlin'})}), env);
+  {method: 'POST', headers: {'cf-connecting-ip': from, 'Content-Type': 'application/json'}, body: JSON.stringify({cc: 'DE', city: 'Berlin'})}), env);
 
 test('a location report stores the network and a hash whose salt is never public', async () => {
   const first = feedbackEnv(), second = feedbackEnv();

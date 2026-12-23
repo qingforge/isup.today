@@ -1,30 +1,10 @@
 import {prepareShare,shareId} from '../public/share-model.js';
+import {readJsonBody} from './request-body.mjs';
 
 const lifetime=30*86400;
 const maxBody=12288;
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow'};
 const json=(data,status=200,extra)=>Response.json(data,{status,headers:{...headers,...extra}});
-
-async function readRequest(request) {
-  if (request.headers.get('content-type')?.split(';')[0]!=='application/json' ||
-      Number(request.headers.get('content-length'))>maxBody || !request.body) return null;
-  const stream=request.body.getReader();
-  const decoder=new TextDecoder('utf-8',{fatal:true});
-  let out='',size=0;
-  try {
-    for (;;) {
-      const {done,value}=await stream.read();
-      if (done) break;
-      size+=value.byteLength;
-      if (size>maxBody) {
-        await stream.cancel();
-        return null;
-      }
-      out+=decoder.decode(value,{stream:true});
-    }
-    return JSON.parse(out+decoder.decode());
-  } catch {return null;}
-}
 
 export async function shareRequest(request,env) {
   const url=new URL(request.url);
@@ -45,7 +25,7 @@ export async function shareRequest(request,env) {
       (request.headers.has('origin') && request.headers.get('origin')!==url.origin)) return json({error:'shareInvalid'},403);
     const key=request.headers.get('cf-connecting-ip') || 'local';
     if (!(await env.SHARE_CREATE.limit({key})).success) return json({error:'shareRateLimit'},429,{'Retry-After':'60'});
-    const report=prepareShare(await readRequest(request));
+    const report=prepareShare(await readJsonBody(request,maxBody));
     if (!report) return json({error:'shareInvalid'},400);
     const id=crypto.randomUUID().replaceAll('-','');
     const created=new Date();
