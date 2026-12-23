@@ -90,3 +90,10 @@ test('parameters a badge or feed does not use cannot buy another database read',
     globalThis.caches = savedCaches;
   }
 });
+
+test('the observation page is offered to crawlers only while observation is configured', async () => {
+  const observe = async env => ({map: (await (await visit('/sitemap.xml', env)).text()).includes('/status/observe'),
+    robots: (await visit('/status/observe', env)).headers.get('X-Robots-Tag')});
+  assert.deepEqual(await observe({}), {map: false, robots: 'noindex, nofollow'});
+  assert.deepEqual(await observe({OBSERVE_TOKEN: 'x'}), {map: true, robots: null});
+});

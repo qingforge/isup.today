@@ -156,7 +156,7 @@ export function renderFacts(groups,{headings=true}={}) {
 export function listChips(lists) {
   const box=node('div',null,'ip-list-chips');
   for (const {label,match,date,range} of lists) {
-    const chip=node('span',t(label),'ip-list-chip');
+    const chip=node('span',t(match===true?'ipListChipHit':match===false?'ipListChipClear':'ipListChipUnknown',{list:t(label)}),'ip-list-chip');
     chip.dataset.state=match===true?'hit':match===false?'clear':'unknown';
     chip.prepend(node('i',match===true?'!':match===false?'✓':'?'));
     const checked=Date.parse(date);

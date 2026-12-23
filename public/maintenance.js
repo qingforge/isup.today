@@ -3,7 +3,7 @@ import {route,viewHref} from './routes.js';
 import {onRoute} from './navigation.js';
 import {regionalEvent,regionIds} from './region-history.js';
 import {t,formatTime,timeZonePreference} from './shell.js';
-import {cloudName} from './registry.js';
+import {cloudName,regionName,subRegionParent} from './registry.js';
 // Providers that publish maintenance windows (worker/maintenance.mjs).
 const maintenanceProviders=new Set(['cloudflare','alibaba']);
 
@@ -36,8 +36,10 @@ function coveredDates(event,calendar) {
   return calendar.days.filter(day=>start<=day.id &&
     (day.id<=end || event.status!=='scheduled' && day.id===calendar.today)).map(day=>day.id);
 }
+// A site region, "global", "unspecified", or a sub-region such as mainland China.
+const knownRegion = region=>regionIds.includes(region) || Boolean(subRegionParent(region));
 function matchingRegion(event,region) {
-  return !regionIds.includes(region) || regionalEvent(event,region);
+  return !knownRegion(region) || regionalEvent(event,region);
 }
 function scope(event) {
   return event.global ? t('worldwide') : event.locations.join(' · ') ||
@@ -91,7 +93,8 @@ function eventStatus(event,now) {
   const mins = Math.ceil((Date.parse(event.scheduledFor)-now)/60000);
   if (mins<=0) return t('maintWaiting');
   const formatter = new Intl.RelativeTimeFormat(document.documentElement.lang,{numeric:'always'});
-  return mins<60 ? formatter.format(mins,'minute') : formatter.format(Math.ceil(mins/60),'hour');
+  // Under two days, hours read better than a rounded number of days.
+  return mins<60 ? formatter.format(mins,'minute') : mins<2880 ? formatter.format(Math.ceil(mins/60),'hour') : formatter.format(Math.round(mins/1440),'day');
 }
 function vendorName(id) { return cloudName(id,document.documentElement.lang); }
 function vendorMark(event) {
@@ -184,8 +187,8 @@ function sourceBadges() {
 function render() {
   const now = Date.now();
   const calendar = daysFrom(now);
-  const {parts:[page,slug],params} = route();
-  const region = page==='region'?slug:params.get('region');
+  const {parts:[page,slug,part],params} = route();
+  const region = page==='region'?(subRegionParent(part)===slug ? part : slug):params.get('region');
   const day = params.get('day');
   const selectedDay = calendar.days.some(entry=>entry.id===day)?day:null;
   const events=[...sources.values()].flatMap(source=>source.events.map(event=>({...event,availability:source.availability,provider:source.id})));
@@ -194,7 +197,7 @@ function render() {
     .map(event=>({event,days:coveredDates(event,calendar)})).filter(entry=>entry.days.length);
   const planned=upcoming.filter(({event})=>event.status==='scheduled' && Date.parse(event.scheduledFor)>now);
   const matching = upcoming.filter(({event})=>matchingRegion(event,region));
-  $('regionMaintenance').hidden = page!=='region' || !regionIds.includes(region);
+  $('regionMaintenance').hidden = page!=='region' || !knownRegion(region);
   $('regionMaintLink').href = maintLink({region});
   previews('cloudMaintList',planned.filter(({event})=>matchingRegion(event,region)).map(entry=>entry.event),region);
   if (!$('regionMaintenance').hidden) {
@@ -210,7 +213,7 @@ function render() {
     entry,matching.filter(item=>!longWindow(item) && item.days.includes(entry.id)),selectedDay,calendar,region)));
   if (calendarFocus) [...calendarGrid.querySelectorAll('a')].find(link=>link.getAttribute('href')===calendarFocus)?.focus({preventScroll:true});
   const selected = calendar.days.find(entry=>entry.id===selectedDay);
-  const filters = [Object.hasOwn(regions,region)?t(regions[region]):'',selected?.date].filter(Boolean);
+  const filters = [subRegionParent(region)?regionName(region,document.documentElement.lang):Object.hasOwn(regions,region)?t(regions[region]):'',selected?.date].filter(Boolean);
   $('maintListTitle').textContent = [t('maintAll'),...filters].join(' · ');
   $('maintSort').hidden = Boolean(filters.length);
   $('maintClearDay').hidden = !filters.length;
@@ -285,7 +288,7 @@ const calendarCopyStatus = $('maintenanceCopyStatus');
 $('openMaintenanceSubscribe').addEventListener('click',()=>{
   const region=route().params.get('region');
   const url=new URL('/maintenance.ics',location.origin);
-  if (regionIds.includes(region)) url.searchParams.set('region',region);
+  if (knownRegion(region)) url.searchParams.set('region',region);
   calendarAddress.value=url.href;
   $('downloadMaintenanceCalendar').href=url.href;
   calendarCopyStatus.textContent='';

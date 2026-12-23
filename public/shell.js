@@ -111,7 +111,10 @@ const statusServices = [
 const overview = ['checkOverview','/check'];
 const split = [['splitCountry','/check/split/country','navCountryHint'],['splitMajor','/check/split/major','navMajorHint']];
 const hosts = ['hostList','/check/hosts'];
-const mine = [['exit','/me'],['speed','/me/speed'],['cloudLatency','/me/cloud'],['leaks','/me/leak'],['device','/me/device'],['directory','/me/dir']];
+// Words people type for these pages, in every interface language.
+const exitWords = '我的ip 我的 ip 本机ip 本机 ip 查ip 查 ip 公网ip my ip myip what is my ip mi ip cuál es mi ip vpn 代理 梯子 proxy';
+const leakWords = 'vpn 代理 泄漏 dns leak webrtc leak proxy fuga';
+const mine = [['exit','/me',null,null,null,null,exitWords],['speed','/me/speed'],['cloudLatency','/me/cloud'],['leaks','/me/leak',null,null,null,null,leakWords],['device','/me/device'],['directory','/me/dir']];
 const tools = [
   ['navQuery',[['ip','/tools/ip'],['dns','/tools/dns'],['gdns','/tools/gdns'],['whois','/tools/whois'],['bgp','/tools/bgp'],['asnTool','/tools/asn'],
     ['cidrTool','/tools/cidr'],['bulkTool','/tools/bulk']]],

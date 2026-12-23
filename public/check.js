@@ -1,5 +1,6 @@
 // The check pages (/check): the service overview, one service, the host list and the public directory. "My network",
 // the score, the self-checks and address lookups live in their own modules.
+import {serviceLogo} from './logos.js';
 import {egressConsistency} from './egress-pools.js';
 import {mountDnsComparison} from './dns-compare.js';
 import {mountSplit} from './split.js';
@@ -135,10 +136,7 @@ for (const [id, service] of Object.entries(profiles)) {
   choice.setAttribute('aria-label', service.name);
   const link = element('a', undefined, 'service-heading');
   link.href = viewHref('network/' + id);
-  const logo = element('img');
-  logo.src = '/media/' + service.logo + '.svg';
-  logo.alt = '';
-  link.append(logo,service.name);
+  link.append(serviceLogo(service),service.name);
   const regionBadge = element('span',undefined,'region-badge');
   regionBadge.hidden = true;
   heading.append(choice,link,regionBadge);

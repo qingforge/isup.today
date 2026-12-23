@@ -98,7 +98,7 @@ export function geoInfo(ip) {
     return {
       countries:[...new Set(locations.map(entry=>entry.country).filter(code=>/^[A-Z]{2}$/.test(code)))],
       city:joinNames([...new Set(locations.map(entry=>entry.city).filter(Boolean))]),
-      response,
+      source:'RIPEstat · MaxMind GeoLite',response,
     };
   });
 }
@@ -206,6 +206,8 @@ export function inlineProfile(ip) {
       profile,
       asns:asns.map(asn=>'AS'+asn), operators:operator,
       prefix:routeInfo?.prefix,
+      // Where the route and the location were read: the IP database, or RIPEstat when it has no answer.
+      routingSource:route.value ? route.value.source==='ipdb' ? ipdbRoutingSource : 'RIPEstat' : null,geoSource:location.source || null,
       countries:location.countries,city:location.city,
       countryCode:location.countries?.length === 1 ? location.countries[0] : undefined,
       hosting:profile ? ['cloud','hosting','cdn','vpn','tor','crawler'].includes(profile.category) ? true :

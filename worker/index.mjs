@@ -285,7 +285,7 @@ export default {
     if (!badge && !feed && !['/api/status','/api/incidents','/api/ai-status','/api/maintenance','/api/observe','/api/region-history'].includes(url.pathname)) {
       if (url.pathname.startsWith('/api/')) return apiNotFound();
       if (url.pathname==='/robots.txt') return robots(siteOrigin(env));
-      if (url.pathname==='/sitemap.xml') return sitemap(siteOrigin(env));
+      if (url.pathname==='/sitemap.xml') return sitemap(siteOrigin(env),{observe:observationsEnabled(env)});
       if (/\.[a-z0-9]+$/i.test(url.pathname)) return env.ASSETS.fetch(request);
       // An incident page takes its title from the stored snapshots: one D1 query, whichever provider it is.
       const {cloud}=incidentReaders(globalThis.caches?.default,url.origin,{db:env.OBSERVATIONS});

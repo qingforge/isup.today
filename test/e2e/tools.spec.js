@@ -107,7 +107,8 @@ test('IP lookup matches public lists on the server instead of downloading them',
 
 test('the IP tool shows the operator-stated location from a geofeed', async ({page}) => {
   await page.route(/stat\.ripe\.net|cloudflare-dns\.com|rdap\.|ip-api|ipinfo|ipapi/, route => route.abort());
-  await page.route('**/api/ip-lists?*', route => route.fulfill({json: {ip: '104.22.0.1', findings: []}}));
+  await page.route('**/api/ip-lists?*', route => route.fulfill({json: {ip: '104.22.0.1', findings: [
+    {kind: 'tor', availability: 'fresh', checkedAt: '2026-11-26T05:00:00Z', match: false, range: null}]}}));
   await page.route('**/api/tools/geofeed?*', route => route.fulfill({json: {ip: '104.22.0.1', status: 'found',
     network: {registry: 'rdap.arin.net', range: '104.16.0.0 - 104.31.255.255'},
     feed: {url: 'https://api.cloudflare.com/local-ip-ranges.csv'},
@@ -118,6 +119,8 @@ test('the IP tool shows the operator-stated location from a geofeed', async ({pa
   await expect(row).toContainText('104.22.0.0/24');
   await expect(row.locator('.fact-source')).toHaveAttribute('title', /api\.cloudflare\.com/);
   await expect(page.locator('#toolsView .verdict-location')).toContainText('运营商声明位置');
+  // The chip says the result in words: a tick beside a list's name could read as being on it.
+  await expect(page.locator('.ip-list-chip', {hasText: 'Tor'})).toContainText('未命中：Tor 出口名单');
 });
 
 test('the IP tool shows the Apple relay node location and a missing geofeed honestly', async ({page}) => {
@@ -368,4 +371,15 @@ test('search offers the tools for an ASN and for a prefix', async ({page}) => {
   await expect(page.locator('#paletteResults .palette-option').first()).toContainText('ASN 分布：AS13335');
   await page.fill('#paletteQuery', '1.1.1.0/24');
   await expect(page.locator('#paletteResults .palette-option').first()).toHaveAttribute('href', '/tools/bgp#target=1.1.1.0%2F24');
+});
+
+test('search finds the visitor\'s own address and leak check by the words people type', async ({page}) => {
+  await mockApis(page);
+  await page.goto('/');
+  await expect(page.locator('#bottomNav a')).not.toHaveCount(0);
+  await page.keyboard.press('Control+k');
+  for (const [query, href] of [['我的ip', '/me'], ['我的 IP', '/me'], ['my ip', '/me'], ['VPN', '/me'], ['vpn', '/me/leak']]) {
+    await page.fill('#paletteQuery', query);
+    await expect(page.locator('#paletteResults .palette-option[href="' + href + '"]').first(), query).toBeVisible();
+  }
 });

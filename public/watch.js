@@ -4,6 +4,7 @@ import {onRoute,setAddress} from './navigation.js';
 import {baseLanguage,cloudName,defaultLanguage} from './registry.js';
 import {followedKeys,isFollowed,t,toggleFollow} from './shell.js';
 import {feedFilterLimit,feedTokenLimit,targetForKey,watchBadgeStyles,watchServices,watchState,watchTargets} from './watch-targets.js';
+import {stateTone} from './status-tone.js';
 import {mountWatchAlerts} from './watch-alerts.js';
 
 const badgeTarget=byId('badgeTarget');
@@ -18,8 +19,6 @@ let cloud=[];
 let ai=[];
 let style='flat';
 const labels={v:'vendor',r:'watchTypeRegion',s:'watchTypeService',a:'aiOfficialLabel',i:'watchTypeIncident'};
-const good=new Set(['normal','noReports','resolved']);
-const bad=new Set(['active','major','critical','unreachable']);
 const alerts=mountWatchAlerts(()=>({
   targets:followedTargets().map(target=>target.key),
   conditions:preferences,
@@ -40,7 +39,7 @@ function targetStatus(target) {
   const {code,count}=watchState(target,cloud,ai);
   const pending=target.ai?!ai.length:!cloud.length;
   return node('span',t(pending?'getting':'watchState_'+code,{n:count}),
-    'service-status '+(!pending && good.has(code)?'operational':!pending && bad.has(code)?'degraded':'unknown'));
+    'service-status '+(pending?'unknown':stateTone[code]));
 }
 
 function renderCloudList(targets) {

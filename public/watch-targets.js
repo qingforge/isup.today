@@ -1,6 +1,8 @@
 import {viewHref} from './routes.js';
 import {serviceProfiles} from './service-profiles.js';
 import {serviceHref,serviceNames} from './service-catalog.js';
+import {isAcute,isChronic} from './incident-tiers.js';
+import {serviceStateCode} from './status-tone.js';
 import {cloudIncidentPattern,cloudProviders,defaultLanguage,localName,siteRegions} from './registry.js';
 
 export const feedTokenLimit=32;
@@ -49,9 +51,7 @@ export function watchState(target,cloud=[],ai=[]) {
     if (source?.availability!=='fresh') return {code:source?.availability==='stale'?'stale':'unavailable'};
     const component=target.type==='s' && serviceProfiles[target.id]?.component;
     const state=component ? source.components?.find(item=>item.name===component)?.status : source.state;
-    const code=({none:'normal',operational:'normal',noReports:'noReports',minor:'minor',degraded_performance:'minor',
-      major:'major',partial_outage:'major',critical:'critical',major_outage:'critical',reported:'reported',
-      maintenance:'maintenance',under_maintenance:'maintenance'})[state] || 'unavailable';
+    const code=serviceStateCode[state] || 'unavailable';
     // Independent probes failing twice in a row outrank an official page that reports nothing.
     if (target.type==='a' && source.probe?.state==='down' && ['normal','noReports'].includes(code)) return {code:'unreachable'};
     return {code};
@@ -59,8 +59,11 @@ export function watchState(target,cloud=[],ai=[]) {
   const sources=target.type==='r'?cloud:cloud.filter(item=>item.id===(target.provider || target.id));
   const fresh=sources.filter(source=>source.availability==='fresh');
   const relevant=fresh.flatMap(source=>source.incidents.filter(event=>eventMatches(target,event)));
-  const active=relevant.filter(event=>event.active && event.kind==='incident').length;
+  // As on the overview (incident-tiers.js): a long-running incident is reported as one, never as a current outage.
+  const active=relevant.filter(event=>isAcute(event)).length;
   if (active) return {code:'active',count:active};
+  const longRunning=relevant.filter(event=>isChronic(event)).length;
+  if (longRunning) return {code:'longRunning',count:longRunning};
   if (relevant.some(event=>event.active)) return {code:'maintenance'};
   if (target.type==='i' && relevant.length) return {code:'resolved'};
   if (!fresh.length) return {code:sources.some(source=>source.availability==='stale')?'stale':'unavailable'};

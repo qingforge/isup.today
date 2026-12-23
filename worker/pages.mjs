@@ -9,6 +9,7 @@ import {incidentIdFromPath,incidentPath} from '../public/incident-path.js';
 import {route,sectionsOf} from '../public/routes.js';
 import {sectionModules} from '../public/section-modules.js';
 import {message} from './messages.mjs';
+import {observationsEnabled} from './observations.mjs';
 import {defaultOrigin,siteOrigin} from './site.mjs';
 
 const site = 'isup.today';
@@ -86,10 +87,11 @@ const named = (base, names) => Object.fromEntries(Object.entries(base).map(([lan
 const suffixed = (names, suffixes) => Object.fromEntries(Object.keys(suffixes).map(lang => [lang, localName(names, lang) + suffixes[lang]]));
 
 // Returns {key, meta, indexable} for a known page route, or null.
-export function pageRoute(pathname) {
+// `observe` is false while scheduled observation is not configured: the page still opens, but is not offered to crawlers.
+export function pageRoute(pathname, {observe = true} = {}) {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
   if (path === '/') return {key: 'cloud', meta: meta.cloud, indexable: true};
-  if (path === '/observe' || path === '/status/observe') return {key: 'observe', meta: meta.observe, indexable: true};
+  if (path === '/observe' || path === '/status/observe') return {key: 'observe', meta: meta.observe, indexable: observe};
   if (path === '/status/ai') return {key: 'ai', meta: meta.ai, indexable: true};
   if (path === '/status/services') return {key: 'services', meta: meta.services, indexable: true};
   if (path === '/status/maintenance') return {key: 'maint', meta: meta.maint, indexable: true};
@@ -141,8 +143,8 @@ export function robots(origin = defaultOrigin) {
   return new Response(body, {headers: {'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600'}});
 }
 
-export function sitemap(origin = defaultOrigin) {
-  const urls = sitemapPaths.map(path => '  <url><loc>' + origin + path + '</loc></url>').join('\n');
+export function sitemap(origin = defaultOrigin, {observe = true} = {}) {
+  const urls = sitemapPaths.filter(path => observe || path !== '/status/observe').map(path => '  <url><loc>' + origin + path + '</loc></url>').join('\n');
   const body = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + urls + '\n</urlset>\n';
   return new Response(body, {headers: {'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600'}});
 }
@@ -217,7 +219,8 @@ export async function pageResponse(request, env, {loadCloud} = {}) {
   }
   // Rule export was retired (public/routes.js); its address moves to the service overview.
   if (/^\/check\/rules\/?$/.test(url.pathname)) return Response.redirect(new URL('/check' + url.search, url).href, 301);
-  const page = pageRoute(url.pathname);
+  const observe = observationsEnabled(env);
+  const page = pageRoute(url.pathname, {observe});
   const lang = pageLanguage(url, request.headers.get('Accept-Language') || '');
   let {title, description} = (page?.meta ?? meta.notfound)[lang] ?? (page?.meta ?? meta.notfound)[defaultLanguage];
   if (page?.incident) {
@@ -236,7 +239,11 @@ export async function pageResponse(request, env, {loadCloud} = {}) {
   const head = headTags({title: fullTitle, description, canonical, locale: languageOf(lang).ogLocale,
     indexable: Boolean(page?.indexable), image: origin + '/media/app-512.png'});
   const rewritten = new HTMLRewriter()
-    .on('html', {element: element => element.setAttribute('lang', languageOf(lang).htmlLang)})
+    .on('html', {element: element => {
+      element.setAttribute('lang', languageOf(lang).htmlLang);
+      // Hides every link to the observation page (console.css) from the first paint, on every page.
+      if (!observe) element.setAttribute('data-observe-off', '');
+    }})
     .on('title', {element: element => element.setInnerContent(fullTitle)})
     .on('meta[name="description"]', {element: element => element.setAttribute('content', description)})
     .on('head', {element: element => element.append(head + sectionPreloads(url), {html: true})})

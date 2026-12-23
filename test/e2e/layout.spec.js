@@ -92,3 +92,64 @@ test('English is the default UI; Chinese and Spanish browsers get their language
     await context.close();
   }
 });
+
+test('without scheduled observation no page links to it, whether or not the page asked', async ({page}) => {
+  await mockApis(page);
+  await page.goto('/status/incidents');
+  await expect(page.locator('#subNav a').first()).toBeVisible();
+  await expect(page.locator('#subNav a[href="/status/observe"]')).toBeHidden();
+});
+
+test('on a phone the button that starts a check is on the first screen', async ({page, isMobile}) => {
+  test.skip(!isMobile, 'one-column layout');
+  await mockApis(page);
+  for (const [path, button, evidence] of [['/check/claude', '#runAll', '#serviceDiagnosis'], ['/me/speed', '#startSpeed', '#speedMetrics']]) {
+    await page.goto(path);
+    await expect(page.locator(evidence)).toBeVisible();
+    const box = await page.locator(button).boundingBox();
+    const bar = await page.locator('#bottomNav').first().boundingBox();
+    expect(box.y + box.height, path).toBeLessThan(bar.y);
+  }
+});
+
+test('a link to an About section stays on it while the page above loads', async ({page}) => {
+  await mockApis(page);
+  // The IP database card above it fills in last, and by several hundred pixels.
+  await page.route('**/api/ipdb/manifest', async route => {
+    await new Promise(resolve => setTimeout(resolve, 800));
+    await route.fulfill({json: {current: '20261126T0410Z', createdAt: '2026-11-26T04:10:00Z', counts: {},
+      sources: Array.from({length: 20}, (_, index) => ({name: 'Source ' + index, license: 'CC0'}))}});
+  });
+  await page.goto('/about/api');
+  const top = () => page.locator('#aboutApi').evaluate(element => Math.round(element.getBoundingClientRect().top));
+  await expect(page.locator('#aboutIpdbRows')).toContainText('Source 19');
+  await expect.poll(top).toBeLessThan(140);
+  // The reader's own scrolling wins from then on.
+  await page.mouse.wheel(0, -300);
+  await expect.poll(top).toBeGreaterThan(200);
+  await page.evaluate(() => { document.querySelector('#aboutSourceList').style.paddingTop = '50px'; });
+  await page.waitForTimeout(200);
+  expect(await top()).toBeGreaterThan(200);
+});
+
+test('alert conditions show only when there is a channel they apply to', async ({page}) => {
+  await mockApis(page);
+  let enabled = false;
+  await page.route('**/api/alerts/*', route => route.fulfill({json: {enabled, active: false}}));
+  await page.goto('/watch');
+  await expect(page.locator('#emailFeedback')).toHaveText('本站暂未开放此渠道。');
+  await expect(page.locator('#watchWhenPanel')).toBeHidden();
+  enabled = true;
+  await page.reload();
+  await expect(page.locator('#watchWhenPanel')).toBeVisible();
+});
+
+test('service marks drawn in black are readable on a dark page', async ({page}) => {
+  await page.addInitScript(() => localStorage.setItem('isup-settings', '{"theme":"dark"}'));
+  await mockApis(page);
+  await page.goto('/check/claude');
+  const mark = name => page.locator('#servicePicker a', {hasText: name}).locator('img');
+  for (const name of ['Claude', 'ChatGPT', 'OpenAI API', 'GitHub Copilot']) await expect(mark(name)).toHaveCSS('filter', /invert\(1\)/);
+  await expect(mark('Amazon Bedrock')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(mark('Vertex AI')).toHaveCSS('filter', 'none');
+});

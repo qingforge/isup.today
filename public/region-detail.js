@@ -8,6 +8,7 @@ import {calendarDays,eventSubregions,regionalEvent,regionalMetrics,regionIds} fr
 import {vendors,watchRegions} from './watch-targets.js';
 import {vendorColors,regionColors} from './incident-trends.js';
 import {areas} from './region-classification.js';
+import {isAcute,isChronic,officialState,officialStateLabel} from './incident-tiers.js';
 
 const day=86400000;
 let region;
@@ -100,19 +101,14 @@ function trendTable(rows,days) {
     name.scope='row';
     name.setAttribute('role','rowheader');
     const link=node('a',vendorName(vendor),'region-vendor-link');
-    link.href=viewHref('incidents',{vendor,region});
+    link.href=viewHref('incidents',{vendor,region:sub || region});
     link.dataset.vendor=vendor;
     link.style.setProperty('--vendor-color',vendorColors[vendor]);
     name.append(link);
-    const checked=live?.availability;
-    const eventsNow=events.filter(event=>event.active);
-    const outage=eventsNow.some(event=>event.kind==='incident');
-    const unlocated=region!=='global' && region!=='unspecified' &&
-      live?.incidents.some(event=>event.active && event.kind==='incident' && event.unspecified && !regionalEvent(event,region));
-    const statusKey=!live?'getting':checked==='stale'?'dataStale':checked!=='fresh'?'sourceUnavailable':
-      outage?'incidentReported':unlocated?'unlocatedOutage':eventsNow.length?'maintenance':'noPublicOutage';
-    const tone=checked!=='fresh'?'unknown':outage?'degraded':eventsNow.length || unlocated?'unknown':'operational';
-    const state=node('span',t(statusKey),'service-status '+tone);
+    // The same answer, words and colour as the overview's vendor cards. "Global" and "unspecified" are not places, so an
+    // incident without a place is not missing from them.
+    const [statusKey,tone]=live ? officialStateLabel[officialState(live,events,{region:watchRegions[region] ? region : null})] : ['getting','unknown'];
+    const state=node('span',t(statusKey,{n:events.filter(event=>isChronic(event)).length}),'service-status '+tone);
     const statusCell=cell(state);
     const stripCell=cell(calendarStrip(days,stats.daily));
     stripCell.className='region-strip-cell';
@@ -194,7 +190,7 @@ function render() {
   follow.textContent=(starred?'★ ':'☆ ')+t(starred?'following':'follow');
   follow.setAttribute('aria-pressed',String(starred));
   follow.onclick=()=>toggleFollow(key);
-  $('regionEvents').href=viewHref('incidents',{region});
+  $('regionEvents').href=viewHref('incidents',{region:sub || region});
   const now=Date.now();
   const days=calendarDays(now,timeZonePreference()==='UTC');
   let unplaced=0;
@@ -209,15 +205,18 @@ function render() {
   });
   const events=tracked.flatMap(row=>row.events);
   const fresh=tracked.filter(row=>row.live?.availability==='fresh');
-  const ongoing=fresh.flatMap(row=>row.events).filter(event=>event.active && event.kind==='incident');
+  // Current outages and long-running incidents are counted apart, as on the overview.
+  const open=fresh.flatMap(row=>row.events).filter(event=>event.active && event.kind==='incident');
+  const longRunning=open.filter(event=>isChronic(event)).length;
   const past=offset=>events.filter(event=>eventDate(event)>=now-offset*day && eventDate(event)<=now).length;
   const figures=[
-    [t('ongoing'),fresh.length?ongoing.length:'—'],[t('last7'),past(7)],[t('last30'),past(30)],
-    [t('regionAffectedVendors'),fresh.length?new Set(ongoing.map(event=>event.provider)).size+'/'+fresh.length:'—'],
+    [t('ongoing'),fresh.length?open.filter(event=>isAcute(event)).length:'—',longRunning?t('regionLongRunning',{n:longRunning}):''],[t('last7'),past(7)],[t('last30'),past(30)],
+    [t('regionAffectedVendors'),fresh.length?new Set(open.map(event=>event.provider)).size+'/'+fresh.length:'—'],
   ];
-  $('regionMetrics').replaceChildren(...figures.map(([name,value])=>{
+  $('regionMetrics').replaceChildren(...figures.map(([name,value,note])=>{
     const section=node('div');
     section.append(node('strong',value),node('span',name));
+    if (note) section.append(node('small',note));
     return section;
   }));
   $('regionHistoryNote').textContent=[t(state==='waiting'?'loading':state==='error'?'regionArchiveUnavailable':

@@ -189,11 +189,29 @@ test('a service page compares the country its edge saw with the provider\'s publ
   await expect(card).toContainText('所属机构');
   await expect(page.locator('#regionSupportSource')).toHaveAttribute('href', 'https://www.anthropic.com/supported-countries');
   await expect(page.locator('#regionSupportSource')).toContainText('核对于 2026-12-21');
+  // Each fact names the source that answered: here the IP database, plus the country the checked hosts reported.
+  const facts = page.locator('#assessmentProperties');
+  await expect(facts).toContainText(/地区来源\s*isup\.today IPDB .*\/ 目标站点/);
+  await expect(facts).toContainText(/路由来源\s*isup\.today IPDB/);
+  await expect(facts).not.toContainText('GeoLite');
   // Antigravity publishes its own list, and it includes Hong Kong.
   await page.goto('/check/antigravity');
   await page.click('#runAll');
   await expect(card).toHaveAttribute('data-state', 'covered', {timeout: 30000});
   await expect(card).toContainText('Google 账号关联的国家');
+});
+
+test('exit facts name RIPEstat and GeoLite when the IP database cannot be read', async ({page}) => {
+  await mockApis(page);
+  await mockPlacedTraces(page, '103.152.220.9', 'GB');
+  await mockNetworkSources(page, {asn: 64500, holder: 'EXAMPLE', prefix: '103.152.220.0/24', infoType: 'NSP'});
+  await page.route('**/api/ip/bulk', route => route.fulfill({status: 503, json: {}}));
+  await page.goto('/check/antigravity');
+  await page.click('#runAll');
+  const facts = page.locator('#assessmentProperties');
+  await expect(facts).toContainText(/地区来源\s*RIPEstat · MaxMind GeoLite/, {timeout: 30000});
+  await expect(facts).toContainText(/路由来源\s*RIPEstat/);
+  await expect(facts).not.toContainText('IPDB');
 });
 
 test('a service without a published list by country shows no region card', async ({page}) => {

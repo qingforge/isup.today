@@ -1,6 +1,6 @@
 import {byId,element as node} from './dom.js';
-import {cloudName,cloudProviders,listSeparator,siteRegions} from './registry.js';
-import {chronicDays,isAcute,isChronic,officialState} from './incident-tiers.js';
+import {cloudName,cloudProviders,listSeparator,regionName as placeName,siteRegions,subRegionParent} from './registry.js';
+import {chronicDays,isAcute,isChronic,officialState,officialStateLabel} from './incident-tiers.js';
 const chronicDaysLabel=chronicDays;
 import mapPaths from './map-paths.js';
 import {route,viewHref} from './routes.js';
@@ -36,7 +36,9 @@ function logo(id) {
   return vendorMark(id,(capitals.length>1?capitals[0]+capitals[1]:word.slice(0,2)).toUpperCase(),'provider-logo provider-monogram');
 }
 const specialRegions=[{id:'global',label:'regionGlobalOnly'},{id:'unspecified',label:'regionUnspecified'}];
-const regionName = region => t(region?.label || 'worldwide');
+// A sub-region (mainland China, East Asia…) filters the incident list like a region; its name comes from the registry.
+const regionById = id=>[...regions,...specialRegions].find(region=>region.id===id) || (subRegionParent(id) ? {id,parent:subRegionParent(id)} : null);
+const regionName = region => region?.parent ? placeName(region.id,document.documentElement.lang) : t(region?.label || 'worldwide');
 const providerName=provider=>cloudName(provider.id,document.documentElement.lang);
 function inRegion(event, region) {
   return !region || regionalEvent(event,region.id);
@@ -72,11 +74,11 @@ function status(label, tone) {
 const unfinished=event=>t(sources.get(event.provider)?.availability==='fresh'?'incidentDelisted':'incidentLastActive');
 const eventStatus=(event,stale)=>event.archivedActive?unfinished(event):event.active && stale?t('incidentLastActive'):
   chronic(event)?t('incidentLongRunning'):eventLabel(event);
+// An open incident's colour: red for a current outage, amber for a long-running one; null when it is neither.
+const openTone=(event,stale)=>stale?null:outage(event)?'degraded':chronic(event)?'long-running':null;
 function vendorStatus(source, events) {
   if (loading) return status(t('getting'), 'unknown');
-  const [key, tone] = {unavailable:['sourceUnavailable','unknown'],stale:['dataStale','unknown'],incident:['incidentReported','degraded'],
-    unlocated:['unlocatedOutage','unknown'],longRunning:['longRunningOnly','long-running'],maintenance:['maintenance','maintenance'],
-    none:['noPublicOutage','operational']}[officialState(source,events,{region:selectedRegion})];
+  const [key, tone] = officialStateLabel[officialState(source,events,{region:selectedRegion})];
   return status(t(key,{n:events.filter(chronic).length}), tone);
 }
 function official(provider, event) {
@@ -208,8 +210,7 @@ function renderCloudRecent(entries) {
     const identity=node('strong',providerName(provider),'incident-provider');
     identity.style.setProperty('--facet-color',vendorColors[provider.id]);
     const stale=sources.get(provider.id)?.availability==='stale';
-    header.append(identity,status(eventStatus(event,stale),
-      (outage(event) || chronic(event)) && !stale?'degraded':'unknown'),incidentTime(event));
+    header.append(identity,status(eventStatus(event,stale),openTone(event,stale) || 'unknown'),incidentTime(event));
     if (stale) header.append(status(t('dataStale'),'unknown'));
     const title=node('strong',event.title);
     title.lang='en';
@@ -256,7 +257,10 @@ function incidentFilters(ids,entries) {
   for (const vendor of providers) press(vendors,'vendor',vendor.id,providerName(vendor),options.filter(entry=>vendorFilter(entry,vendor.id)).length,vendorColors[vendor.id]);
   const available=byTime.filter(entry=>vendorFilter(entry,ids.vendor));
   press(places,'region','',t('incidentAllRegions'),available.length);
-  for (const region of [...regions,...specialRegions]) press(places,'region',region.id,regionName(region),available.filter(entry=>regionFilter(entry,region.id)).length,regionColors[region.id]);
+  // A sub-region is chosen from its page or by address; its own button, after its parent, shows it and clears it.
+  const chosenPart=subRegionParent(ids.region) ? regionById(ids.region) : null;
+  const choices=[...regions,...specialRegions].flatMap(region=>region.id===chosenPart?.parent ? [region,chosenPart] : [region]);
+  for (const region of choices) press(places,'region',region.id,regionName(region),available.filter(entry=>regionFilter(entry,region.id)).length,regionColors[region.parent || region.id]);
   const clear=byId('clearIncidentFacets');
   const clearing=document.activeElement===clear;
   clear.hidden=!(ids.vendor || ids.region || ids.kind);
@@ -291,7 +295,7 @@ function incidentCard(provider,event,open) {
   const heading=node('div',null,'incident-card-top');
   const providerTag=node('span',providerName(provider),'incident-provider');
   providerTag.style.setProperty('--facet-color',vendorColors[provider.id]);
-  heading.append(providerTag,status(eventStatus(event,stale),chronic(event) && !stale?'long-running':outage(event) && !stale?'degraded':event.active || event.archivedActive?'unknown':'operational'));
+  heading.append(providerTag,status(eventStatus(event,stale),openTone(event,stale) || (event.active || event.archivedActive?'unknown':'operational')));
   const places=event.global ? [specialRegions[0]] : event.unspecified ? [specialRegions[1]] :
     regions.filter(region=>event.regions.includes(region.id));
   for (const place of places) {
@@ -371,11 +375,11 @@ function showIncidents() {
   const archived=events.filter(({event})=>'archivedActive' in event).length;
   byId('incidentFilterSummary').textContent=[
     ids.vendor?providerName(providers.find(provider=>provider.id===ids.vendor) || {id:ids.vendor,name:ids.vendor}):'',
-    ids.region?regionName([...regions,...specialRegions].find(region=>region.id===ids.region)):'',
+    ids.region?regionName(regionById(ids.region)):'',
   ].filter(Boolean).join(' · ') || t('incidentNoFacet');
   syncFilterDrawer(Boolean(ids.vendor || ids.region));
   byId('eventScope').textContent=[
-    ids.region?regionName([...regions,...specialRegions].find(region=>region.id===ids.region)):'',
+    ids.region?regionName(regionById(ids.region)):'',
     ids.kind?t('activeIncidentsOnly'):'',
     !loading && archived?t('eventComposition',{live:events.length-archived,archived}):'',
   ].filter(Boolean).join(' · ');
@@ -464,7 +468,22 @@ const selfTitled = new Set(['mine','network','region','shared','split','tools'])
 function titlePage(view) {
   if (!selfTitled.has(view)) document.title = byId(view + 'Title').textContent + ' · isup.today';
 }
+// Scrolls a section to the top and keeps it there while what is above it loads and grows, until the reader scrolls,
+// clicks, presses a key or opens another page.
+let keepingInView;
+function keepInView(section) {
+  const stop=keepingInView=new AbortController();
+  const scroll=()=>section.scrollIntoView({block:'start'});
+  const resized=new ResizeObserver(scroll);
+  stop.signal.addEventListener('abort',()=>resized.disconnect());
+  for (const type of ['wheel','touchstart','pointerdown','keydown']) {
+    window.addEventListener(type,()=>stop.abort(),{signal:stop.signal,passive:true});
+  }
+  scroll();
+  for (const card of section.parentElement.children) resized.observe(card);
+}
 function navigate() {
+  keepingInView?.abort();
   const {parts: [target, slug], params} = route();
   const views = ['cloud', 'incidents', 'network', 'split', 'tools', 'watch', 'about', 'services', 'maint', 'mine','shared','observe','region','notfound'];
   const view = !target ? 'cloud' : views.includes(target) ? target : 'notfound';
@@ -488,7 +507,7 @@ function navigate() {
   if (view === 'about') {
     void refreshAboutHealth();
     const sections={api:'aboutApi',privacy:'aboutPrivacy',health:'aboutHealthCard'};
-    if (Object.hasOwn(sections,slug)) byId(sections[slug]).scrollIntoView({block:'start'});
+    if (Object.hasOwn(sections,slug)) keepInView(byId(sections[slug]));
   }
   if (view === 'network') {
     const isService = Object.hasOwn(serviceProfiles,service);
