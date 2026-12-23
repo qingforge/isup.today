@@ -1,6 +1,8 @@
 // Page addresses: which view an address shows (`route`), and the address of a view (`viewHref`). Pure, and shared with
 // the Worker; navigation.js moves between addresses.
 import {incidentIdFromPath} from './incident-path.js';
+import {siteRegionIds, subRegionParent} from './registry.js';
+import {serviceProfiles} from './service-profiles.js';
 
 const paths = [
   [/^\/(?:status\/)?observe$/, 'observe'],
@@ -16,6 +18,21 @@ const paths = [
   [/^\/about(?:\/(api|privacy|health))?$/, 'about/'],
   [/^\/(watch)$/, ''],
 ];
+
+// The pages under each section. An address naming any other shows "not found", with HTTP 404 from the server.
+export const toolIds = ['ip', 'dns', 'gdns', 'whois', 'bgp', 'gping', 'trace', 'mtr', 'gtrace', 'port', 'scan', 'http', 'ghttp', 'cdn',
+  'asn', 'cidr', 'bulk', 'reach'];
+export const mineTabs = ['exit', 'speed', 'cloud', 'leak', 'device', 'dir'];
+function exists([page, slug, sub, ...rest]) {
+  if (rest.length || sub && page !== 'region') return false;
+  switch (page) {
+    case 'tools': return !slug || toolIds.includes(slug);
+    case 'mine': return !slug || mineTabs.includes(slug);
+    case 'network': return !slug || ['hosts', 'checks', 'rules'].includes(slug) || Object.hasOwn(serviceProfiles, slug);
+    case 'region': return [...siteRegionIds, 'global', 'unspecified'].includes(slug) && (!sub || subRegionParent(sub) === slug);
+    default: return true;
+  }
+}
 
 // Rule export was retired; old links land on the service overview.
 const retired = parts => parts[0] === 'network' && parts[1] === 'rules' ? ['network'] : parts;
@@ -99,7 +116,9 @@ export function route(at = location) {
   }
   for (const [pattern, prefix] of paths) {
     const match = pathname.match(pattern);
-    if (match) return {parts: retired((prefix + (match[1] || '')).replace(/\/$/, '').split('/')), params};
+    if (!match) continue;
+    const parts = (prefix + (match[1] || '')).replace(/\/$/, '').split('/');
+    return {parts: exists(parts) ? retired(parts) : ['notfound'], params};
   }
   // An older link to a view that never existed says so instead of showing the home page.
   return {parts: pathname || hash && !hash.includes('=') ? ['notfound'] : ['cloud'], params};

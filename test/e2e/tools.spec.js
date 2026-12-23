@@ -344,3 +344,28 @@ test('is it just me: when every probe answers and the browser does too, nothing 
   await expect(page.locator('#measureResult')).toContainText('所有探针都有应答，无需后续测量。');
   expect(created).toHaveLength(1);
 });
+
+test('a pasted URL is looked up by its host, and an unusable target says why on the page', async ({page}) => {
+  const asked = [];
+  await page.route(/cloudflare-dns\.com/, route => {
+    asked.push(new URL(route.request().url()).searchParams.get('name'));
+    route.fulfill({json: {Status: 0, AD: false, Answer: []}});
+  });
+  await page.goto('/tools/dns#target=' + encodeURIComponent('https://github.com:443/a'));
+  await expect(page.locator('#toolTarget')).toHaveValue('github.com');
+  await expect(page.locator('#measureResult h3').first()).toBeVisible();
+  expect([...new Set(asked)]).toEqual(['github.com']);
+  await page.goto('/tools/whois#target=nonsense');
+  await expect(page.locator('#measureStatus')).toHaveText('nonsense · 请输入有效的公网目标、探针范围和端口。');
+});
+
+test('search offers the tools for an ASN and for a prefix', async ({page}) => {
+  await page.goto('/');
+  await expect(page.locator('#subNav a').first()).toBeVisible();
+  await page.keyboard.press('Control+k');
+  await page.fill('#paletteQuery', 'AS13335');
+  await expect(page.locator('#paletteResults .palette-option').first()).toHaveAttribute('href', '/tools/asn#target=AS13335');
+  await expect(page.locator('#paletteResults .palette-option').first()).toContainText('ASN 分布：AS13335');
+  await page.fill('#paletteQuery', '1.1.1.0/24');
+  await expect(page.locator('#paletteResults .palette-option').first()).toHaveAttribute('href', '/tools/bgp#target=1.1.1.0%2F24');
+});

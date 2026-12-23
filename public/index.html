@@ -6,7 +6,7 @@
 <meta name="description" content="全球主流云服务状态、事件与浏览器出口检测。">
 <title>全球云服务状态 · isup.today</title><link rel="icon" href="/media/activity.svg">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/media/app-192.png"><link rel="alternate" type="application/rss+xml" title="isup.today incidents" href="/feed.xml"><script type="module" src="/watch.js"></script><script type="module" src="/observe.js"></script>
-<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/dashboard.css"><link rel="stylesheet" href="/network.css"><link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/console.css"><link rel="stylesheet" href="/theme.css"><script type="module" src="/shell.js"></script><script type="module" src="/dashboard.js"></script><script type="module" src="/ai-status.js"></script><script type="module" src="/maintenance.js"></script><script type="module" src="/sections.js"></script><!-- modulepreload:start --><link rel="modulepreload" href="/about.js"><link rel="modulepreload" href="/console-state.js"><link rel="modulepreload" href="/dom.js"><link rel="modulepreload" href="/egress-assessment.js"><link rel="modulepreload" href="/http-target.js"><link rel="modulepreload" href="/incident-path.js"><link rel="modulepreload" href="/incident-tiers.js"><link rel="modulepreload" href="/incident-trends.js"><link rel="modulepreload" href="/logos.js"><link rel="modulepreload" href="/map-paths.js"><link rel="modulepreload" href="/navigation.js"><link rel="modulepreload" href="/port-groups.js"><link rel="modulepreload" href="/region-classification.js"><link rel="modulepreload" href="/region-history.js"><link rel="modulepreload" href="/registry.js"><link rel="modulepreload" href="/routes.js"><link rel="modulepreload" href="/section-modules.js"><link rel="modulepreload" href="/service-catalog.js"><link rel="modulepreload" href="/service-diagnosis.js"><link rel="modulepreload" href="/service-profiles.js"><link rel="modulepreload" href="/share-model.js"><link rel="modulepreload" href="/sharing.js"><link rel="modulepreload" href="/translate.js"><link rel="modulepreload" href="/watch-alerts.js"><link rel="modulepreload" href="/watch-targets.js"><!-- modulepreload:end -->
+<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/dashboard.css"><link rel="stylesheet" href="/network.css"><link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/console.css"><link rel="stylesheet" href="/theme.css"><script type="module" src="/shell.js"></script><script type="module" src="/dashboard.js"></script><script type="module" src="/ai-status.js"></script><script type="module" src="/maintenance.js"></script><script type="module" src="/sections.js"></script><!-- modulepreload:start --><link rel="modulepreload" href="/about.js"><link rel="modulepreload" href="/console-state.js"><link rel="modulepreload" href="/dom.js"><link rel="modulepreload" href="/egress-assessment.js"><link rel="modulepreload" href="/http-target.js"><link rel="modulepreload" href="/incident-path.js"><link rel="modulepreload" href="/incident-tiers.js"><link rel="modulepreload" href="/incident-trends.js"><link rel="modulepreload" href="/ip-address.js"><link rel="modulepreload" href="/logos.js"><link rel="modulepreload" href="/map-paths.js"><link rel="modulepreload" href="/navigation.js"><link rel="modulepreload" href="/port-groups.js"><link rel="modulepreload" href="/query-target.js"><link rel="modulepreload" href="/region-classification.js"><link rel="modulepreload" href="/region-history.js"><link rel="modulepreload" href="/registry.js"><link rel="modulepreload" href="/routes.js"><link rel="modulepreload" href="/section-modules.js"><link rel="modulepreload" href="/service-catalog.js"><link rel="modulepreload" href="/service-diagnosis.js"><link rel="modulepreload" href="/service-profiles.js"><link rel="modulepreload" href="/share-model.js"><link rel="modulepreload" href="/sharing.js"><link rel="modulepreload" href="/translate.js"><link rel="modulepreload" href="/watch-alerts.js"><link rel="modulepreload" href="/watch-targets.js"><!-- modulepreload:end -->
 </head>
 <body>
 <svg class="shell-icon-definitions" xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" focusable="false">
@@ -140,6 +140,7 @@
     </aside>
     <div class="incident-results">
       <section class="reading incident-trend"><div class="reading-head"><h2 data-copy="incidentTrendTitle"></h2><small id="incidentTrendCaption"></small></div><div id="incidentTrend" class="incident-trend-grid" role="group" data-copy-aria-label="incidentTrendTitle"></div></section>
+      <p id="incidentMissing" class="incident-missing" role="status" data-copy="incidentMissing" hidden>没有找到链接指向的事件。</p>
       <div class="incidents-list" id="incidentsList"></div>
     </div>
   </div>
@@ -279,8 +280,8 @@
     </section>
   </div>
   <div id="mineCloud" class="mine-pane" hidden>
-    <section class="reading cloud-latency" aria-labelledby="cloudLatencyTitle">
-      <div class="reading-head"><h2 id="cloudLatencyTitle" data-copy="cloudLatency">云区域延迟</h2><div class="cloud-latency-actions"><button type="button" id="cancelCloudLatency" class="quiet-action" data-copy="speedCancel" hidden>取消</button><button type="button" id="startCloudLatency" class="primary" data-copy="cloudLatencyRun">开始测量</button></div></div>
+    <section class="reading cloud-latency" aria-label="测量结果" data-copy-aria-label="cloudLatencyResultsLabel">
+      <div class="reading-head"><h2 data-copy="cloudLatency">云区域延迟</h2><div class="cloud-latency-actions"><button type="button" id="cancelCloudLatency" class="quiet-action" data-copy="speedCancel" hidden>取消</button><button type="button" id="startCloudLatency" class="primary" data-copy="cloudLatencyRun">开始测量</button></div></div>
       <p class="speed-note" data-copy="cloudLatencyNote"></p>
       <p id="cloudLatencyStatus" class="cloud-latency-status" role="status"></p>
       <ol id="cloudLatencyResults" class="cloud-latency-list"></ol>
@@ -545,7 +546,7 @@
       <a id="targetSite" target="_blank" rel="noopener noreferrer" data-copy="openTargetSite">打开目标站点</a>
       <button type="submit" class="primary" id="read" data-copy="verifyTrace">核验 IP</button>
     </div>
-    <p class="manual-privacy" data-copy="manualPrivacy">站点打开只说明可访问。核验成功后，页面会向 RIPE NCC 查询公网 IP 资料。</p>
+    <p class="manual-privacy" data-copy="manualPrivacy">站点打开只说明可访问。核验成功后，页面会查询该公网 IP 的归属：先查本站 IP 数据库，没有结果时再查询 RIPE NCC。</p>
     <p class="manual-privacy" id="manualSplitHelp" data-copy="splitManualHelp" hidden></p>
   </form>
   <details id="manualNetworkEvidence" hidden>

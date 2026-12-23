@@ -1,7 +1,7 @@
 import {subRegions} from './registry.js';
 
 const patterns = {
-  na: /\b(?:us(?:-gov)?-(?:east|west|central)-?\d|ca-(?:central|west)-\d|mx-central-\d|northamerica-[a-z]+\d|us-(?:east|west|central|south)[a-z]*\d|na-[a-z]+|north america|united states|canada|mexico|east us(?: 2)?|west us(?: [23])?|central us|canada (?:east|central)|virginia|oregon|iowa|ohio|california|montreal|toronto|ashburn|silicon valley|us (?:east|west|central|south|north|mid ?west)|new york|new jersey|newark|chicago|dallas|atlanta|miami|seattle|los angeles|san francisco|san jose|fremont|phoenix|columbus|salt lake city|boardman|quincy|des moines|richmond|shawnee|vancouver|queretaro|quer[eé]taro|mexico city|honolulu)\b/i,
+  na: /\b(?:us(?:-gov)?-(?:east|west|central)-?\d|ca-(?:central|west)-\d|mx-central-\d|northamerica-[a-z]+\d|us-(?:east|west|central|south)[a-z]*\d|na-[a-z]+|north america|united states|canada|mexico|east us(?: 2)?|west us(?: [23])?|central us|canada (?:east|central)|virginia|washington,? d\.?c|oregon|iowa|ohio|california|montreal|toronto|ashburn|silicon valley|us (?:east|west|central|south|north|mid ?west)|new york|new jersey|newark|chicago|dallas(?:[–-]fort worth)?|atlanta|miami|seattle|los angeles|san francisco|san jose|fremont|phoenix|columbus|salt lake city|boardman|quincy|des moines|richmond|shawnee|vancouver|queretaro|quer[eé]taro|mexico city|honolulu)\b/i,
   sa: /\b(?:sa-east-\d|sa-[a-z]+|southamerica-[a-z]+\d|south america|latin america|brazil|brasil|chile|colombia|argentina|s[aã]o paulo|santiago|peru|lima|bogot[aá]|buenos aires|ecuador|quito|uruguay|montevideo|rio de janeiro|vinhedo)\b/i,
   eu: /\b(?:(?:eu|europe)-(?:[a-z]+-?)\d|eu-[a-z]+|europe|united kingdom|ireland|germany|france|spain|italy|sweden|finland|norway|denmark|poland|switzerland|netherlands|belgium|portugal|austria|london|frankfurt|paris|milan|stockholm|dublin|amsterdam|uk (?:south|west)|madrid|marseille|zurich|vienna|brussels|warsaw|manchester|hamburg|berlin|munich|cardiff|turin|serbia|belgrade|jovanovac|turkey|t[uü]rkiye|istanbul|greece|athens|czechia|czech republic|prague|romania|bucharest|hungary|budapest|luxembourg|gravelines|roubaix|strasbourg|limburg|erith)\b/i,
   mea: /\b(?:(?:af|me|il|africa|middleeast)-(?:[a-z]+-?)\d|(?:me|af)-[a-z]+|middle east|africa|uae|united arab emirates|bahrain|qatar|israel|saudi arabia|south africa|oman|dubai|abu dhabi|doha|tel aviv|cape town|johannesburg)\b/i,
@@ -44,6 +44,12 @@ export function areas(values,{exact=false}={}) {
       global = true;
       continue;
     }
+    // The whole of Asia Pacific, not one of its places ("Asia Pacific (Mumbai)"): Asia and Oceania.
+    if (/^asia[ -]pacific$/i.test(label.trim())) {
+      ids.add('asia');
+      ids.add('oc');
+      continue;
+    }
     const matches = Object.entries(patterns).filter(([, pattern]) => {
       const match=pattern.exec(label);
       return match && (!exact || match[0]===label);
@@ -61,4 +67,44 @@ export function areas(values,{exact=false}={}) {
     if (!matches.length && !subs.length) unspecified = true;
   }
   return {regions: [...ids], subregions: [...subIds], global, unspecified: !global && (unspecified || !labels.length), locations: labels};
+}
+
+// Short names providers use in incident titles. Written in capitals only: "for us" is not the United States.
+const titleCodes = {APAC:'Asia Pacific',EU:'Europe',EMEA:'Europe, Middle East and Africa',LATAM:'Latin America',NA:'North America',
+  WNAM:'Western North America',ENAM:'Eastern North America',WEUR:'Western Europe',EEUR:'Eastern Europe',
+  US:'United States',USA:'United States',UK:'United Kingdom'};
+const direction = /^(?:(?:north|south)?(?:east|west)|north|south|central)(?:ern)?\s+/i;
+// The place a piece of a title names ("EU region", "Paris datacenter", "Western North America"), or null. The name must
+// match as a whole, so a product name never counts as a place.
+function titlePlace(piece) {
+  let name = piece.trim().replace(/^the\s+/i,'');
+  for (let previous; previous!==name;) {
+    previous = name;
+    name = name.replace(/\s*(?:\([A-Z]{3}\)|\b(?:regions?|data ?cent(?:er|re)s?|areas?))$/i,'');
+  }
+  if (Object.hasOwn(titleCodes,name)) return titleCodes[name];
+  return [name,name.replace(direction,'')].some(label=>{
+    const {global,regions} = areas([label],{exact:true});
+    return global || regions.length;
+  }) ? name : null;
+}
+function placeList(text,allowCity) {
+  const whole = titlePlace(text);
+  if (whole) return [whole];
+  const pieces = text.split(/\s*,?\s+(?:and|&)\s+/i);
+  // "Luoyang, China": a city this site does not know, in a country it does. Only the country is taken as the place.
+  const city = allowCity && pieces.length===1 && /^(\p{Lu}[\p{L}' -]*),\s*([^,]+)$/u.exec(text);
+  if (city && !titlePlace(city[1]) && titlePlace(city[2])) return [titlePlace(city[2])];
+  const places = pieces.flatMap(piece=>titlePlace(piece) || piece.split(/\s*,\s*/).map(titlePlace));
+  return places.every(Boolean) ? places : null;
+}
+// The places an incident title ends with ("… in Bangkok, Thailand region", "… between Europe and Asia Pacific"), or null
+// when what follows the preposition is anything but places.
+export function titlePlaces(title) {
+  const text = String(title || '').trim().replace(/[.!?]+$/,'');
+  for (const match of [...text.matchAll(/\b(in|near|across|for|from|between)\s+/gi)].reverse()) {
+    const places = placeList(text.slice(match.index+match[0].length),/^(?:in|near)$/i.test(match[1]));
+    if (places) return places;
+  }
+  return null;
 }

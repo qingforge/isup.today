@@ -159,3 +159,35 @@ test('what is typed and submitted before a tool has loaded runs once it has, and
   await expect(page.locator('#lookupAddress')).toHaveValue('192.168.1.1');
   expect(pages).toHaveLength(1);
 });
+
+test('an unknown page inside a section is not found, in the browser as on the server', async ({page}) => {
+  await mockApis(page);
+  const response = await page.goto('/tools/nothing');
+  expect(response.status()).toBe(404);
+  await expect(page.locator('#notfoundView')).toBeVisible();
+  await expect(page.locator('#toolsView')).toBeHidden();
+});
+
+test('a link to an incident nobody knows says so', async ({page}) => {
+  await mockApis(page, {'/api/region-history': {status: 404}});
+  await page.goto('/incidents/aws/nothing');
+  await expect(page.locator('#incidentMissing')).toBeVisible();
+  await page.locator('#incidentVendorFilters button').first().click();
+  await expect(page.locator('#incidentMissing')).toBeHidden();
+});
+
+test.describe('offline', () => {
+  test.use({serviceWorkers: 'allow'});
+  test('one visit is enough to open the site offline', async ({page, context}) => {
+    await page.goto('/about');
+    await expect.poll(() => page.evaluate(async () => {
+      if (!navigator.serviceWorker.controller) return false;
+      const cached = await Promise.all((await caches.keys()).map(async key => (await caches.open(key)).match('/i18n/zh.json')));
+      return cached.some(Boolean);
+    })).toBe(true);
+    await context.setOffline(true);
+    await page.goto('/tools/cidr');
+    await expect(page.locator('#toolsTitle')).toHaveText('子网计算');
+    await context.setOffline(false);
+  });
+});

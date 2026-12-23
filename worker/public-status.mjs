@@ -79,7 +79,9 @@ export async function statusFeed(url,cloud,aiIncidents) {
       '</link><guid isPermaLink="false">'+escapeXML(event.id+'@'+event.updatedAt)+'</guid><pubDate>'+date+
       '</pubDate><category>'+category+'</category><description>'+escapeXML(escapeXML(detail))+'</description></item>';
   });
-  const description=sources.some(source=>source.availability!=='fresh')?'Official cloud and AI incidents. Some sources are stale or unavailable.':'Official cloud and AI incidents.';
+  // Without a filter the feed is every cloud provider; AI services are in it only when subscribed to.
+  const description=(filter?'Official incidents of the subscribed providers, regions and services.':'Official cloud incidents.')+
+    (sources.some(source=>source.availability!=='fresh')?' Some sources are stale or unavailable.':'');
   const xml='<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel>'+
     '<title>isup.today · Official incidents</title><link>'+escapeXML(site.href)+'</link><description>'+description+
     '</description><atom:link href="'+escapeXML(url.href)+'" rel="self" type="application/rss+xml"/><ttl>1</ttl>'+items.join('')+'</channel></rss>';

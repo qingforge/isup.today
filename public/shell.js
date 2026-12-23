@@ -2,6 +2,7 @@ import {route,viewHref} from './routes.js';
 import {onRoute} from './navigation.js';
 import {serviceProfiles} from './service-profiles.js';
 import {areas} from './region-classification.js';
+import {queryTools} from './query-target.js';
 import {probeOnlyCatalog,serviceCatalog,serviceCategories,serviceHref} from './service-catalog.js';
 import {translate} from './translate.js';
 import {baseLanguage,cloudName,cloudProviders,defaultLanguage,languageIds,languageOf,languages,localName,pickLanguage,providerColor,regionName,siteRegionIds,subRegionParent,subRegions} from './registry.js';
@@ -300,28 +301,8 @@ function renderWatch() {
   $('watchLink').setAttribute('aria-label',followed.size ? t('watchListCount',{n:followed.size}) : t('watch'));
 }
 
-function queryTools(query) {
-  const components = query.split('.');
-  if (components.length===4 && components.every(part=>/^(0|[1-9]\d{0,2})$/.test(part) && Number(part)<=255)) {
-    return [query,['ip','gping','bgp']];
-  }
-  if (/^[\da-f:.]+$/i.test(query) && query.includes(':')) {
-    try {
-      const address = new URL('http://['+query+']/').hostname.slice(1,-1);
-      return [address,['ip','gping','bgp']];
-    } catch { return null; }
-  }
-  if (!/^[\p{L}\p{N}.-]+$/u.test(query) || !query.includes('.')) return null;
-  try {
-    const hostname = new URL('https://'+query).hostname.replace(/\.$/,'');
-    if (hostname.length<=253 && /[a-z]/i.test(hostname.split('.').at(-1)) &&
-      hostname.split('.').every(label=>/^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/i.test(label))) {
-      return [hostname,['reach','dns','http','gping','whois']];
-    }
-  } catch { /* Keep ordinary text search available. */ }
-  return null;
-}
-
+// Tools whose name has another key than their address.
+const toolLabels = {asn:'asnTool',cidr:'cidrTool',reach:'reachTool'};
 let choice = 0;
 let searchItems = [];
 function selectCommand(scroll = false) {
@@ -341,7 +322,7 @@ function selectCommand(scroll = false) {
 function renderSearch() {
   const query = $('paletteQuery').value.trim();
   const direct = queryTools(query);
-  const groups = direct ? [['navQuery',direct[1].map(id=>[id,viewHref('tools/'+id,{target:direct[0]}),null,null,null,query])],...commands] : commands;
+  const groups = direct.length ? [['navQuery',direct.map(([id,params])=>[toolLabels[id] || id,viewHref('tools/'+id,params),null,null,null,query])],...commands] : commands;
   searchItems = [];
   const sections = [];
   for (const [group, items] of groups) {

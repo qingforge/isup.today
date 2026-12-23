@@ -1,5 +1,5 @@
 import {expect, test} from '@playwright/test';
-import {mockApis} from './helpers.js';
+import {fixtureTime, mockApis} from './helpers.js';
 
 test('incident filter counts stay pending until the official feed arrives', async ({page}) => {
   await mockApis(page, {'/api/status': {delay: 2500}});
@@ -296,4 +296,17 @@ test('the evidence panel says loading, not "no data", until the status API answe
   const edge = page.locator('#serviceDiagnosis [data-row=edge] .diagnosis-reading');
   await expect(edge).toHaveText('读取中…');
   await expect(edge).toHaveText('无数据');
+});
+
+test('an archived incident its provider dropped without closing it is called delisted, not still open', async ({page}) => {
+  const event = {id: 'azure:gone', provider: 'azure', title: 'Active - Azure DNS', startedAt: '2026-11-20T10:00:00.000Z', updatedAt: '2026-11-20T11:00:00.000Z',
+    active: true, kind: 'incident', dateOnly: false, regions: ['eu'], subregions: [], global: false, unspecified: false, locations: ['West Europe'],
+    services: [], summary: '', url: 'https://azure.status.microsoft/', archivedSeenAt: Date.parse('2026-11-20T12:00:00Z')};
+  const history = {region: 'all', providers: [{id: 'azure', coverageStart: 1, sampledAt: fixtureTime.getTime(), events: [event]}]};
+  await mockApis(page, {'/api/region-history': {json: history}});
+  await page.goto('/status/incidents?vendor=azure&scope=');
+  const card = page.locator('.incident-item[data-event-id="azure:gone"]');
+  await expect(card.locator('.incident-card-top')).toContainText('厂商已不再列出');
+  await card.locator('summary').click();
+  await expect(card.locator('.event-timeline li').last()).toContainText('最后一次在列表中');
 });

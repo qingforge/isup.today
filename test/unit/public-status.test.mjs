@@ -11,3 +11,11 @@ test('badges are written in any interface language, with the provider name in th
   assert.match(await badge('?lang=es-MX'), /aria-label="Alibaba Cloud · Sin incidentes informados"/);
   assert.match(await badge('?lang=xx'), /No incidents reported/, 'an unknown language gets English');
 });
+
+test('a feed says what it holds: AI services only when subscribed to', async () => {
+  const {statusFeed} = await import('../../worker/public-status.mjs');
+  const source = {availability: 'fresh', incidents: []};
+  const describe = async query => /<description>([^<]*)</.exec(await (await statusFeed(new URL('https://isup.today/feed.xml' + query), async () => source, async () => source)).text())[1];
+  assert.equal(await describe(''), 'Official cloud incidents.');
+  assert.equal(await describe('?w=v-aws'), 'Official incidents of the subscribed providers, regions and services.');
+});
