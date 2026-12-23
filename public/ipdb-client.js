@@ -1,9 +1,9 @@
 // The site's IP database, read ten addresses at a time through POST /api/ip/bulk, which neither logs nor stores them.
-// A request decompresses only so much of the database (Workers' CPU limit) and marks the addresses it did not reach as
-// deferred; both readers here ask for those again. DOM-free (test/unit/ipdb-client.test.mjs).
+// A request reads only so much of the database (Workers' CPU and subrequest limits) and marks the addresses it did not
+// reach as deferred; both readers here ask for those again. DOM-free (test/unit/ipdb-client.test.mjs).
 const batchSize=10;
-// A request settles at least its first three addresses. Deferred ones go to the front of the next, so four are enough.
-const maxTries=4;
+// A request settles at least its first two addresses. Deferred ones go to the front of the next, so five are enough.
+const maxTries=5;
 let version;
 export const ipdbVersion=()=>version;
 

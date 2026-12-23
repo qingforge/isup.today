@@ -21,7 +21,7 @@ async function serving(settle, run, refuse) {
 test('a list asks again for deferred addresses, ten at a time, until every one is answered', async () => {
   const ips = addresses(24);
   const progress = [];
-  const {out, sent} = await serving(3, () => ipdbRecords(ips, {onProgress: done => progress.push(done)}));
+  const {out, sent} = await serving(2, () => ipdbRecords(ips, {onProgress: done => progress.push(done)}));
   assert.equal(out.failure, null);
   assert.equal(out.version, 'v1');
   assert.deepEqual([...out.records.keys()].sort(), [...ips].sort());
@@ -41,7 +41,7 @@ test('a list that is refused part-way keeps what it has, and gives up on address
   assert.equal(limited.out.failure, 'bulkRateLimit');
   assert.equal(limited.out.records.size, 10);
   const stuck = await serving(0, () => ipdbRecords(addresses(5)));
-  assert.equal(stuck.sent.length, 4);
+  assert.equal(stuck.sent.length, 5);
   assert.ok([...stuck.out.records.values()].every(record => record.deferred));
 });
 
