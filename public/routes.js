@@ -15,7 +15,7 @@ const paths = [
   [/^\/me(?:\/([a-z]+))?$/, 'mine/'],
   [/^\/tools\/ping$/, 'tools/gping'],
   [/^\/tools(?:\/([a-z]+))?$/, 'tools/'],
-  [/^\/about(?:\/(api|privacy|health))?$/, 'about/'],
+  [/^\/about(?:\/(api|privacy|health|reliability))?$/, 'about/'],
   [/^\/(watch)$/, ''],
 ];
 

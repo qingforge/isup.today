@@ -1,25 +1,28 @@
-// Multi-region cloud-edge probes, as an experiment inside the Workers Free limits.
+// Probes from chosen places, inside the Workers Free limits: Durable Objects, each created near a location hint.
 //
-// The every-minute edge probes (service-probes.mjs) run wherever Cloudflare schedules the cron, so they see the
-// internet from one place. Here, one Durable Object per location hint (western North America, Europe, Asia-Pacific…)
-// requests the same hosts as the regional reachability matrix (region-probes.mjs, which uses Globalping's probes on
-// real ISP networks). Comparing the two answers two questions before anything depends on it:
+// Two users. The service probes (service-probes.mjs, /check) ask three of them every other minute, and their agreement
+// decides whether a service is unreachable. And an experiment (/probe) asks one per location hint (western North
+// America, Europe, Asia-Pacific…) for the same hosts as the regional reachability matrix (region-probes.mjs, which uses
+// Globalping's probes on real ISP networks). Comparing the two answers:
 //  1. Placement: does each hint land where asked? Every answer's cf-ray header names the data centre it came from.
 //  2. Value: when Globalping finds a region failing, do the cloud-edge probes there agree (the service is down there)
 //     or not (the problem is in local networks)?
-// Results are kept in D1 (table vantage_probes, created when missing) and shown at /api/vantage. Nothing else reads
-// them yet, so the experiment changes no status, card or alert.
+// The experiment's results are kept in D1 (table vantage_probes, created when missing) and shown at /api/vantage.
+// Nothing else reads them, so the experiment changes no status, card or alert.
 //
-// Cost per run: the cron spends one D1 read, one call per location and one D1 batch (11 subrequests); each Durable
+// Cost per experiment run: the cron spends one D1 read, one call per location and one D1 batch (11 subrequests); each Durable
 // Object request has its own budget for its 11 fetches. Twice an hour that is 432 Durable Object requests a day, far
 // inside the Free plan's 100,000.
-import {reachTargets} from '../public/service-catalog.js';
-import {probe,runColo} from './service-probes.mjs';
+import {probeTargets,reachTargets} from '../public/service-catalog.js';
+import {placeBatch,probe,probeAll,runColo} from './service-probes.mjs';
 
 // Cloudflare's location hints, and the site region each stands for.
 export const vantageHints = {wnam:'na',enam:'na',sam:'sa',weur:'eu',eeur:'eu',apac:'asia',oc:'oc',afr:'mea',me:'mea'};
 const historyLength = 48;
 const callTimeout = 25000;
+// The last probe may start at this age and take 8 s more. Nine objects every other minute then stay near the Free plan's
+// 13,000 GB-s a day (128 MB each) even when every run is this slow; a normal run takes a few seconds.
+const checkDeadline = 10000;
 const createTable = `CREATE TABLE IF NOT EXISTS vantage_probes (
   id TEXT PRIMARY KEY, checked_at INTEGER NOT NULL, colo TEXT, results TEXT, history TEXT)`;
 const parse = (text,fallback)=>{
@@ -31,6 +34,11 @@ export const vantageUrls = (targets=reachTargets)=>Object.fromEntries(Object.ent
 export class VantageProbe {
   async fetch(request) {
     const urls = await request.json().catch(()=>null);
+    if (new URL(request.url).pathname === '/check') {
+      // Service ids only, so this never becomes a general-purpose fetcher either.
+      const ids = Array.isArray(urls?.ids) ? urls.ids.filter(id=>Object.hasOwn(probeTargets,id)).slice(0,placeBatch) : [];
+      return Response.json({results:await probeAll(ids,probeTargets,fetch,Date.now() + checkDeadline)});
+    }
     if (!urls || typeof urls !== 'object') return Response.json({error:'bad request'},{status:400});
     // Only the catalogued hosts: the object never becomes a general-purpose fetcher.
     const allowed = new Set(Object.values(vantageUrls()));

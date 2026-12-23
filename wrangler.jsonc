@@ -23,7 +23,7 @@
   // Bucket holding the IP database (format: pipeline/src/format.rs), built daily by .github/workflows/ipdb.yml. Keep it private: no
   // r2.dev access, no custom domain. It contains RIR whois data, which RIPE's terms do not allow redistributing in bulk.
   "r2_buckets": [{"binding":"IPDB","bucket_name":"isup-ipdb"}],
-  // One object per Cloudflare location hint runs the multi-region probe experiment (worker/vantage.mjs). SQLite-backed
+  // One object per Cloudflare location hint probes services from its place (worker/service-probes.mjs, worker/vantage.mjs). SQLite-backed
   // classes are the kind the Workers Free plan allows.
   "durable_objects": {"bindings":[{"name":"VANTAGE","class_name":"VantageProbe"}]},
   "migrations": [{"tag":"v1","new_sqlite_classes":["VantageProbe"]}],

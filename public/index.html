@@ -155,7 +155,7 @@
   <div id="maintCalendar" class="maint-calendar" aria-labelledby="maintTitle"></div>
   <section class="reading maint-feed"><div class="reading-head"><h2 id="maintListTitle" data-copy="maintAll">全部维护</h2><small id="maintSort" data-copy="maintSort">按开始时间</small><a id="maintClearDay" hidden data-copy="maintClear">清除筛选</a></div><div id="maintList"></div></section>
 </section>
-<section id="servicesView" hidden aria-labelledby="servicesTitle"><div class="section-intro"><div class="eyebrow" data-copy="status">云状态</div><h1 id="servicesTitle" data-copy="directoryTitle">服务状态</h1><p data-copy="servicesIntro">AI、代码托管、软件包、部署、算力、CDN、监控与通信服务的官方状态、独立探测和各地区可达性。</p><div id="servicesSummary"></div><div id="servicesToolbar"></div></div><div id="servicesGrid"></div></section>
+<section id="servicesView" hidden aria-labelledby="servicesTitle"><div class="section-intro"><div class="eyebrow" data-copy="status">云状态</div><h1 id="servicesTitle" data-copy="directoryTitle">服务状态</h1><p data-copy="servicesIntro">云与 AI、办公、社交影音、支付电商、游戏和开发者服务的官方状态、独立探测和各地区可达性。</p><div id="servicesSummary"></div><div id="servicesToolbar"></div></div><div id="servicesGrid"></div></section>
 <section id="observeView" hidden aria-labelledby="observeTitle">
   <div class="section-intro"><div class="eyebrow" data-copy="observeEyebrow"></div><h1 id="observeTitle" data-copy="observeTitle">独立观测 · 线索</h1><p data-copy="observeIntro"></p></div>
   <div class="observe-grid">
@@ -222,6 +222,7 @@
   <div class="section-intro"><div class="eyebrow" data-copy="aboutEyebrow">关于</div><h1 id="aboutTitle" data-copy="about">数据与方法</h1><p data-copy="aboutIntro"></p></div>
   <div class="about-grid">
     <section class="reading about-card about-sources"><div class="about-head"><h2 data-copy="officialSources">状态源</h2><small data-copy="aboutRefresh"></small></div><ul id="aboutSourceList"></ul></section>
+    <section class="reading about-card about-reliability" id="aboutReliability"><div class="about-head"><h2 data-copy="aboutReliability"></h2><small id="aboutReliabilitySince"></small></div><dl id="aboutReliabilityRows"></dl><p class="about-note" data-copy="reliabilityLimit"></p></section>
     <section class="reading about-card"><div class="about-head"><h2 data-copy="aboutConfidence"></h2></div><dl id="aboutConfidence"></dl></section>
     <section class="reading about-card"><div class="about-head"><h2 data-copy="aboutScoring"></h2><small data-copy="aboutScoreBase"></small></div><dl id="aboutScoring" class="about-scoring"></dl><p class="about-note" data-copy="aboutScoreNote"></p></section>
     <section class="reading about-card"><div class="about-head"><h2 data-copy="aboutMethods"></h2></div><dl id="aboutMethods"></dl></section>
@@ -469,7 +470,7 @@
     <p data-copy="footerDisclosure">云状态来自厂商公开通报。出口检测在访客浏览器内执行。</p>
   </div>
   <div><h2 data-copy="footerProduct">产品</h2><a href="/" data-copy="status">云状态</a><a href="/check" data-copy="checks">服务检测</a><a href="/watch" data-copy="watch">关注与提醒</a></div>
-  <div><h2 data-copy="footerResources">资源</h2><a href="/about" data-copy="about">数据与方法</a><a href="/about/api" data-copy="aboutApi">开放 API</a><a href="/watch?tab=badge" data-copy="watchBadge">状态徽章</a><a href="/status/maintenance" data-copy="maintNav">维护</a><button type="button" id="footerPrivacy" data-copy="footerPrivacy">使用与隐私</button></div>
+  <div><h2 data-copy="footerResources">资源</h2><a href="/about" data-copy="about">数据与方法</a><a href="/about/reliability" data-copy="aboutReliability">可靠性</a><a href="/about/api" data-copy="aboutApi">开放 API</a><a href="/watch?tab=badge" data-copy="watchBadge">状态徽章</a><a href="/status/maintenance" data-copy="maintNav">维护</a><button type="button" id="footerPrivacy" data-copy="footerPrivacy">使用与隐私</button></div>
   <div><h2 data-copy="footerAssist">反馈</h2><button type="button" data-request-service data-copy="requestService">申请添加服务</button><button type="button" id="footerSearch"><span data-copy="navSearchLabel">搜索</span> <kbd data-shortcut>⌘K</kbd></button></div>
 </footer></main>
 <nav id="bottomNav" aria-label="移动端导航" data-copy-aria-label="mobileNavigation"></nav>

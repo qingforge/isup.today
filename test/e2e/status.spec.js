@@ -94,9 +94,9 @@ test('the services directory lists problems first, and the home page counts them
   await expect(page.locator('#service-row-hetzner .dir-official .service-status')).toHaveClass(/operational/);
   await expect(page.locator('#service-row-hetzner .dir-official .service-status')).toHaveAttribute('title', /只公开事件/);
   await expect(rows).toHaveCount(24);
-  await page.getByRole('button', {name: '显示全部 53 项'}).click();
-  await expect(rows).toHaveCount(53);
-  await expect(page.locator('.services-summary')).toContainText('53 项服务中有 3 项正在通报问题');
+  await page.getByRole('button', {name: '显示全部 98 项'}).click();
+  await expect(rows).toHaveCount(98);
+  await expect(page.locator('.services-summary')).toContainText('98 项服务中有 3 项正在通报问题');
 
   await page.goto('/');
   await expect(page.locator('#cloudServiceList a.ai-component:not(.upstream-home)')).toHaveCount(3);
@@ -140,7 +140,7 @@ test('opening a row shows its probes, reachability and upstream links', async ({
   await expect(npm.locator('.probe-alert')).toHaveText('官方已通报，独立探测也确认无法访问。');
   await expect(npm.locator('.probe-line:not(.reach-line) .probe-detail')).toContainText('连续 3 次失败：HTTP 503');
   await page.goto('/#services?provider=docker');
-  await expect(page.locator('#ai-provider-docker .probe-line:not(.reach-line) .probe-detail')).toHaveText('响应 87 ms · 近 20 次 100% 可达');
+  await expect(page.locator('#ai-provider-docker .probe-line:not(.reach-line) .probe-detail')).toHaveText('响应 87 ms · 入口有响应（HTTP 401），未检查具体功能 · 近 20 次 100% 可达');
   await expect(page.locator('#ai-provider-docker .reach-line .probe-detail')).toHaveText('中国大陆无法访问');
   await expect(page.locator('#service-row-docker .dir-reach')).toHaveText('中国大陆受限');
   await page.goto('/#services?provider=huawei');

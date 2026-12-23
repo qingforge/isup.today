@@ -506,7 +506,7 @@ function navigate() {
   currentView = view;
   if (view === 'about') {
     void refreshAboutHealth();
-    const sections={api:'aboutApi',privacy:'aboutPrivacy',health:'aboutHealthCard'};
+    const sections={api:'aboutApi',privacy:'aboutPrivacy',health:'aboutHealthCard',reliability:'aboutReliability'};
     if (Object.hasOwn(sections,slug)) keepInView(byId(sections[slug]));
   }
   if (view === 'network') {

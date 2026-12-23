@@ -1,33 +1,49 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {probe,probeSummary,readProbes,runProbes} from '../../worker/service-probes.mjs';
+import {placeBatch,probe,probePlaces,probeSummary,readProbes,runProbes} from '../../worker/service-probes.mjs';
+import {VantageProbe} from '../../worker/vantage.mjs';
 import {probeOnlyCatalog,probeTargets,serviceCatalog} from '../../public/service-catalog.js';
 
-// Enough of D1 for service_probes, counting statements and batches.
+// Enough of D1 for probe_state, counting statements and batches. Other tables answer empty.
 function fakeD1(counter = {n: 0}) {
-  const rows = new Map();
-  let exists = false;
-  const columns = ['id', 'checked_at', 'ok', 'status', 'ms', 'error', 'fails', 'since', 'history'];
+  let payload = null, exists = false;
   const execute = ({sql, args}) => {
-    if (/^CREATE TABLE/.test(sql)) { exists = true; return {results: []}; }
-    if (!exists) throw Error('D1_ERROR: no such table: service_probes');
-    if (/^SELECT/.test(sql)) return {results: [...rows.values()].map(row => ({...row}))};
-    rows.set(args[0], Object.fromEntries(columns.map((column, index) => [column, args[index]])));
+    if (/^CREATE TABLE/.test(sql)) { if (/probe_state/.test(sql)) exists = true; return {results: []}; }
+    if (!/probe_state/.test(sql)) return {results: [], meta: {changes: 1}};
+    if (!exists) throw Error('D1_ERROR: no such table: probe_state');
+    if (/^SELECT/.test(sql)) return {results: payload ? [{payload}] : []};
+    payload = args[2];
     return {meta: {changes: 1}};
   };
   const prepare = sql => {
     const statement = {sql: sql.trim(), args: [], bind(...args) { return {...statement, args}; },
+      async first() { counter.n++; return execute(this).results?.[0] ?? null; },
       async all() { counter.n++; return execute(this); }, async run() { counter.n++; return execute(this); }};
     return statement;
   };
-  return {counter, rows, prepare, async batch(list) { counter.n++; return list.map(execute); }};
+  return {counter, prepare, state: () => JSON.parse(payload), async batch(list) { counter.n++; return list.map(execute); }};
 }
 const respond = status => async () => new Response('x', {status});
+const many = Object.fromEntries(Array.from({length: 8}, (_, index) => ['s' + index, 'https://s' + index]));
+const at = minute => Date.parse('2026-11-29T12:00:00Z') + minute * 60000;
+// Places whose answers a test decides: fails(hint, id) says whether that place cannot reach that service.
+function places(fails = () => false, {counter = {n: 0}, silent = []} = {}) {
+  return {counter, idFromName: name => name, get: (name, {locationHint}) => ({
+    async fetch(url, init) {
+      counter.n++;
+      if (silent.includes(locationHint)) throw Error('object unavailable');
+      const {ids} = JSON.parse(init.body);
+      assert.ok(ids.length <= placeBatch, 'one object request fits its own subrequest budget');
+      return Response.json({results: ids.map(id => fails(locationHint, id) ?
+        {id, ok: false, status: 503, ms: 9, colo: null} : {id, ok: true, status: 401, ms: 40, colo: {enam: 'EWR', weur: 'MAD', apac: 'HKG'}[locationHint]})});
+    },
+  })};
+}
 
 test('every catalogued service and probe-only provider has an https probe', () => {
-  for (const id of Object.keys(serviceCatalog)) assert.match(probeTargets[id], /^https:\/\//, id);
-  for (const id of Object.keys(probeOnlyCatalog)) assert.match(probeTargets[id], /^https:\/\//, id);
-  assert.ok(Object.keys(probeTargets).length <= 60, 'one run should cover most targets');
+  for (const id of [...Object.keys(serviceCatalog), ...Object.keys(probeOnlyCatalog)]) assert.match(probeTargets[id], /^https:\/\//, id);
+  // Each place and batch is one subrequest of the cron; the rest of the run and the extra official pages need the others.
+  assert.ok(Math.ceil(Object.keys(probeTargets).length / placeBatch) * probePlaces.length <= 12, 'too many probe batches for one cron run');
 });
 
 test('any answer below 500 is reachable; 5xx, timeouts and network errors are failures', async () => {
@@ -42,84 +58,147 @@ test('any answer below 500 is reachable; 5xx, timeouts and network errors are fa
   assert.equal(network.error, 'network');
 });
 
-test('consecutive failures move a service from suspect to down, and a success clears it', async () => {
+test('most places failing twice in a row is an outage; a success ends it and is remembered', async () => {
   const db = fakeD1();
-  const targets = Object.fromEntries(Array.from({length: 8}, (_, index) => ['s' + index, 'https://s' + index]));
-  let failing = new Set(['s0']);
-  const fetcher = async url => new Response('x', {status: failing.has(new URL(url).hostname) ? 502 : 200});
-  const at = minute => Date.parse('2026-11-29T12:00:00Z') + minute * 60000;
-  await runProbes(db, {targets, fetcher, now: at(1)});
-  assert.equal(probeSummary(db.rows.get('s0'), at(1)).state, 'suspect');
-  await runProbes(db, {targets, fetcher, now: at(3)});
-  const down = probeSummary(db.rows.get('s0'), at(3));
-  assert.deepEqual([down.state, down.fails, down.since], ['down', 2, new Date(at(1)).toISOString()]);
-  assert.equal(down.uptime, 0);
-  failing = new Set();
-  await runProbes(db, {targets, fetcher, now: at(5)});
-  const up = probeSummary(db.rows.get('s0'), at(5));
-  assert.deepEqual([up.state, up.samples, Math.round(up.uptime * 100)], ['up', 3, 33]);
-  assert.equal(probeSummary(db.rows.get('s1'), at(5)).uptime, 1);
-  assert.equal(probeSummary(db.rows.get('s1'), at(30)).state, 'stale');
+  let failing = () => false;
+  const run = minute => runProbes(db, {targets: many, vantage: places((hint, id) => failing(hint, id)), now: at(minute)});
+  const summary = (id, minute) => probeSummary(id, db.state().targets[id], at(minute));
+  await run(1);
+  failing = (hint, id) => id === 's0' && hint !== 'weur';
+  assert.deepEqual((await run(3)).began, []);
+  assert.equal(summary('s0', 3).state, 'suspect');
+  const second = await run(5);
+  assert.deepEqual(second.began, [{id: 's0', since: at(3)}]);
+  const down = summary('s0', 5);
+  assert.deepEqual([down.state, down.fails, down.since, down.reachable, down.total, down.status],
+    ['down', 2, new Date(at(3)).toISOString(), 1, 3, 503]);
+  assert.deepEqual((await run(7)).began, [], 'an outage under way is announced once');
+  failing = () => false;
+  assert.deepEqual((await run(9)).ended, [{id: 's0', since: at(3), until: at(9)}]);
+  assert.deepEqual((await run(11)).ended, []);
+  assert.deepEqual([summary('s0', 11).state, summary('s0', 11).samples, summary('s0', 11).uptime], ['up', 6, 3 / 6]);
+  assert.equal(summary('s1', 40).state, 'stale');
 });
 
-test('a run where most probes fail is ours, not theirs', async () => {
+test('one place failing is never an outage: it is "partial" once it repeats, and names the place', async () => {
   const db = fakeD1();
-  const targets = Object.fromEntries(Array.from({length: 8}, (_, index) => ['s' + index, 'https://s' + index]));
-  const result = await runProbes(db, {targets, fetcher: respond(503)});
-  assert.equal(result.inconclusive, true);
-  for (const row of db.rows.values()) {
-    assert.equal(row.fails, 0);
-    assert.equal(JSON.parse(row.history).length, 0);
+  const vantage = places((hint, id) => id === 's0' && hint === 'apac');
+  await runProbes(db, {targets: many, vantage, now: at(1)});
+  assert.equal(probeSummary('s0', db.state().targets.s0, at(1)).state, 'up', 'a single miss says nothing yet');
+  for (const minute of [3, 5, 7]) await runProbes(db, {targets: many, vantage, now: at(minute)});
+  const partial = probeSummary('s0', db.state().targets.s0, at(7));
+  assert.deepEqual([partial.state, partial.fails, partial.reachable, partial.total], ['partial', 0, 2, 3]);
+  assert.deepEqual(partial.places.map(({region, colo, ok}) => [region, colo, ok]), [['na', 'EWR', true], ['eu', 'MAD', true], ['asia', 'HKG', false]]);
+});
+
+test('different places failing one after the other is not a place failing twice', async () => {
+  const db = fakeD1();
+  let place = 'apac';
+  for (const minute of [1, 3, 5]) {
+    await runProbes(db, {targets: many, vantage: places((hint, id) => id === 's0' && hint === place), now: at(minute)});
+    assert.equal(probeSummary('s0', db.state().targets.s0, at(minute)).state, 'up', String(minute));
+    place = place === 'apac' ? 'weur' : 'apac';
   }
 });
 
-test('probes rotate least recently checked first within the budget, and history is capped', async () => {
+test('every run starts at another service, so a slow run does not always drop the same ones', async () => {
+  const first = [];
+  const vantage = {idFromName: name => name, get: (name, {locationHint}) => ({async fetch(url, init) {
+    const {ids} = JSON.parse(init.body);
+    if (locationHint === 'enam') first.push(ids[0]);
+    assert.deepEqual([...ids].sort(), Object.keys(many).sort());
+    return Response.json({results: ids.map(id => ({id, ok: true, status: 200, ms: 1}))});
+  }})};
+  for (const minute of [1, 3, 5]) await runProbes(fakeD1(), {targets: many, vantage, now: at(minute)});
+  assert.equal(new Set(first).size, 3);
+});
+
+test('a service that has never answered is unverified, not down', async () => {
+  const db = fakeD1();
+  let result;
+  for (const minute of [1, 3, 5]) result = await runProbes(db, {targets: many, vantage: places((hint, id) => id === 's0'), now: at(minute)});
+  assert.deepEqual(result.began, []);
+  assert.equal(probeSummary('s0', db.state().targets.s0, at(5)).state, 'unverified');
+});
+
+test('a place where most services fail is left out; when every place fails the run changes nothing', async () => {
+  const db = fakeD1();
+  await runProbes(db, {targets: many, vantage: places(), now: at(1)});
+  const one = await runProbes(db, {targets: many, vantage: places(hint => hint === 'apac'), now: at(3)});
+  assert.deepEqual(one.places.map(place => place.usable), [true, true, false]);
+  assert.equal(probeSummary('s0', db.state().targets.s0, at(3)).total, 2);
+  const all = await runProbes(db, {targets: many, vantage: places(() => true), now: at(5)});
+  assert.equal(all.inconclusive, true);
+  assert.deepEqual([db.state().targets.s0.fails, db.state().targets.s0.h.length], [0, 2]);
+});
+
+test('without places, or when none answers, the Worker probes in rotation itself', async () => {
   const db = fakeD1();
   const targets = {a: 'https://a', b: 'https://b', c: 'https://c'};
   const seen = [];
-  const fetcher = async url => { seen.push(new URL(url).hostname); return new Response('x'); };
+  const fetcher = async url => { seen.push(new URL(url).hostname); return new Response('x', {headers: {'cf-ray': '8f1a2b3c4d5e6f70-FRA'}}); };
   await runProbes(db, {targets, fetcher, budget: 2, now: 1000});
-  await runProbes(db, {targets, fetcher, budget: 2, now: 2000});
+  const silent = places(undefined, {silent: ['enam', 'weur', 'apac']});
+  const result = await runProbes(db, {targets, fetcher, budget: 2, now: 2000, vantage: silent});
+  assert.equal(result.multi, false);
   assert.deepEqual(seen.sort(), ['a', 'a', 'b', 'c']);
+  assert.deepEqual(db.state().targets.a.last.map(({region, colo}) => [region, colo]), [[undefined, 'FRA']]);
   for (let minute = 0; minute < 70; minute++) await runProbes(db, {targets, fetcher, now: 3000 + minute * 60000});
-  assert.equal(JSON.parse(db.rows.get('a').history).length, 60);
+  assert.equal(db.state().targets.a.h.length, 60, 'history is capped');
+});
+
+test('only an endpoint that returns the service\'s own data counts as more than its entrance', async () => {
+  const entry = status => ({checked: 0, ok: 1, fails: 0, last: [{ok: true, status, ms: 5}], h: [[0, 5, 0, 1]]});
+  assert.equal(probeSummary('aws', entry(200), 0).depth, 'live');
+  assert.equal(probeSummary('aws', entry(403), 0).depth, 'entrance');
+  assert.equal(probeSummary('openai', entry(401), 0).depth, 'entrance');
+  assert.equal(probeSummary('reddit', entry(200), 0).depth, 'entrance', 'a robots.txt says nothing about the service');
 });
 
 test('reading probes tolerates a missing table', async () => {
   assert.equal((await readProbes(fakeD1())).size, 0);
 });
 
-test('the probe minute stays inside the subrequest limit', async () => {
-  const counter = {n: 0};
-  const originalFetch = globalThis.fetch;
-  globalThis.fetch = async () => { counter.n++; return new Response('x', {status: 401}); };
+test('a check object probes only catalogued services and stops at its batch size', async () => {
+  const requested = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = async url => { requested.push(url); return new Response('', {status: 200}); };
   try {
-    const {default: worker} = await import('../../worker/index.mjs');
-    const waits = [];
-    // A fixed odd minute: minutes 1 and 31 run the China measurement instead.
-    const odd = Date.parse('2026-11-29T12:03:00Z');
-    worker.scheduled({cron: '* * * * *', scheduledTime: odd}, {OBSERVATIONS: fakeD1(counter)}, {waitUntil: promise => waits.push(promise)});
-    await Promise.all(waits);
-    assert.ok(counter.n < 50, `used ${counter.n} subrequests`);
-    assert.ok(counter.n >= 44, 'probed a full batch');
+    const ask = async ids => (await (await new VantageProbe().fetch(new Request('https://vantage.internal/check',
+      {method: 'POST', body: JSON.stringify({ids})}))).json()).results;
+    assert.deepEqual((await ask(['npm', 'evil', 'https://attacker.example/'])).map(result => result.id), ['npm']);
+    assert.deepEqual(requested, [probeTargets.npm]);
+    assert.equal((await ask(Object.keys(probeTargets))).length, placeBatch);
   } finally {
-    globalThis.fetch = originalFetch;
+    globalThis.fetch = original;
   }
 });
 
-test('each run records the Cloudflare data centre its answers name, and the summary says where probes came from', async () => {
-  const db = fakeD1();
-  const ray = colo => async () => new Response('x', {status: 200, headers: colo ? {'cf-ray': '8f1a2b3c4d5e6f70-' + colo} : {}});
-  const targets = {a: 'https://a', b: 'https://b', c: 'https://c'};
-  const answers = {'https://a': 'FRA', 'https://b': 'FRA', 'https://c': null};
-  const fetcher = url => ray(answers[url])();
-  const first = await runProbes(db, {targets, fetcher, now: 1_000_000});
-  assert.equal(first.colo, 'FRA');
-  assert.deepEqual(JSON.parse(db.rows.get('c').history)[0].slice(3), ['FRA'], 'a run names one place for all its probes');
-  answers['https://a'] = answers['https://b'] = 'AMS';
-  await runProbes(db, {targets, fetcher, now: 1_120_000});
-  const summary = probeSummary(db.rows.get('a'), 1_130_000);
-  assert.deepEqual([summary.colo, summary.colos], ['AMS', 2]);
-  // Older rows without a data centre read as before.
-  assert.equal(probeSummary({checked_at: 0, ok: 1, fails: 0, history: '[[1,10,200]]'}, 1).colo, undefined);
-});
+for (const multi of [true, false]) {
+  test(`the probe minute stays inside the subrequest limit (${multi ? 'with' : 'without'} places)`, async () => {
+    const counter = {n: 0};
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async () => { counter.n++; return new Response('x', {status: 401}); };
+    try {
+      const {default: worker} = await import('../../worker/index.mjs');
+      const waits = [];
+      const db = fakeD1(counter);
+      const env = {OBSERVATIONS: db, ...(multi ? {VANTAGE: places((hint, id) => id === 'npm', {counter})} : {})};
+      // npm is known to answer, and has already failed once, so this run also logs an outage.
+      await runProbes(fakeD1(), {vantage: places()});
+      const seed = Date.parse('2026-11-29T11:59:00Z');
+      await runProbes(db, {vantage: places(), now: seed});
+      await runProbes(db, {vantage: places((hint, id) => id === 'npm'), now: seed + 120000});
+      counter.n = 0;
+      // Minutes 1 and 31 measure regional reachability instead, and 15 and 45 add the experiment.
+      worker.scheduled({cron: '* * * * *', scheduledTime: Date.parse('2026-11-29T12:03:00Z')}, env, {waitUntil: promise => waits.push(promise)});
+      const [result] = await Promise.all(waits);
+      assert.equal(result.multi, multi);
+      assert.equal(result.probed, multi ? Object.keys(probeTargets).length : 43);
+      assert.ok(counter.n < 50, `used ${counter.n} subrequests`);
+      assert.ok(counter.n >= (multi ? 36 : 43), `the budget is put to use (${counter.n})`);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+}

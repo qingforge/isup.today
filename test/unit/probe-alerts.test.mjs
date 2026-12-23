@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {lastEpisode, probeAlertSource, regionAlertSource} from '../../worker/probe-alerts.mjs';
 
 const t0 = Date.parse('2026-11-30T12:00:00Z') / 1000;
-const probeRow = (id, statuses) => ({id, history: JSON.stringify(statuses.map((status, index) => [t0 + index * 120, 100, status]))});
 const regionRow = (id, byRegion) => ({id, history: JSON.stringify(Object.fromEntries(Object.entries(byRegion)
   .map(([region, counts]) => [region, counts.map((ok, index) => [t0 + index * 3600, ok, 2])])))});
 
@@ -15,21 +14,21 @@ test('the last episode needs two bad entries in a row and knows whether it is st
   assert.equal(lastEpisode([], bad), null);
 });
 
-test('probe failures become one stable incident per episode on the service, and resolve on recovery', () => {
-  const down = probeAlertSource([probeRow('npm', [200, 503, 0]), probeRow('volcengine', [503, 503]), probeRow('pypi', [200, 503])]);
-  assert.equal(down.availability, 'fresh');
-  assert.equal(down.incidents.length, 1, 'probe-only providers and single failures raise nothing');
-  const [event] = down.incidents;
-  assert.deepEqual([event.id, event.ai, event.kind, event.active], ['npm:' + (t0 + 120), 'npm', 'incident', true].map((value, index) => index ? value : 'probe:' + value));
+test('probe failures become one stable incident per outage on the service, and resolve on recovery', () => {
+  const ms = seconds => (t0 + seconds) * 1000;
+  const source = probeAlertSource({npm: {ok: 1, fails: 2, since: ms(120)}, volcengine: {ok: 1, fails: 2, since: ms(0)},
+    pypi: {ok: 1, fails: 1, since: ms(120)}, github: {fails: 9, since: ms(0)}});
+  assert.equal(source.availability, 'fresh');
+  assert.equal(source.incidents.length, 1, 'probe-only providers, single failures and services never reached raise nothing');
+  const [event] = source.incidents;
+  assert.deepEqual([event.id, event.ai, event.kind, event.active], ['probe:npm:' + (t0 + 120), 'npm', 'incident', true]);
   assert.equal(event.title, 'npm: independent probes cannot reach it');
   assert.deepEqual(event.message, {key: 'alertProbeUnreachable', values: {service: 'npm'}});
   assert.equal(event.url, '/status/services?provider=npm');
-  // Another failed check changes nothing a subscriber would see.
-  const later = probeAlertSource([probeRow('npm', [200, 503, 0, 502])]).incidents[0];
-  assert.deepEqual([later.id, later.title, later.updatedAt], [event.id, event.title, event.updatedAt]);
-  const recovered = probeAlertSource([probeRow('npm', [200, 503, 0, 502, 200])]).incidents[0];
-  assert.deepEqual([recovered.id, recovered.active, recovered.endedAt], [event.id, false, new Date((t0 + 480) * 1000).toISOString()]);
-  assert.equal(probeAlertSource([probeRow('openai', [503, 503])]).incidents[0].url, '/status/services?provider=openai');
+  // However long it lasts, another failed check changes nothing a subscriber would see.
+  assert.deepEqual(probeAlertSource({npm: {ok: 1, fails: 500, since: ms(120)}}).incidents[0], event);
+  const [recovered] = probeAlertSource({npm: {ok: 1, fails: 0, ended: {since: ms(120), until: ms(480)}}}).incidents;
+  assert.deepEqual([recovered.id, recovered.active, recovered.endedAt], [event.id, false, new Date(ms(480)).toISOString()]);
 });
 
 test('a region alerts after two fully blocked measurements there; partial reachability is not an outage', () => {
@@ -50,15 +49,15 @@ test('a region alerts after two fully blocked measurements there; partial reacha
 test('a probe minute that records and queues alerts stays inside the subrequest limit', async () => {
   const counter = {n: 0};
   const now = Date.parse('2026-11-29T12:03:00Z');
-  const failing = JSON.stringify([[now / 1000 - 240, 100, 503], [now / 1000 - 120, 100, 0]]);
-  // A D1 stand-in that counts every statement: probe rows with npm failing, an existing alert baseline, one delivery due.
+  // npm failed the last two runs and is not due in this one's rotation.
+  const payload = JSON.stringify({targets: {npm: {ok: 1, checked: now + 3600000, fails: 2, since: now - 240000, last: [{ok: false, status: 503, ms: 9}], h: []}}});
+  // A D1 stand-in that counts every statement: stored probes with npm failing, an existing alert baseline, one delivery due.
   const statement = sql => ({
     sql, bind() { return this; },
-    async first() { counter.n++; return /alert_sources/.test(sql) ? {sampled_at: now - 120000, snapshot: '{}'} : null; },
+    async first() { counter.n++; return /probe_state/.test(sql) ? {payload} : /alert_sources/.test(sql) ? {sampled_at: now - 120000, snapshot: '{}'} : null; },
     async run() { counter.n++; return {meta: {changes: 1}}; },
     async all() {
       counter.n++;
-      if (/FROM service_probes/.test(sql)) return {results: [{id: 'npm', checked_at: now + 3600000, ok: 0, status: 0, fails: 2, since: now - 240000, history: failing}]};
       return {results: /RETURNING id/.test(sql) ? [{id: 1}] : []};
     },
   });

@@ -1,7 +1,8 @@
 import {byId,element} from './dom.js';
 import {assessmentDeductions} from './egress-assessment.js';
 import {formatTime,t} from './shell.js';
-import {cloudName} from './registry.js';
+import {cloudName,listSeparator} from './registry.js';
+import {probeOnlyCatalog,serviceCatalog} from './service-catalog.js';
 
 const sourceRows = new Map();
 let cloudHealth;
@@ -32,12 +33,13 @@ export function renderAboutCopy() {
   descriptionRows('aboutPrivacyRows',['local','worker','thirdParty',...(analytics?['analytics']:[])].map(key=>[t('aboutPrivacy_'+key),t('aboutAccess_'+key)]));
   descriptionRows('aboutApiRows',[
     ['GET /api/status',t('aboutApi_cloud')],['GET /api/incidents?vendor=&region=',t('aboutApi_incidents')],
-    ['GET /api/health',t('aboutApi_health')],['GET /api/ip/{ip}',t('aboutApi_ip')],['GET /api/prefix/{cidr}',t('aboutApi_prefix')],['GET /api/asn/{asn}',t('aboutApi_asn')],['GET /api/ipdb/manifest',t('aboutApi_manifest')],['POST /api/ip/{ip}/verify',t('aboutApi_verify')],['POST /api/ip/{ip}/feedback',t('aboutApi_feedback')],['GET /api/ip-lists?ip=',t('aboutApi_ipLists')],['GET /api/ai-status',t('aboutApi_ai')],
+    ['GET /api/health',t('aboutApi_health')],['GET /api/reliability',t('aboutApi_reliability')],['GET /api/ip/{ip}',t('aboutApi_ip')],['GET /api/prefix/{cidr}',t('aboutApi_prefix')],['GET /api/asn/{asn}',t('aboutApi_asn')],['GET /api/ipdb/manifest',t('aboutApi_manifest')],['POST /api/ip/{ip}/verify',t('aboutApi_verify')],['POST /api/ip/{ip}/feedback',t('aboutApi_feedback')],['GET /api/ip-lists?ip=',t('aboutApi_ipLists')],['GET /api/ai-status',t('aboutApi_ai')],
     ['GET /api/maintenance',t('aboutApi_maintenance')],['GET /api/observe',t('observeNav')],['GET /api/region-history?region=',t('regionVendorTrends')],['GET /api/tools/rdap?target=',t('whois')],
     ['GET /api/tools/bgp?target=',t('bgp')],['GET /feed.xml?w=',t('aboutApi_rss')],
     ['GET /badge/{type}/{id}.svg',t('watchBadge')],
   ]);
   renderHealth();
+  renderReliability();
 }
 
 export function renderAboutSources(providers,sources,loading) {
@@ -84,6 +86,8 @@ export function renderAboutSources(providers,sources,loading) {
   void refreshAboutHealth();
 }
 
+const listed=names=>names.join(listSeparator(document.documentElement.lang));
+const serviceLabel=id=>(serviceCatalog[id] || probeOnlyCatalog[id])?.name || id;
 function healthCard(id,label,status,detail,tone='unknown') {
   const card=element('div','');
   card.dataset.health=id;
@@ -102,6 +106,8 @@ function renderHealth() {
   const quota=offline?null:health?.probe;
   const alerts=offline?null:health?.alerts;
   const ipdb=offline?null:health?.ipdb;
+  const checks=offline?null:health?.checks;
+  const services=offline?null:health?.services;
   const clock=at=>formatTime(at,{timeStyle:'short'});
   const quotaStatus=quota ? t('aboutHealthQuota',{n:quota.remaining,total:quota.limit}) :
     t(offline || healthRequest ? onlineState : 'aboutHealth_unknown');
@@ -119,10 +125,61 @@ function renderHealth() {
     healthCard('probe',t('aboutHealth_probe'),quotaStatus,quotaInfo,quota ? quota.remaining ? 'operational' : 'degraded' : 'unknown'),
     healthCard('alerts',t('aboutHealth_alerts'),alertStatus,[channels,alertInfo].filter(Boolean).join(' · '),
       alerts?.state==='collecting' && alerts.recentDelivery ? 'operational' : alerts?.state==='stale'?'degraded':'unknown'),
+    healthCard('checks',t('aboutHealth_checks'),checks?.probed ? t('aboutHealthChecksValue',{n:checks.probed,total:checks.total}) :
+      t(offline || healthRequest ? onlineState : 'aboutHealthNoData'),
+      [checks?.places?.length ? t('aboutHealthChecksPlaces',{places:listed(checks.places.map(place=>[place.region && t('navRegion_'+place.region),place.colo].filter(Boolean).join(' ')))}) : '',
+        checks?.unverified?.length ? t('aboutHealthUnverified',{list:listed(checks.unverified.map(serviceLabel))}) : ''].filter(Boolean).join(' · '),
+      checks?.state==='fresh'?'operational':checks?.state==='stale'?'degraded':'unknown'),
+    healthCard('services',t('aboutHealth_services'),services?.fresh ? t('sourcesUpdated',{n:services.fresh,total:services.total}) :
+      t(offline || healthRequest ? onlineState : 'aboutHealthNoData'),
+      services?.missing?.length && services.fresh ? t('aboutHealthServicesMissing',{list:listed(services.missing.map(serviceLabel))}) : '',
+      services?.state==='stale'?'degraded':services?.state==='fresh' && !services.missing?.length?'operational':'unknown'),
     healthCard('ipdb',t('aboutHealth_ipdb'),ipdb?.version ? t('aboutHealthIpdb_'+ipdb.state,{hours:ipdb.ageHours,version:ipdb.version}) :
       t(offline || healthRequest ? onlineState : 'aboutHealthIpdb_unavailable'),t('aboutHealthIpdbScope'),
       ipdb?.state==='fresh'?'operational':ipdb?.state==='stale'?'degraded':'unknown'),
   );
+}
+
+// How well the site does its job (GET /api/reliability). A figure with nothing behind it says so; none is ever estimated.
+let figures=null;
+let figuresRequest=false;
+function renderReliability() {
+  const since=byId('aboutReliabilitySince');
+  if (!figures) {
+    since.textContent=t(!navigator.onLine?'aboutHealthOffline':figuresRequest?'getting':'aboutHealthNoData');
+    byId('aboutReliabilityRows').replaceChildren();
+    return;
+  }
+  const {official,probes,major,freshness}=figures;
+  since.textContent=figures.since ? t('aboutReliabilityWindow',{n:figures.windowDays})+' · '+
+    t('aboutReliabilitySince',{time:formatTime(figures.since,{dateStyle:'medium'})}) : '';
+  const none=t('reliabilityNone');
+  const rows=[
+    ['Official',official.count ? t('reliabilityOfficialValue',{minutes:official.medianMinutes,within:official.withinFive,n:official.count}) : none],
+    ['Fresh',freshness.share===null || freshness.hours<1 ? none : t('reliabilityFreshValue',{pct:Math.floor(freshness.share*1000)/10,hours:freshness.hours})],
+    ['Probes',probes.outages ? t('reliabilityProbesValue',{n:probes.outages,...probes}) : none],
+    ['Major',major.count ? t('reliabilityMajorValue',{n:major.count,noticed:major.noticed}) : none],
+  ].map(([key,value])=>{
+    const row=element('div','');
+    row.dataset.figure=key.toLowerCase();
+    const detail=element('dd','');
+    detail.append(element('span',value),element('small',t('reliability'+key+'Note')));
+    row.append(element('dt',t('reliability'+key)),detail);
+    return row;
+  });
+  byId('aboutReliabilityRows').replaceChildren(...rows);
+}
+async function refreshReliability() {
+  if (figuresRequest || !navigator.onLine) return renderReliability();
+  figuresRequest=true;
+  renderReliability();
+  try {
+    const response=await fetch('/api/reliability',{credentials:'omit',signal:AbortSignal.timeout(9000)});
+    const data=response.ok ? await response.json() : null;
+    if (data?.official && data.probes && data.major && data.freshness) figures=data;
+  } catch {}
+  figuresRequest=false;
+  renderReliability();
 }
 
 // The IP database card: version, size, accuracy against RIPE Atlas, and every source with its licence.
@@ -160,6 +217,7 @@ export async function refreshAboutHealth() {
   lastCheck=Date.now();
   renderHealth();
   refreshIpdb();
+  void refreshReliability();
   try {
     const response=await request;
     if (!response.ok) throw Error('HTTP '+response.status);
@@ -168,7 +226,7 @@ export async function refreshAboutHealth() {
       throw Error('Invalid health response');
     }
     const {probe}=data;
-    health={alerts:data.alerts,probe:probe?.limit>0 && Number.isFinite(probe.remaining) ? probe : null,
+    health={checks:data.checks,services:data.services,alerts:data.alerts,probe:probe?.limit>0 && Number.isFinite(probe.remaining) ? probe : null,
       ipdb:['fresh','stale'].includes(data.ipdb?.state) && /^\d{8}T\d{4}Z$/.test(data.ipdb.version || '') ? data.ipdb : null};
   } catch {
     health=null;

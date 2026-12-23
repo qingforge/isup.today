@@ -1,6 +1,9 @@
 import {alertKinds,channelEnabled} from './alert-transports.mjs';
 import {ipdbHealth} from './ipdb.mjs';
 import {cloudSourceHealth} from './cloud-store.mjs';
+import {probeSummary,readProbeState} from './service-probes.mjs';
+import {availability,storedServices} from './service-store.mjs';
+import {probeTargets} from '../public/service-catalog.js';
 
 const headers={'Cache-Control':'public, max-age=30','X-Content-Type-Options':'nosniff'};
 const minute=60000;
@@ -45,15 +48,39 @@ async function alertHealth(env) {
   }
 }
 
+// The two jobs behind the service directory: when they last ran and what they are missing. scripts/monitor.mjs reads
+// this from outside Cloudflare, so a stopped cron is noticed even though every page still loads.
+async function checksHealth(db,now=Date.now()) {
+  const state = await readProbeState(db);
+  if (!state?.run) return {state:'waiting',total:Object.keys(probeTargets).length};
+  const summaries = Object.entries(state.targets).map(([id,entry])=>[id,probeSummary(id,entry,now).state]);
+  const ids = wanted=>summaries.filter(([,value])=>value === wanted).map(([id])=>id);
+  return {state:now - state.run.at > 10*minute ? 'stale' : 'fresh',checkedAt:new Date(state.run.at).toISOString(),places:state.run.places,
+    total:Object.keys(probeTargets).length,probed:summaries.length,down:ids('down'),stale:ids('stale'),unverified:ids('unverified')};
+}
+async function servicesHealth(db,now=Date.now()) {
+  try {
+    const {results} = await db.prepare('SELECT id,fetched_at FROM service_status').all();
+    const read = new Map((results || []).map(row=>[row.id,row.fetched_at]));
+    const missing = storedServices.filter(id=>availability({fetchedAt:read.get(id) ?? undefined},now) !== 'fresh');
+    const newest = Math.max(0,...storedServices.map(id=>read.get(id) || 0));
+    return {state:!newest ? 'waiting' : now - newest > 10*minute ? 'stale' : 'fresh',total:storedServices.length,
+      fresh:storedServices.length - missing.length,missing};
+  } catch {
+    return {state:'waiting',total:storedServices.length};
+  }
+}
+
 export async function siteHealth(request,env,context,fetcher=fetch) {
   if (request.method!=='GET') return new Response(null,{status:405,headers:{...headers,Allow:'GET'}});
-  const key=new Request(new URL('/api/health?format=2',request.url));
+  const key=new Request(new URL('/api/health?format=3',request.url));
   const cache=globalThis.caches?.default;
   const cached=await cache?.match(key).catch(()=>null);
   if (cached) return cached;
-  const [probe,alerts,ipdb,cloud]=await Promise.all([probeQuota(fetcher),alertHealth(env),ipdbHealth(env),
-    env.OBSERVATIONS?cloudSourceHealth(env.OBSERVATIONS):null]);
-  const response=Response.json({probe,alerts,ipdb,cloud},{headers});
+  const [probe,alerts,ipdb,cloud,checks,services]=await Promise.all([probeQuota(fetcher),alertHealth(env),ipdbHealth(env),
+    env.OBSERVATIONS?cloudSourceHealth(env.OBSERVATIONS):null,
+    env.OBSERVATIONS?checksHealth(env.OBSERVATIONS):null,env.OBSERVATIONS?servicesHealth(env.OBSERVATIONS):null]);
+  const response=Response.json({probe,alerts,ipdb,cloud,checks,services},{headers});
   if (cache) context.waitUntil(cache.put(key,response.clone()).catch(()=>{}));
   return response;
 }

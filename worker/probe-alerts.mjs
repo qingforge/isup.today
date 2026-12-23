@@ -1,11 +1,11 @@
 // Alert events from independent measurements, for the existing alert pipeline (alert-events.mjs): each becomes an
 // incident on the service it concerns ("ai:<id>" watch key), so whoever follows that service is told.
 //
-// - Edge probes: a run of at least two consecutive failed checks is an outage; it resolves at the next success.
+// - Service probes: two bad runs in a row are an outage (service-probes.mjs); it resolves at the next good run.
 // - Regional reachability: a run of at least two consecutive measurements in which none of a region's probes reached
 //   the host is an outage in that region; partial reachability is too common to alert on.
-// Episodes come from each target's history, so an event keeps the same id, title and times from start to end, and a
-// repeated check does not look like an update. Only the latest episode of each target is reported.
+// An event keeps the same id, title and times from start to end, however long it lasts, so a repeated check does not
+// look like an update. Only the latest episode of each target is reported.
 import {reachRegions,reachTargets,serviceCatalog,serviceHref} from '../public/service-catalog.js';
 import {fromRegion,message} from './messages.mjs';
 
@@ -27,24 +27,22 @@ export function lastEpisode(entries,bad,minimum=2) {
   return null;
 }
 
-const probeFailed = ([,,status])=>!(status > 0 && status < 500);
-
-export function probeAlertSource(rows) {
+// `targets` is the stored probe state (service-probes.mjs): an outage under way, or else the last one that ended.
+export function probeAlertSource(targets) {
   const incidents = [];
-  for (const row of rows) {
-    const service = serviceCatalog[row.id];
-    if (!service) continue;
-    const history = parse(row.history);
-    const episode = lastEpisode(history,probeFailed);
-    if (!episode) continue;
-    const started = iso(history[episode.start][0]);
+  for (const [id,entry] of Object.entries(targets)) {
+    const service = serviceCatalog[id];
+    const active = Boolean(entry.ok && entry.fails >= 2);
+    const episode = active ? {since:entry.since} : entry.ended;
+    if (!service || !episode) continue;
+    const started = new Date(episode.since).toISOString();
     incidents.push({
-      id:'probe:' + row.id + ':' + history[episode.start][0],ai:row.id,kind:'incident',active:episode.active,
+      id:'probe:' + id + ':' + Math.round(episode.since / 1000),ai:id,kind:'incident',active,
       ...localized('alertProbeUnreachable',{service:service.name}),
-      startedAt:started,updatedAt:started,...(episode.active ? {} : {endedAt:iso(history[episode.end + 1][0])}),
+      startedAt:started,updatedAt:started,...(active ? {} : {endedAt:new Date(episode.until).toISOString()}),
       summary:'',services:[],regions:[],locations:[],
       // Site-relative: alert-delivery.mjs and public-status.mjs resolve it against the deployment's origin.
-      url:serviceHref(row.id),
+      url:serviceHref(id),
     });
   }
   return {availability:'fresh',incidents};
