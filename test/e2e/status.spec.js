@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import {expect, test} from '@playwright/test';
 import {fixtureTime, mockApis} from './helpers.js';
 
@@ -309,4 +310,53 @@ test('an archived incident its provider dropped without closing it is called del
   await expect(card.locator('.incident-card-top')).toContainText('厂商已不再列出');
   await card.locator('summary').click();
   await expect(card.locator('.event-timeline li').last()).toContainText('最后一次在列表中');
+});
+
+test('a sub-region page keeps to its own place: maintenance, links and the incident list', async ({page}) => {
+  await mockApis(page);
+  await page.goto('/status/region/asia');
+  await expect(page.locator('#regionMaintList')).toContainText('JAI');
+  await page.goto('/status/region/asia/cn');
+  await expect(page.locator('#regionMaintList')).toContainText('ApsaraMQ');
+  await expect(page.locator('#regionMaintList')).not.toContainText('JAI');
+  await expect(page.locator('#regionMaintLink')).toHaveAttribute('href', '/status/maintenance?region=cn');
+  await expect(page.locator('#regionTrendTable [data-vendor=aws]')).toHaveAttribute('href', '/status/incidents?vendor=aws&region=cn');
+  await page.click('#regionEvents');
+  await expect(page).toHaveURL(/\/status\/incidents\?region=cn$/);
+  await expect(page.locator('#eventScope')).toContainText('中国大陆');
+  await expect(page.locator('#eventScope')).not.toContainText('全球');
+  await expect(page.locator('[data-filter=region][data-value=cn]')).toHaveAttribute('aria-pressed', 'true');
+  await page.goto('/status/maintenance?region=cn');
+  await expect(page.locator('#maintListTitle')).toContainText('中国大陆');
+  await expect(page.locator('#maintList')).not.toContainText('JAI');
+});
+
+test('long-running incidents are amber on the region page, the followed list and the overview\'s recent events', async ({page}) => {
+  // Both AWS incidents have been open since March; an update today puts them among the most recent events.
+  const json = JSON.parse(readFileSync(new URL('../fixtures/status.json', import.meta.url), 'utf8'));
+  for (const event of json.providers.find(provider => provider.id === 'aws').incidents) if (event.active) event.updatedAt = '2026-11-26T05:00:00.000Z';
+  await mockApis(page, {'/api/status': {json}});
+  await page.addInitScript(() => localStorage.setItem('isup-watch', '["aws"]'));
+  await page.goto('/status/region/mea');
+  const aws = page.locator('#regionTrendTable tr', {has: page.locator('[data-vendor=aws]')}).locator('.service-status');
+  await expect(aws).toHaveText('2 起长期事件');
+  await expect(aws).toHaveClass(/long-running/);
+  await expect(page.locator('#regionMetrics > div').first()).toHaveText('0正在进行另有 2 起长期事件');
+  await expect(page.locator('#regionMetrics > div').last()).toContainText('1/');
+  await page.goto('/watch');
+  await expect(page.locator('#watchList .service-status')).toHaveText('2 起长期事件');
+  await expect(page.locator('#watchList .service-status')).toHaveClass(/long-running/);
+  await page.goto('/');
+  const recent = page.locator('#recentEvents .service-status', {hasText: '长期事件'});
+  await expect(recent).toHaveCount(2);
+  for (const pill of await recent.all()) await expect(pill).toHaveClass(/long-running/);
+});
+
+test('a minor problem is amber in the services directory', async ({page}) => {
+  await mockApis(page);
+  await page.goto('/status/services?problems=1');
+  await expect(page.locator('#service-row-anthropic .dir-official .service-status')).toHaveClass(/minor/);
+  await expect(page.locator('#service-row-anthropic')).toHaveAttribute('data-issue', 'minor');
+  // Its probe fails too, so this row is an outage.
+  await expect(page.locator('#service-row-npm')).toHaveAttribute('data-issue', 'outage');
 });

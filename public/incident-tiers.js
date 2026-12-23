@@ -25,3 +25,9 @@ export function officialState(source, events, {region = null, now = Date.now()} 
   if (events.some(event => isChronic(event, now))) return 'longRunning';
   return events.some(event => event.active) ? 'maintenance' : 'none';
 }
+// How each of those answers reads: its interface string and `service-status` class.
+export const officialStateLabel = {
+  unavailable: ['sourceUnavailable', 'unknown'], stale: ['dataStale', 'unknown'], incident: ['incidentReported', 'degraded'],
+  unlocated: ['unlocatedOutage', 'unknown'], longRunning: ['longRunningOnly', 'long-running'],
+  maintenance: ['maintenance', 'maintenance'], none: ['noPublicOutage', 'operational'],
+};

@@ -46,6 +46,18 @@ export function logoSrc(id) {
   return null;
 }
 
+// The checked services' own marks (service-profiles.js `logo`), drawn straight on the page. On a dark page the black
+// one-colour marks turn white, and AWS, whose wordmark is dark and arrow orange, gets a white tile (network.css).
+const darkInk = {claude:'mono', openai:'mono', 'logos/copilot':'mono', aws:'tile'};
+export function serviceLogo({logo}) {
+  const img = document.createElement('img');
+  img.className = 'service-logo';
+  img.src = '/media/' + logo + '.svg';
+  img.alt = '';
+  if (darkInk[logo]) img.dataset.ink = darkInk[logo];
+  return img;
+}
+
 // A logo tile: the vendor's image when there is one, else the text mark it had before.
 export function vendorMark(id, fallback, className) {
   const mark = document.createElement('span');

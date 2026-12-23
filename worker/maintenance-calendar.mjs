@@ -1,4 +1,5 @@
 import {regionalEvent,regionIds} from '../public/region-history.js';
+import {subRegionIds} from '../public/registry.js';
 
 const day=86400000;
 const encoder=new TextEncoder();
@@ -32,7 +33,7 @@ function fold(line) {
 
 export function calendarRegion(searchParams) {
   const values=searchParams.getAll('region');
-  if (values.length>1 || values[0] && !regionIds.includes(values[0])) return null;
+  if (values.length>1 || values[0] && !regionIds.includes(values[0]) && !subRegionIds.includes(values[0])) return null;
   return values[0] || '';
 }
 

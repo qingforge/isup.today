@@ -96,7 +96,8 @@ export function openDetails(ip, host, trace={}) {
     return [
       [t('ipGeoCountry'),countryList(location.countries)],
       [t('ipGeoCity'),location.city],
-      [t('ipFactSource'),t('ipGeoSource')],
+      // A location the network's operator publishes (a geofeed) is not an estimate.
+      [t('ipFactSource'),/Geofeed/.test(location.source) ? location.source : t('ipGeoSource',{source:location.source})],
     ];
   });
   const dns=lookupSection(t('ipReverseDns'),async()=>{

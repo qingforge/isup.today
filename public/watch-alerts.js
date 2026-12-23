@@ -26,6 +26,8 @@ export function mountWatchAlerts(getSettings) {
     const summary=$('watchDeliverySummary');
     summary.dataset.copy=channels.some(channel=>channel.enabled)?'watchDeliveryEnabled':'watchDeliveryPending';
     summary.textContent=t(summary.dataset.copy);
+    // The conditions only steer these channels (never the RSS feed), so without one there is nothing for them to do.
+    $('watchWhenPanel').hidden=!channels.some(channel=>channel.enabled);
     for (const channel of channels) {
       const {kind,active,busy,pending,enabled,feedback}=channel;
       $(kind+'Connect').disabled=!enabled || Boolean(busy);

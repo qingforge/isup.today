@@ -1,6 +1,7 @@
 import {baseLanguage,cloudName,defaultLanguage,regionName} from '../public/registry.js';
 import {message} from './messages.mjs';
 import {eventMatches,feedFilterLimit,feedTokenLimit,targetForToken,vendors,watchBadgeStyles,watchState} from '../public/watch-targets.js';
+import {stateTone} from '../public/status-tone.js';
 import {matchesServiceIncident,serviceProfiles} from '../public/service-profiles.js';
 
 const clean = value=>String(value ?? '').replace(/[^\u0009\u000a\u000d\u0020-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/gu,'');
@@ -88,12 +89,9 @@ export async function statusFeed(url,cloud,aiIncidents) {
   return new Response(xml,{headers:{...responseHeaders,'Content-Type':'application/rss+xml; charset=utf-8'}});
 }
 
-// Each state's colour; its words are the interface's watchState_<code> strings, in the badge's language.
-const colors = {
-  normal:'#10604a', noReports:'#10604a', resolved:'#10604a', active:'#ac303a',
-  minor:'#7b5200', major:'#ac303a', critical:'#ac303a', reported:'#7b5200',
-  maintenance:'#705300', stale:'#705300', incomplete:'#41495c', unavailable:'#41495c', unreachable:'#ac303a',
-};
+// Each tone's colour (public/status-tone.js, the table the pages use); the words are the interface's watchState_<code>
+// strings, in the badge's language.
+const colors = {operational:'#10604a', degraded:'#ac303a', minor:'#7b5200', 'long-running':'#7b5200', maintenance:'#0b56ab', unknown:'#41495c'};
 
 export async function statusBadge(url,cloud,ai) {
   const match=url.pathname.match(/^\/badge\/([vrsai])\/([^/]+)\.svg$/);
@@ -108,7 +106,7 @@ export async function statusBadge(url,cloud,ai) {
   const {code,count}=watchState(target,cloudSources,aiSources);
   const actual=target.type==='i'?cloudSources[0]?.incidents.find(event=>event.id===target.id)?.title:label(target,lang);
   const name=Array.from(actual || message(lang,'watchTypeIncident')).slice(0,35).join('');
-  const color=colors[code];
+  const color=colors[stateTone[code]];
   const value=message(lang,'watchState_'+code,{n:count});
   const measure=text=>Array.from(text).reduce((length,char)=>length+(char.codePointAt(0)>255?12:7),0)+16;
   const left=measure(name), right=measure(value)+(style==='dot'?10:0), width=left+right, radius=style==='flat'?2:11;

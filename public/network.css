@@ -56,9 +56,13 @@
 #overviewHostSlot .side { display:none; }
 #networkView .row-actions .link { color:var(--accent); }
 #networkView .directory .row { border-color:var(--line); }
-:root[data-theme=dark] #egressProfiles :is([data-service=claude],[data-service=chatgpt],[data-service=openai]) img { filter:invert(1); }
+/* One-colour black logos (public/logos.js) turn white on a dark page; the AWS mark, whose wordmark is
+   dark and arrow orange, keeps its colours on a white tile. */
+:root[data-theme=dark] .service-logo[data-ink=mono] { filter:brightness(0) invert(1); }
+:root[data-theme=dark] .service-logo[data-ink=tile] { background:#fff; border-radius:4px; padding:1px; }
 @media(prefers-color-scheme:dark) {
-  :root[data-theme=system] #egressProfiles :is([data-service=claude],[data-service=chatgpt],[data-service=openai]) img { filter:invert(1); }
+  :root[data-theme=system] .service-logo[data-ink=mono] { filter:brightness(0) invert(1); }
+  :root[data-theme=system] .service-logo[data-ink=tile] { background:#fff; border-radius:4px; padding:1px; }
 }
 #networkView #overviewPane #egressGroups { display:grid; grid-template-columns:repeat(auto-fill,minmax(320px,1fr)); gap:12px; }
 /* Overview ownership: the verdict and one summary line; the fact table opens on demand. */

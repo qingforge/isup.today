@@ -1,5 +1,6 @@
 // /check/<service>: one service's exits, its trust score, supported-region verdict and the evidence beside them. Also
 // the region badge the overview shows per service.
+import {serviceLogo} from './logos.js';
 import {byId as $,element} from './dom.js';
 import {t,formatTime} from './shell.js';
 import {route,viewHref} from './routes.js';
@@ -66,7 +67,7 @@ let selectedAssessmentIp;
 let assessmentGeneration = 0;
 let regionHeuristics;
 
-const factorSources = {hosting:'RIPEstat / ASN / CIDR',rtc:'Cloudflare STUN',timezone:'Intl / IANA tzdb',dns:'DNS Leak',language:'Navigator / Unicode CLDR',relay:'Mullvad / Tor / Apple'};
+const factorSources = {hosting:'isup.today IPDB / PeeringDB / PTR',rtc:'Cloudflare STUN',timezone:'Intl / IANA tzdb',dns:'DNS Leak',language:'Navigator / Unicode CLDR',relay:'Mullvad / Tor / Apple'};
 
 export function renderHistory(targets, output = 'serviceHistory', clear = 'clearServiceHistory') {
   const rows = egressHistory(new Set(targets));
@@ -170,11 +171,7 @@ function renderServicePicker(service) {
     const link = document.createElement('a');
     link.href = viewHref('network/' + key);
     link.className = 'service-pill';
-    const logo = document.createElement('img');
-    logo.src = '/media/' + profile.logo + '.svg';
-    logo.alt = '';
-    logo.width = logo.height = 16;
-    link.append(logo, profile.name);
+    link.append(serviceLogo(profile), profile.name);
     if (key === service) link.setAttribute('aria-current', 'page');
     return link;
   }));
@@ -283,6 +280,10 @@ export function renderServiceAssessment() {
     $('assessmentProperties').replaceChildren(networkVerdict(info.profile),responseDetails([
       [t('exitRegion'),country ? countryLabel(country) : countryList(info.countries)], [t('exitCity'),info.city], ['ASN',mono(joinNames(info.asns || []))],
       [t('exitOperator'),joinNames(info.operators || [])],[t('ipRoutingPrefix'),mono(info.prefix)],
+      // The country also counts what the checked hosts themselves reported.
+      [t('exitGeoSource'),[info.countries?.length || info.city ? info.geoSource : '',groups.get(ip).some(record=>record.country) ? t('exitTargetHost') : '']
+        .filter(Boolean).join(' / ')],
+      [t('exitRouteSource'),info.asns?.length || info.prefix ? info.routingSource : ''],
     ]));
   });
 }

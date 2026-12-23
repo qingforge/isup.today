@@ -325,7 +325,7 @@ a { color:var(--accent); text-underline-offset:3px; }
 .service-status::before { width:7px; height:7px; }
 .service-status.operational { color:var(--green); background:color-mix(in srgb,var(--green) 10%,var(--panel)); }
 .service-status.degraded { color:var(--red); background:color-mix(in srgb,var(--red) 10%,var(--panel)); }
-.service-status.long-running { color:var(--amber); background:color-mix(in srgb,var(--amber) 12%,var(--panel)); }
+.service-status:is(.long-running,.minor) { color:var(--amber); background:color-mix(in srgb,var(--amber) 12%,var(--panel)); }
 .service-status.unknown { color:var(--muted); background:var(--soft); }
 
 /* Numbers line up. */

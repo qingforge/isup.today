@@ -8,6 +8,7 @@ import {serviceProfiles} from './service-profiles.js';
 import {vendorMark} from './logos.js';
 import {probeOnlyCatalog,reachRegions,reachTargets,serviceCatalog,serviceCategories,serviceHref,serviceNames as names} from './service-catalog.js';
 import {diagnosisRows,reachOverview} from './service-diagnosis.js';
+import {serviceStateCode,stateTone} from './status-tone.js';
 
 const healthy = new Set(['none','noReports']);
 const stateKeys = {none:'aiOperational',minor:'aiMinor',major:'aiMajor',critical:'aiCritical',maintenance:'aiMaintenance',reported:'watchState_reported',noReports:'watchState_noReports',
@@ -32,14 +33,14 @@ function providerText(tag,text,className) {
   }
   return element;
 }
+const officialTone = source=>!['stale','unavailable'].includes(source?.availability) && stateTone[serviceStateCode[source?.state]] || 'unknown';
 // One status scale everywhere: Operational, Degraded, Partial outage, Major outage, Maintenance. Sources that publish
 // only incidents, or no severity, say just that ("No incidents reported", "Incident reported"): they never claimed the
 // service works, or how bad an incident is.
 function badge(source) {
   const key = !source ? (request ? 'loading' : 'unavailable') :
     source.availability === 'stale' ? 'stale' : source.availability === 'unavailable' ? 'unavailable' : stateKeys[source.state] || 'scoreUnknown';
-  const tone = ['aiOperational','watchState_noReports'].includes(key) ? 'operational' : ['aiMinor','aiMajor','aiCritical','watchState_reported'].includes(key) ? 'degraded' :
-    key === 'aiMaintenance' ? 'maintenance' : 'unknown';
+  const tone = officialTone(source);
   const element = node('span',t(key),'service-status '+tone);
   if (source?.state === 'noReports') element.title = t('aiNoReportsHint');
   if (source?.state === 'reported') element.title = t('aiReportedHint');
@@ -344,7 +345,8 @@ function directoryRow(id) {
   const row = node('article',null,'dir-row');
   row.id = 'service-row-'+id;
   row.dataset.service = id;
-  if (issue(id)) row.dataset.issue = '';
+  // The row's tint is its worst reading: red for an outage or a failed probe, amber for a minor problem.
+  if (issue(id)) row.dataset.issue = !probeDown(probeOf(id)) && officialTone(sources?.get(id)) === 'minor' ? 'minor' : 'outage';
   const main = node('div',null,'dir-main');
   const toggle = node('button',null,'dir-toggle');
   toggle.type = 'button';
