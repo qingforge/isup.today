@@ -6,7 +6,8 @@ import {setAddress} from './navigation.js';
 import {t} from './shell.js';
 import {publicAddress} from './ip-address.js';
 import {describePrefix,parsePrefix,prefixContains,splitPrefix} from './cidr.js';
-import {batches,bulkCsv,bulkLimit,bulkRow,parseAddressList} from './bulk-ip.js';
+import {bulkCsv,bulkLimit,bulkRow,parseAddressList} from './bulk-ip.js';
+import {ipdbRecords} from './ipdb-client.js';
 
 const number=value=>BigInt(value).toLocaleString(document.documentElement.lang);
 function rows(items) {
@@ -194,30 +195,11 @@ async function runBulk(text,submit,result) {
     return;
   }
   submit.disabled=true;
-  const records=new Map();
-  const groups=batches(parsed.addresses);
-  let failure=null;
-  try {
-    for (const [index,group] of groups.entries()) {
-      status(t('bulkProgress',{done:index*10,total:parsed.addresses.length}));
-      const response=await fetch('/api/ip/bulk',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',
-        referrerPolicy:'no-referrer',body:JSON.stringify({ips:group}),signal:AbortSignal.any([controller.signal,AbortSignal.timeout(15000)])});
-      if (!response.ok) {
-        failure=response.status===429?'bulkRateLimit':'bulkUnavailable';
-        break;
-      }
-      const body=await response.json();
-      state.build=body?.build?.version || state.build;
-      for (const ip of group) records.set(ip,body?.results?.[ip] ?? null);
-    }
-  } catch (error) {
-    if (controller.signal.aborted && state!==bulkState) return;
-    failure='bulkUnavailable';
-    console.warn('Bulk lookup failed',error.message);
-  } finally {
-    submit.disabled=false;
-  }
+  const {records,failure,version}=await ipdbRecords(parsed.addresses,{signal:controller.signal,
+    onProgress:done=>{ if (state===bulkState) status(t('bulkProgress',{done,total:parsed.addresses.length})); }});
   if (state!==bulkState) return;
+  submit.disabled=false;
+  state.build=version;
   state.rows=parsed.addresses.filter(ip=>records.has(ip)).map(ip=>bulkRow(ip,records.get(ip)));
   state.failure=failure;
   status(failure?t(failure):t('bulkDone',{n:state.rows.length}));

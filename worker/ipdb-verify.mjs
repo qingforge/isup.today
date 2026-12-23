@@ -5,19 +5,12 @@
 //
 // Results are stored in D1 (migrations/0010_ipdb.sql); the daily build turns them into claims.
 import {address,ipBits,publicAddress} from '../public/ip-address.js';
+import {KM_PER_MS,PROBE_SLACK_KM,distanceKm} from '../public/rtt-distance.js';
 import {readJsonBody} from './request-body.mjs';
 
-const KM_PER_MS=100;      // light in fibre covers about 200 km per ms one way, so RTT r ms bounds distance by 100·r km
-const PROBE_SLACK_KM=50;  // probe positions are city-level
 const LOCATE_MS=1.5;      // a probe this close places the target in the probe's city (bound ≤ 150 km + slack)
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 const reply=(body,status=200,extra)=>Response.json(body,{status,headers:{...headers,...extra}});
-
-export function distanceKm(a,b) {
-  const rad=Math.PI/180;
-  const h=Math.sin((b.lat-a.lat)*rad/2)**2+Math.cos(a.lat*rad)*Math.cos(b.lat*rad)*Math.sin((b.lon-a.lon)*rad/2)**2;
-  return 6371*2*Math.asin(Math.min(1,Math.sqrt(h)));
-}
 
 // The /24 (IPv4) or /48 (IPv6) a verdict applies to.
 export function networkOf(ip) {

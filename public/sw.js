@@ -1,10 +1,10 @@
-const shellCache = 'isup-shell-4b4d90520fb8';
+const shellCache = 'isup-shell-d805b938a29b';
 const statusCache = 'isup-public-status-v1';
 const statusPath = '/api/status';
 const shell = [
   '/', '/manifest.webmanifest',
   '/style.css', '/dashboard.css', '/network.css', '/workspace.css', '/console.css', '/theme.css',
-  '/check.js', '/check-state.js', '/service-assessment.js', '/mine.js', '/self-probes.js', '/manual-check.js', '/echo.js', '/ip-lookup.js', '/ip-details.js',
+  '/check.js', '/check-state.js', '/service-assessment.js', '/mine.js', '/self-probes.js', '/manual-check.js', '/echo.js', '/ip-lookup.js','/ipdb-client.js','/rtt-distance.js', '/ip-details.js',
   '/dom.js', '/labels.js', '/fact-list.js', '/sections.js', '/section-modules.js',
   '/atlas.js', '/catalog.js', '/console-state.js', '/routes.js', '/navigation.js', '/shell.js',
   '/dashboard.js', '/map-paths.js', '/about.js', '/ai-status.js', '/maintenance.js', '/watch.js', '/watch-targets.js', '/watch-alerts.js', '/split.js',

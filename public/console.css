@@ -806,6 +806,28 @@ kbd { background:var(--soft); border-radius:4px; color:var(--muted); padding:0 4
   .probe-dns-table td:nth-child(6) { grid-column:2; grid-row:1; justify-self:end; text-align:end; }
   .probe-dns-table .probe-cell-label { display:block; color:var(--muted); font-size:var(--text-xs); }
 }
+/* Hop tables on phones: one card per hop, the loss and round trip beside the address instead of off-screen. */
+@media (max-width:640px) {
+  .probe-single-path .probe-hop-table,.probe-hop-table tbody { display:block; min-width:0; }
+  .probe-hop-table thead { position:absolute; inline-size:1px; block-size:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+  .probe-hop-table tbody tr { display:grid; grid-template-columns:22px repeat(5,minmax(0,1fr)); gap:3px 6px; padding:9px 0; border-top:1px solid var(--line); }
+  .probe-single-path .probe-hop-table td,#measureResult .probe-hop-table td { border:0; padding:0; }
+  .probe-single-path .probe-hop-table td { grid-column:2/-1; min-width:0; white-space:normal; overflow-wrap:anywhere; }
+  .probe-single-path .probe-hop-table td:first-child { grid-area:1/1; color:var(--muted); }
+  .probe-hop-table .probe-hop-owner { max-width:none; }
+  .probe-hop-table td:has(> .probe-hop-place.is-empty) { display:none; }
+  .probe-single-path .probe-mtr-table td:nth-child(2) { grid-area:1/2/auto/6; }
+  .probe-single-path .probe-mtr-table td:nth-child(5) { grid-area:1/6; justify-self:end; }
+  .probe-single-path .probe-mtr-table td:nth-child(n+6) { grid-column:auto; grid-row:4; font-size:var(--text-xs); white-space:nowrap; }
+  .probe-single-path .probe-mtr-table td:nth-child(6) { grid-column:2; }
+  .probe-single-path .probe-mtr-table td:nth-child(7) { grid-column:3; }
+  .probe-single-path .probe-mtr-table td:nth-child(9) { grid-column:4; }
+  .probe-single-path .probe-mtr-table td:nth-child(10) { grid-column:5; }
+  .probe-single-path .probe-mtr-table td:nth-child(11) { grid-column:6; }
+  .probe-single-path .probe-mtr-table td:nth-child(3) { grid-area:2/2/auto/6; }
+  .probe-single-path .probe-mtr-table td:nth-child(8) { grid-area:2/6; justify-self:end; font-size:inherit; font-weight:650; }
+  .probe-mtr-table td:nth-child(n+6):not(:nth-child(8)) .probe-cell-label { display:block; color:var(--muted); overflow:hidden; text-overflow:ellipsis; }
+}
 .probe-path-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin-top:14px; align-items:start; }
 .probe-path { background:var(--soft); border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin-block:8px; }
 .probe-path-grid .probe-path { min-width:0; margin:0; padding:15px; background:var(--panel); }

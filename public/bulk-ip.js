@@ -1,10 +1,8 @@
 // Bulk IP lookup: reading a pasted list and summarising each IP-database record as one table row. Pure and DOM-free
-// (test/unit/bulk-ip.test.mjs). Lookups go to POST /api/ip/bulk, ten addresses a request, which neither logs nor
-// stores them.
+// (test/unit/bulk-ip.test.mjs). Lookups go to POST /api/ip/bulk through ipdb-client.js.
 import {address,publicAddress} from './ip-address.js';
 
 export const bulkLimit=100;
-export const bulkBatch=10;
 
 // Addresses separated by spaces, commas, semicolons or lines; duplicates kept once, in the order first seen.
 // Anything that is not an address, or is a private or reserved one, is set aside rather than sent.
@@ -22,12 +20,6 @@ export function parseAddressList(text) {
     else addresses.push(ip);
   }
   return {addresses:addresses.slice(0,bulkLimit),over:Math.max(0,addresses.length-bulkLimit),invalid,reserved};
-}
-
-export function batches(list,size=bulkBatch) {
-  const out=[];
-  for (let index=0;index<list.length;index+=size) out.push(list.slice(index,index+size));
-  return out;
 }
 
 // One row per address: what the database holds, and nothing where it holds nothing.

@@ -114,6 +114,7 @@ function renderResult(ip,data) {
   if (record?.geo?.level==='anycast') heading.append(node('span',t('ipGeoRule_anycast'),'service-status ip-range-badge'));
   if (network?.cloud) heading.append(node('span',t('ipPublishedRange',{name:network.cloud}),'service-status ip-range-badge'));
   article.append(heading);
+  if (data.databaseMissing) article.append(node('p',t('ipDatabaseMissing'),'ip-database-missing'));
   if (data.profile) article.append(networkVerdict(data.profile,{lookup:true}));
   const geofeed=data.geofeed;
   const feedSource=geofeed?.feed?.url ? 'Geofeed · '+new URL(geofeed.feed.url).hostname : 'Geofeed';
