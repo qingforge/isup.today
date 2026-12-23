@@ -5,6 +5,7 @@ import {deliverWebhook,parseWebhook,sealWebhook} from './alert-webhook.mjs';
 import {alertHash,destinationFingerprint,sealDestination,storageKey} from './alert-secrets.mjs';
 import {alertKinds,channelEnabled,sendEmail,telegramChat} from './alert-transports.mjs';
 import {parsePushSubscription} from './alert-push.mjs';
+import {readJsonBody} from './request-body.mjs';
 
 const conditionKeys=['new','change','resolved','region','observe','quiet'];
 const durationPattern=/^(?:[01]\d|2[0-3]):[0-5]\d$/;
@@ -30,23 +31,7 @@ function settingsFrom(value) {
   };
 }
 
-async function readJson(request) {
-  const limit=40000;
-  if (request.headers.get('content-type')?.split(';')[0]!=='application/json' ||
-      Number(request.headers.get('content-length'))>limit || !request.body) return null;
-  const reader=request.body.getReader();
-  const decoder=new TextDecoder();
-  let text='',bytes=0;
-  try {
-    for (;;) {
-      const {value,done}=await reader.read();
-      if (done) return JSON.parse(text+decoder.decode());
-      bytes+=value.byteLength;
-      if (bytes>limit) { await reader.cancel(); return null; }
-      text+=decoder.decode(value,{stream:true});
-    }
-  } catch { return null; }
-}
+const bodyLimit=40000;
 
 function confirmation(db,subscriber,kind,challenge,now) {
   return db.prepare(`SELECT * FROM alert_confirmations
@@ -98,7 +83,7 @@ export async function telegramUpdate(request,env) {
   for (let i=0;i<secret.length;i++) mismatch|=secret.charCodeAt(i)^supplied.charCodeAt(i);
   if (mismatch) return json({},403);
   try {
-    const {message}=await readJson(request) || {};
+    const {message}=await readJsonBody(request,bodyLimit) || {};
     const chatId=String(message?.chat?.id ?? '');
     const match=/^\/start isup_([a-f0-9]{32})$/.exec(message?.text || '');
     if (!match || message.chat?.type!=='private' || message.from?.id!==message.chat.id ||
@@ -151,7 +136,7 @@ export async function alertSubscription(request,env,fetcher=fetch) {
     if (!enabled) return json({error:'watchAlertUnavailable'},503);
     const key=request.headers.get('cf-connecting-ip') || 'local';
     if (!(await env.ALERT_WRITE.limit({key})).success) return json({error:'watchAlertRateLimit'},429,{'Retry-After':'60'});
-    const input=await readJson(request);
+    const input=await readJsonBody(request,bodyLimit);
     if (method==='POST' && kind==='email' && input?.action==='confirm') {
       const code=typeof input.code==='string'?input.code.trim().toLowerCase():'';
       const row=challengePattern.test(code) && await confirmation(db,subscriber,kind,await alertHash(code),Date.now());

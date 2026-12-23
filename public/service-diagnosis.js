@@ -11,7 +11,9 @@ export function reachOverview(entry) {
   const partial = measured.length ? of('partial') : [];
   const forbidden = measured.filter(region=>entry.regions[region].forbidden);
   const state = !entry ? 'waiting' : measured.some(region=>entry.regions[region].state==='stale') ? 'stale' : !measured.length ? 'unknown' :
-    blocked.length===measured.length ? 'blocked' : blocked.length || partial.length ? 'mixed' : 'reachable';
+    blocked.length===measured.length ? 'blocked' : blocked.length || partial.length ? 'mixed' :
+      // Every probe got an answer, but somewhere each answer was HTTP 403: that is not "reachable everywhere".
+      forbidden.length ? 'refused' : 'reachable';
   return {state,measured,blocked,partial,forbidden};
 }
 
@@ -24,7 +26,7 @@ export function diagnosisTargets(profile) {
     .map(([key,target])=>({key,host:target.host}));
 }
 
-// What this browser saw for the service's hosts (app.js `states`, one record per host).
+// What this browser saw for the service's hosts (check-state.js `states`, one record per host).
 function browserSummary(records) {
   const checked = records.filter(record=>record && !record.busy && (record.ip || record.message));
   const answered = checked.filter(record=>record.ip).length;

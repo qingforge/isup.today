@@ -1,4 +1,5 @@
 import {expect, test} from '@playwright/test';
+import {mockApis} from './helpers.js';
 
 test('unknown paths return 404 with the not-found view', async ({page}) => {
   const response = await page.goto('/does/not/exist');
@@ -10,6 +11,17 @@ test('unknown paths return 404 with the not-found view', async ({page}) => {
 test('unknown hash routes show the not-found view', async ({page}) => {
   await page.goto('/#nonsense-route');
   await expect(page.locator('#notfoundView')).toBeVisible();
+});
+
+test('a shared result opens from its link', async ({page, request}) => {
+  const created = await request.post('/api/shares', {data: {kind: 'egress', service: 'claude', checked: 3, total: 3, masked: true,
+    exits: [{ip: '203.0.113.9', asn: 'AS64500', country: 'DE', hosts: 3}]}});
+  expect(created.status(), await created.text()).toBe(201);
+  const {path} = await created.json();
+  const response = await page.goto(path + '?lang=en');
+  expect(response.status()).toBe(200);
+  await expect(page.locator('#sharedView')).toBeVisible();
+  await expect(page.locator('#sharedContent')).toContainText('AS64500');
 });
 
 test('unknown API paths return JSON 404', async ({request}) => {
@@ -61,4 +73,89 @@ test('robots.txt and sitemap.xml are real files', async ({request}) => {
   expect(robots.headers()['content-type']).toContain('text/plain');
   const sitemap = await request.get('/sitemap.xml');
   expect(sitemap.headers()['content-type']).toContain('xml');
+});
+
+test('moving between pages changes the path, the title and the canonical address together', async ({page}) => {
+  await mockApis(page);
+  await page.goto('/check?lang=en');
+  const loads = [];
+  page.on('request', request => { if (request.isNavigationRequest()) loads.push(request.url()); });
+  await page.locator('#subNav a[href="/check/split/major"]').click();
+  await expect(page).toHaveURL(/\/check\/split\/major\?lang=en$/);
+  await expect(page).toHaveTitle(/^Global egress for major services/);
+  await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', /\/check\/split\/major$/);
+  await expect(page.locator('link[hreflang="zh-CN"]')).toHaveAttribute('href', /\/check\/split\/major\?lang=zh$/);
+  await expect(page.locator('#splitView')).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/check\?lang=en$/);
+  await expect(page.locator('#networkView')).toBeVisible();
+  expect(loads).toEqual([]);
+});
+
+test('an address typed into a tool stays in the browser, also after a reload', async ({page}) => {
+  await mockApis(page);
+  const pages = [];
+  page.on('request', request => { if (request.isNavigationRequest()) pages.push(request.url()); });
+  await page.goto('/tools/cidr');
+  await page.locator('#cidrTarget').fill('198.51.100.0/24');
+  await page.locator('#cidrTarget').press('Enter');
+  await expect(page).toHaveURL(/\/tools\/cidr#target=198\.51\.100\.0%2F24$/);
+  await page.reload();
+  await expect(page.locator('#cidrTarget')).toHaveValue('198.51.100.0/24');
+  expect(pages.filter(url => new URL(url).search.includes('198.51'))).toEqual([]);
+  // Referrer and server see the path only.
+  await expect(page).toHaveTitle(/^子网计算/);
+});
+
+test('links from before pages had paths open the same page under its path', async ({page}) => {
+  await mockApis(page);
+  await page.goto('/#incidents?vendor=aws');
+  await expect(page).toHaveURL(/\/status\/incidents\?vendor=aws$/);
+  await expect(page.locator('#incidentsView')).toBeVisible();
+});
+
+test('a page loads its own modules only, and the next page brings the rest', async ({page}) => {
+  await mockApis(page);
+  const modules = new Set();
+  page.on('request', request => modules.add(new URL(request.url()).pathname));
+  await page.goto('/?lang=en');
+  await expect(page.locator('#activeOutages')).toBeVisible();
+  await expect.poll(() => modules.has('/provider-votes.js')).toBe(true);
+  expect([...modules].filter(path => ['/check.js', '/toolbox.js', '/region-detail.js', '/speed.js'].includes(path))).toEqual([]);
+  await page.evaluate(() => { window.samePage = true; });
+  await page.locator('.site-header a[href^="/tools"]').first().evaluate(link => link.click());
+  await expect(page.locator('#toolsView')).toBeVisible();
+  await expect.poll(() => modules.has('/toolbox.js')).toBe(true);
+  expect(modules.has('/check.js')).toBe(false);
+  expect(await page.evaluate(() => window.samePage)).toBe(true);
+});
+
+test('a page whose modules no longer match the server reloads once', async ({page}) => {
+  await mockApis(page);
+  await page.goto('/watch?lang=en');
+  await expect(page.locator('#watchView')).toBeVisible();
+  let failures = 0;
+  await page.route('**/toolbox.js', route => failures++ ? route.continue() : route.fulfill({contentType: 'text/javascript', body: 'import {gone} from "./shell.js";'}));
+  await page.locator('.site-header a[href^="/tools"]').first().evaluate(link => link.click());
+  await expect.poll(() => failures).toBeGreaterThan(1);
+  await expect(page.locator('#toolsView')).toBeVisible();
+  await expect(page.locator('#lookupAddress')).toBeVisible();
+});
+
+test('what is typed and submitted before a tool has loaded runs once it has, and never reaches the server', async ({page}) => {
+  await mockApis(page);
+  const pages = [];
+  page.on('request', request => { if (request.isNavigationRequest()) pages.push(request.url()); });
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await page.route('**/toolbox.js', async route => { await held; await route.continue(); });
+  await page.goto('/tools/ip?lang=en', {waitUntil: 'commit'});
+  await page.locator('html:not([data-hydrating])').waitFor({state: 'attached'});
+  await page.locator('#lookupAddress').fill('192.168.1.1');
+  await page.locator('#lookupAddress').press('Enter');
+  await expect(page.locator('#measureStatus')).toHaveText('');
+  release();
+  await expect(page.locator('#lookupAddress')).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.locator('#lookupAddress')).toHaveValue('192.168.1.1');
+  expect(pages).toHaveLength(1);
 });

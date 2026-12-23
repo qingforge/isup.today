@@ -11,7 +11,7 @@ test('the header keeps the status sources behind an info button', async ({page})
   await info.click();
   await expect(page.locator('#statusPopover')).toBeVisible();
   await expect(info).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.locator('#statusPopover a[href="#about"]')).toBeVisible();
+  await expect(page.locator('#statusPopover a[href="/about"]')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('#statusPopover')).toBeHidden();
   await expect(info).toBeFocused();
@@ -22,9 +22,9 @@ test('a single-service check lists every service in one row, and rules export is
   const picker = page.locator('#servicePicker');
   await expect(picker).toBeVisible();
   await expect(picker.locator('a')).toHaveCount(7);
-  await expect(picker.locator('a[aria-current="page"]')).toHaveAttribute('href', '#network/claude');
-  await picker.locator('a[href="#network/chatgpt"]').click();
-  await expect(picker.locator('a[aria-current="page"]')).toHaveAttribute('href', '#network/chatgpt');
+  await expect(picker.locator('a[aria-current="page"]')).toHaveAttribute('href', '/check/claude');
+  await picker.locator('a[href="/check/chatgpt"]').click();
+  await expect(picker.locator('a[aria-current="page"]')).toHaveAttribute('href', '/check/chatgpt');
   await expect(page.locator('#rulesPane')).toHaveCount(0);
   await page.goto('/#network/rules');
   await expect(page.locator('#overviewPane')).toBeVisible();
@@ -83,7 +83,7 @@ test('BGP draws sampled paths as a graph and WHOIS shows the registration term',
   await expect(graph).toBeVisible({timeout: 15000});
   // Prepending (6939 6939) is one node; the origin is marked.
   await expect(graph.locator('.bgp-node')).toHaveCount(4);
-  await expect(graph.locator('.bgp-node[data-origin="true"]')).toHaveAttribute('href', '#tools/bgp?target=AS13335');
+  await expect(graph.locator('.bgp-node[data-origin="true"]')).toHaveAttribute('href', '/tools/bgp#target=AS13335');
 
   await page.route('**/api/tools/rdap?*', route => route.fulfill({json: {source: 'https://rdap.verisign.com/com/v1/',
     target: 'https://rdap.verisign.com/com/v1/domain/example.com', record: {ldhName: 'EXAMPLE.COM', entities: [],
@@ -173,7 +173,7 @@ test('global HTTP compares each region\'s timing phases on one axis', async ({pa
   await expect(rows.first().locator('.probe-web-code')).toHaveText('200');
   await expect(rows.last().locator('.probe-web-code')).toHaveAttribute('data-state', 'none');
   await expect(rows.first().locator('.http-fill')).toHaveCount(5);
-  await expect(page).toHaveURL(/#tools\/ghttp\?target=.*measurement=w1/);
+  await expect(page).toHaveURL(/\/tools\/ghttp#target=.*measurement=w1/);
 });
 
 test('CDN nodes reads the edge location each region is served from', async ({page}) => {

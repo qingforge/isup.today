@@ -2,12 +2,21 @@
 // this every page refresh would read D1 again; on an outage day, when traffic spikes, that is exactly when the
 // read quota and latency matter most. Each data centre now computes a response at most once per `ttl` and serves it
 // from its cache meanwhile, so D1 reads follow the number of data centres, not the number of visitors.
+//
+// The key is the path plus only the parameters the answer depends on (`params`), or a `key` URL the caller has already
+// made canonical. Anything else in the query is ignored: "?a=1", "?a=2"… must not each cost a computation.
 const stamp = 'X-Isup-Cached-At';
 
-export async function edgeCached(request,context,{ttl,key = request.url,compute}) {
+function cacheKey(request,params) {
+  const url = new URL(request.url);
+  const kept = new URLSearchParams();
+  for (const name of params) if (url.searchParams.has(name)) kept.set(name,url.searchParams.get(name));
+  return url.pathname + (kept.size ? '?' + kept : '');
+}
+export async function edgeCached(request,context,{ttl,params = [],key,compute}) {
   const cache = globalThis.caches?.default;
-  const id = new Request(new URL('/api/edge-cache/v1?' + new URLSearchParams({key:new URL(key).pathname + new URL(key).search}),
-    new URL(request.url).origin));
+  const name = key ? new URL(key).pathname + new URL(key).search : cacheKey(request,params);
+  const id = new Request(new URL('/api/edge-cache/v1?' + new URLSearchParams({key:name}),new URL(request.url).origin));
   if (request.method === 'GET' && cache) {
     try {
       const hit = await cache.match(id);

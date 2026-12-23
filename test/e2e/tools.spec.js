@@ -8,7 +8,7 @@ test('WHOIS sends an IP address to the IP ownership tool', async ({page}) => {
   await page.goto('/#tools/whois');
   await page.fill('#toolTarget', '8.8.8.8');
   await page.click('#measureSubmit');
-  await expect(page).toHaveURL(/#tools\/ip\?target=8\.8\.8\.8/);
+  await expect(page).toHaveURL(/\/tools\/ip#target=8\.8\.8\.8/);
   await expect(page.locator('#lookupAddress')).toHaveValue('8.8.8.8');
 });
 
@@ -17,7 +17,7 @@ test('a WHOIS link for an IP address lands on the IP ownership tool instead of a
   let asked = false;
   await page.route('**/api/tools/rdap*', route => { asked = true; route.abort(); });
   await page.goto('/#tools/whois?target=8.8.8.8');
-  await expect(page).toHaveURL(/#tools\/ip\?target=8\.8\.8\.8/);
+  await expect(page).toHaveURL(/\/tools\/ip#target=8\.8\.8\.8/);
   await expect(page.locator('#lookupAddress')).toHaveValue('8.8.8.8');
   await expect(page.locator('#toolsView')).not.toContainText('registryUseNetworkTool');
   expect(asked).toBe(false);
@@ -38,7 +38,7 @@ test('WHOIS sends an ASN to the BGP tool', async ({page}) => {
   await page.goto('/#tools/whois');
   await page.fill('#toolTarget', 'AS13335');
   await page.click('#measureSubmit');
-  await expect(page).toHaveURL(/#tools\/bgp\?target=AS13335/);
+  await expect(page).toHaveURL(/\/tools\/bgp#target=AS13335/);
   await expect(page.locator('#measureResult')).toContainText('CLOUDFLARENET');
   // Prefix-only rows are not shown for an ASN.
   await expect(page.locator('#measureResult dt', {hasText: '可见度'})).toHaveCount(0);
@@ -180,7 +180,8 @@ test('the IP tool measures the location and accepts a correction', async ({page}
   await expect(place).toContainText('±100 km');
   await expect(place.locator('.fact-source')).toHaveAttribute('title', 'isup.today IPDB · DB-IP / RIR');
   // Before measuring, the box says what a measurement keeps and for how long.
-  await expect(page.locator('.ip-verify .ip-verify-note')).toContainText('90 天');
+  await expect(page.locator('.ip-verify .ip-verify-note').first()).toContainText('90 天');
+  await expect(page.locator('.ip-verify .ip-verify-note').last()).toContainText('180 天');
   await page.getByRole('button', {name: '实测校验位置'}).click();
   await expect(page.locator('.ip-verify [role=status]').first()).toContainText('实测定位：Amsterdam（NL），误差不超过 120 km');
   await page.locator('.ip-verify summary').click();
@@ -242,7 +243,7 @@ test('the subnet calculator works in the browser and sends nothing', async ({pag
   await expect(panel).toContainText('192.168.1.200 不在 192.168.1.128/26 内');
   await page.fill('#cidrTarget', '2001:db8::/32');
   await page.click('#addressTool button.primary');
-  await expect(page).toHaveURL(/#tools\/cidr\?target=2001%3Adb8%3A%3A%2F32/);
+  await expect(page).toHaveURL(/\/tools\/cidr#target=2001%3Adb8%3A%3A%2F32/);
   await expect(panel.locator('.cidr-subnets li').first()).toHaveText('2001:db8::/64');
   expect(requested).toEqual([]);
 });

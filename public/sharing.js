@@ -1,9 +1,10 @@
+import {byId,element as node} from './dom.js';
 import {incidentPath} from './incident-path.js';
 import {formatTime,t} from './shell.js';
-import {route} from './routes.js';
+import {route,viewHref} from './routes.js';
+import {onRoute} from './navigation.js';
 import {prepareShare,serviceNames,shareId,sharedTools} from './share-model.js';
 
-const byId=id=>document.getElementById(id);
 const dialog=byId('shareDialog');
 const copy=byId('shareCopy');
 const address=byId('shareUrl');
@@ -17,12 +18,6 @@ let loadedKey;
 let loading;
 let loadedReport;
 
-function node(tag,value,className) {
-  const element=document.createElement(tag);
-  if (value!==undefined && value!==null) element.textContent=value;
-  if (className) element.className=className;
-  return element;
-}
 function title(report) {
   if (report.kind==='incident') return report.title;
   if (report.kind==='egress') return t('shareServiceTitle',{name:serviceNames[report.service]});
@@ -193,7 +188,7 @@ function renderReport() {
   document.title=heading.textContent+' · isup.today';
   const date=value=>formatTime(value,{dateStyle:'medium',timeStyle:'short'});
   detail.textContent=t('shareDates',{created:date(createdAt),expires:date(expiresAt)});
-  const href=report.kind==='egress'?'#network/'+report.service:'#tools/'+report.tool;
+  const href=viewHref(report.kind==='egress'?'network/'+report.service:'tools/'+report.tool);
   const back=node('a',t(report.kind==='egress'?'shareOpenService':'shareOpenTool'),'quiet-action');
   back.href=href;
   output.replaceChildren(reportContents(report),back);
@@ -234,8 +229,7 @@ async function showReport() {
   }
 }
 
-window.addEventListener('hashchange',showReport);
-window.addEventListener('popstate',showReport);
+onRoute(showReport);
 window.addEventListener('online',updateModal);
 window.addEventListener('offline',updateModal);
 document.addEventListener('isup-settings',()=>{

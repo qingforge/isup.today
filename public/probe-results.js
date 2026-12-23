@@ -1,3 +1,4 @@
+import {element as node} from './dom.js';
 import {t} from './shell.js';
 import maps from './map-paths.js';
 import {address,publicAddress} from './ip-address.js';
@@ -23,12 +24,6 @@ export function probeReplied(kind,result) {
   return arrived(result);
 }
 
-function node(tag,value,className) {
-  const el=document.createElement(tag);
-  if (value!==null && value!==undefined) el.textContent=value;
-  if (className) el.className=className;
-  return el;
-}
 function svgNode(tag,attributes) {
   const el=document.createElementNS(svgNS,tag);
   for (const [key,value] of Object.entries(attributes)) el.setAttribute(key,value);

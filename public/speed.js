@@ -1,8 +1,9 @@
+import {byId as $,element as node} from './dom.js';
 import {historyByExit,runSpeedMeasurement} from './speed-measure.js';
 import {route} from './routes.js';
+import {onRoute} from './navigation.js';
 import {t,formatTime} from './shell.js';
 
-const $ = id=>document.getElementById(id);
 const key = 'isup-speed-history-v1';
 const metrics = [
   ['download','speedDownload','Mbps'],['upload','speedUpload','Mbps'],
@@ -39,12 +40,6 @@ async function updateHistory(change) {
     try { await navigator.locks.request(key,save); return; } catch { /* Storage remains usable without a lock. */ }
   }
   save();
-}
-function node(tag,text,className) {
-  const item=document.createElement(tag);
-  if (text!=null) item.textContent=text;
-  if (className) item.className=className;
-  return item;
 }
 function format(value) {
   return Number.isFinite(value) ? new Intl.NumberFormat(document.documentElement.lang,{maximumFractionDigits:1}).format(value) : '—';
@@ -187,7 +182,7 @@ $('startSpeed').onclick=()=>void start();
 $('cancelSpeed').onclick=()=>controller?.abort();
 $('clearSpeed').onclick=()=>void updateHistory(()=>[]);
 document.addEventListener('isup-settings',()=>{render();renderHistory();});
-window.addEventListener('hashchange',()=>{
+onRoute(()=>{
   if (route().parts.join('/')!=='mine/speed') controller?.abort();
 });
 window.addEventListener('offline',()=>controller?.abort('offline'));

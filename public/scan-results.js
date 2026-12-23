@@ -1,3 +1,4 @@
+import {element as node} from './dom.js';
 import {portGroups,portScanId} from './port-groups.js';
 import {t} from './shell.js';
 
@@ -14,12 +15,6 @@ export function scanMetrics(record) {
   const count=state=>record.checks.filter(row=>row.state===state).length;
   return {samples:record.checks.length,replies:count('open'),timeouts:count('timeout'),refused:count('refused'),
     unconfirmed:count('unknown'),elapsed:record.elapsed};
-}
-function node(tag,value,className) {
-  const element=document.createElement(tag);
-  if (value!==null) element.textContent=value;
-  if (className) element.className=className;
-  return element;
 }
 export function scanResults(record) {
   const metrics=scanMetrics(record);

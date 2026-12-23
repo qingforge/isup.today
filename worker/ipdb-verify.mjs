@@ -5,6 +5,7 @@
 //
 // Results are stored in D1 (migrations/0010_ipdb.sql); the daily build turns them into claims.
 import {address,ipBits,publicAddress} from '../public/ip-address.js';
+import {readJsonBody} from './request-body.mjs';
 
 const KM_PER_MS=100;      // light in fibre covers about 200 km per ms one way, so RTT r ms bounds distance by 100·r km
 const PROBE_SLACK_KM=50;  // probe positions are city-level
@@ -135,8 +136,19 @@ export async function verifyLocation(request,env,lookupGeo) {
   return reply(body);
 }
 
+// The salt is a secret: with a public one, the hashes could be reversed by trying every address. A deployment that has
+// not set FEEDBACK_SALT gets a random one, kept in KV, apart from the D1 rows it protects.
+const SALT_KEY='ipdb:feedback:salt';
+async function feedbackSalt(env) {
+  if (env.FEEDBACK_SALT) return env.FEEDBACK_SALT;
+  const saved=await env.SHARE_RESULTS.get(SALT_KEY);
+  if (saved) return saved;
+  const salt=[...crypto.getRandomValues(new Uint8Array(32))].map(byte=>byte.toString(16).padStart(2,'0')).join('');
+  await env.SHARE_RESULTS.put(SALT_KEY,salt);
+  return salt;
+}
 async function reporterHash(request,env) {
-  const salt=env.FEEDBACK_SALT || 'isup.today feedback';
+  const salt=await feedbackSalt(env);
   const data=new TextEncoder().encode(salt+'|'+(request.headers.get('cf-connecting-ip') || 'local'));
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256',data))].slice(0,12).map(b=>b.toString(16).padStart(2,'0')).join('');
 }
@@ -149,12 +161,7 @@ export async function locationFeedback(request,env) {
   if (request.headers.get('sec-fetch-site')==='cross-site') return reply({error:'feedbackInvalid'},403);
   const key=request.headers.get('cf-connecting-ip') || 'local';
   if (env.VOTE_WRITE && !(await env.VOTE_WRITE.limit({key:'geo:'+key})).success) return reply({error:'feedbackLimit'},429,{'Retry-After':'60'});
-  let input;
-  try {
-    const text=await request.text();
-    if (text.length>512) throw Error('too large');
-    input=JSON.parse(text);
-  } catch { return reply({error:'feedbackInvalid'},400); }
+  const input=await readJsonBody(request,512);
   const cc=String(input?.cc || '').toUpperCase();
   const city=typeof input?.city==='string' ? input.city.trim().replace(/[\u0000-\u001f<>]/g,'').slice(0,80) : '';
   if (!/^[A-Z]{2}$/.test(cc)) return reply({error:'feedbackInvalid'},400);
@@ -186,13 +193,20 @@ export async function lastSamplingRun(env) {
 // Addresses a visitor asked to measure (POST /api/ip/{ip}/verify, rows without a feed) are kept this long. The page says
 // so next to the button (ipVerifyStored), and the build only reads the last 90 days (pipeline/feedback-export.mjs).
 export const VISITOR_CHECK_RETENTION=90*24*3600*1000;
+// Location reports (POST /api/ip/{ip}/feedback: network, place, reporter hash) are kept this long, as the form says
+// (ipFeedbackStored); the build reads the same 180 days.
+export const FEEDBACK_RETENTION=180*24*3600*1000;
 
 // 6 samples x 5 probes, four times an hour: 120 probe results an hour, within Globalping's anonymous 250.
 export async function consumeGeoQueue(env,batch=6,now=Date.now()) {
   if (!env.OBSERVATIONS) return {measured:0};
   try {
-    await env.OBSERVATIONS.prepare('DELETE FROM geo_checks WHERE feed IS NULL AND measured_at<?').bind(now-VISITOR_CHECK_RETENTION).run();
-  } catch (error) { console.warn('geo_checks retention failed',error.message); }
+    // One batch is one subrequest, which the budget below counts.
+    await env.OBSERVATIONS.batch([
+      env.OBSERVATIONS.prepare('DELETE FROM geo_checks WHERE feed IS NULL AND measured_at<?').bind(now-VISITOR_CHECK_RETENTION),
+      env.OBSERVATIONS.prepare('DELETE FROM geo_feedback WHERE created_at<?').bind(now-FEEDBACK_RETENTION),
+    ]);
+  } catch (error) { console.warn('Visitor data retention failed',error.message); }
   const run=await consumeBatch(env,batch).catch(error=>({measured:0,error:String(error.message).slice(0,200)}));
   return recordRun(env,run);
 }

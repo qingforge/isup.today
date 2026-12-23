@@ -1,12 +1,8 @@
+import {element as node} from './dom.js';
+import {viewHref} from './routes.js';
 import {t,formatTime} from './shell.js';
 import maps from './map-paths.js';
 
-function node(tag,text,className) {
-  const value=document.createElement(tag);
-  if (text!=null) value.textContent=text;
-  if (className) value.className=className;
-  return value;
-}
 const unknown=()=>t('scoreUnknown');
 
 function rows(items) {
@@ -109,7 +105,7 @@ function registration(payload) {
 const rpkiLabels={valid:'rpkiValid',invalid_asn:'rpkiAsn',invalid_length:'rpkiLength',invalid:'rpkiInvalid',unknown:'rpkiUnknown',not_found:'rpkiUnknown'};
 function asnLink(asn) {
   const link=node('a','AS'+asn,'registry-asn');
-  link.href='#tools/bgp?target=AS'+encodeURIComponent(asn);
+  link.href=viewHref('tools/bgp',{target:'AS'+asn});
   return link;
 }
 function lines(entries,makeLine) {
@@ -175,7 +171,7 @@ function pathGraph(samples) {
     graph.append(svg('path',{d:`M${ax},${ay}C${mid},${ay} ${mid},${by} ${bx},${by}`,class:'bgp-edge'}));
   }
   for (const [asn,[x,y]] of place) {
-    const link=svg('a',{href:'#tools/bgp?target=AS'+asn,class:'bgp-node','data-origin':String(distance.get(asn)===0)});
+    const link=svg('a',{href:viewHref('tools/bgp',{target:'AS'+asn}),class:'bgp-node','data-origin':String(distance.get(asn)===0)});
     const label=svg('text',{x:x+w/2,y:y+h/2+4,'text-anchor':'middle'});
     label.textContent='AS'+asn;
     link.append(svg('rect',{x,y,width:w,height:h,rx:7}),label);

@@ -1,6 +1,7 @@
 import {address} from '../public/ip-address.js';
 import {maxPortsPerScan,portGroups,portScanId} from '../public/port-groups.js';
 import {globalpingFetch,measurementTarget} from './globalping.mjs';
+import {readJsonBody} from './request-body.mjs';
 
 const ttl=86400;
 const endpoint='scan:v1:';
@@ -72,20 +73,7 @@ export async function portScan(request,env,id) {
     }
     if (request.headers.get('sec-fetch-site')==='cross-site' ||
       request.headers.has('origin') && request.headers.get('origin')!==new URL(request.url).origin) return reject('probeInvalid',403);
-    if (request.headers.get('content-type')?.split(';')[0]!=='application/json' || !request.body) return reject('probeInvalid',400);
-    const reader=request.body.getReader();
-    const bytes=new Uint8Array(512);
-    let length=0;
-    for (;;) {
-      const {value,done}=await reader.read();
-      if (done) break;
-      if (length+value.length>bytes.length) {await reader.cancel();return reject('probeInvalid',400);}
-      bytes.set(value,length);
-      length+=value.length;
-    }
-    let input;
-    try {input=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,length)));}
-    catch {return reject('probeInvalid',400);}
+    const input=await readJsonBody(request,512);
     const group=input?.group;
     const target=measurementTarget(input?.target);
     const ports=Object.hasOwn(portGroups,group)?portGroups[group]:null;

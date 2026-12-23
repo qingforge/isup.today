@@ -1,13 +1,14 @@
+import {byId as $,element as node} from './dom.js';
 import {cloudName,regionName,subRegionParent,subRegionsOf} from './registry.js';
 import {incidentPath} from './incident-path.js';
 import {formatTime,isFollowed,t,timeZonePreference,toggleFollow} from './shell.js';
-import {route} from './routes.js';
+import {route,viewHref} from './routes.js';
+import {onRoute} from './navigation.js';
 import {calendarDays,eventSubregions,regionalEvent,regionalMetrics,regionIds} from './region-history.js';
 import {vendors,watchRegions} from './watch-targets.js';
 import {vendorColors,regionColors} from './incident-trends.js';
 import {areas} from './region-classification.js';
 
-const $=id=>document.getElementById(id);
 const day=86400000;
 let region;
 // A sub-region of `region` (public/registry.js subRegions) narrowing the page, or null for the whole region.
@@ -18,12 +19,6 @@ let state='waiting';
 let lastRequest=0;
 let controller;
 
-function node(tag,content,className) {
-  const el=document.createElement(tag);
-  if (content!==null && content!==undefined) el.textContent=content;
-  if (className) el.className=className;
-  return el;
-}
 function label(id) {
   if (subRegionParent(id)) return regionName(id,document.documentElement.lang);
   return t(watchRegions[id]?.[0] || (id==='global'?'regionGlobalOnly':'regionUnspecified'));
@@ -105,7 +100,7 @@ function trendTable(rows,days) {
     name.scope='row';
     name.setAttribute('role','rowheader');
     const link=node('a',vendorName(vendor),'region-vendor-link');
-    link.href='#incidents?'+new URLSearchParams({vendor,region});
+    link.href=viewHref('incidents',{vendor,region});
     link.dataset.vendor=vendor;
     link.style.setProperty('--vendor-color',vendorColors[vendor]);
     name.append(link);
@@ -171,26 +166,26 @@ function render() {
   title.style.setProperty('--region-color',regionColors[region]);
   document.title=title.textContent+' · isup.today';
   const tabs=$('regionDetailTabs');
-  const focused=tabs.contains(document.activeElement)?document.activeElement.hash:null;
+  const focused=tabs.contains(document.activeElement)?document.activeElement.getAttribute('href'):null;
   tabs.replaceChildren(...regionIds.map(id=>{
     const link=node('a',label(id),'service-pill');
-    link.href='#region/'+id;
+    link.href=viewHref('region/'+id);
     if (region===id) link.setAttribute('aria-current','page');
     return link;
   }));
-  if (focused) [...tabs.children].find(link=>link.hash===focused)?.focus({preventScroll:true});
+  if (focused) [...tabs.children].find(link=>link.getAttribute('href')===focused)?.focus({preventScroll:true});
   // Sub-regions: the whole region first, then each part (mainland China, East Asia…).
   const subTabs=$('regionSubTabs');
   const parts=subRegionsOf(region);
   subTabs.hidden=!parts.length;
-  const subFocused=subTabs.contains(document.activeElement)?document.activeElement.hash:null;
+  const subFocused=subTabs.contains(document.activeElement)?document.activeElement.getAttribute('href'):null;
   subTabs.replaceChildren(...[null,...parts.map(part=>part.id)].map(id=>{
     const link=node('a',id?label(id):t('regionWhole'),'service-pill');
-    link.href='#region/'+region+(id?'/'+id:'');
+    link.href=viewHref('region/'+region+(id?'/'+id:''));
     if (sub===id) link.setAttribute('aria-current','page');
     return link;
   }));
-  if (subFocused) [...subTabs.children].find(link=>link.hash===subFocused)?.focus({preventScroll:true});
+  if (subFocused) [...subTabs.children].find(link=>link.getAttribute('href')===subFocused)?.focus({preventScroll:true});
   const follow=$('regionFollow');
   const key='region:'+region;
   const starred=isFollowed(key);
@@ -199,7 +194,7 @@ function render() {
   follow.textContent=(starred?'★ ':'☆ ')+t(starred?'following':'follow');
   follow.setAttribute('aria-pressed',String(starred));
   follow.onclick=()=>toggleFollow(key);
-  $('regionEvents').href='#incidents?region='+region;
+  $('regionEvents').href=viewHref('incidents',{region});
   const now=Date.now();
   const days=calendarDays(now,timeZonePreference()==='UTC');
   let unplaced=0;
@@ -273,8 +268,7 @@ function navigate() {
   render();
   void refresh();
 }
-window.addEventListener('hashchange',navigate);
-window.addEventListener('popstate',navigate);
+onRoute(navigate);
 window.addEventListener('offline',()=>{
   controller?.abort();
   controller=null;
@@ -289,5 +283,7 @@ document.addEventListener('isup-cloud-data',event=>{
   current=new Map(event.detail.map(source=>[source.id,source]));
   render();
 });
+// dashboard.js announced the sources before this section was loaded; ask it to repeat them.
+document.dispatchEvent(new CustomEvent('isup-cloud-data-request'));
 setInterval(refresh,60000);
 navigate();

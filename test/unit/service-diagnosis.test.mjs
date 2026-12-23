@@ -43,6 +43,9 @@ test('a region where every answer was HTTP 403 is reported as forbidden, not as 
   const overview = reachOverview(entry);
   assert.deepEqual(overview.forbidden,['cn']);
   assert.deepEqual(overview.blocked,[]);
+  // "Reachable everywhere" next to "HTTP 403 from mainland China" would contradict itself.
+  assert.equal(overview.state,'refused');
+  assert.equal(reachOverview(reachEntry({na:region('blocked',0,2),cn:region('reachable',2,2,{forbidden:true})})).state,'mixed');
   const [,,reach] = diagnosisRows({profile:claude,source,status:source,reach:new Map([['anthropic',entry]])});
   assert.deepEqual(reach.targets[0].overview.forbidden,['cn']);
 });

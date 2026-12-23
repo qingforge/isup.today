@@ -1,3 +1,4 @@
+import {byId as $,element as node} from './dom.js';
 import {t} from './shell.js';
 
 const domains = ['google.com','youtube.com','x.com','claude.ai','chatgpt.com','github.com','baidu.com'];
@@ -6,7 +7,6 @@ const resolvers = [
   {name:'Google · 8.8.8.8',endpoint:'https://dns.google/resolve',alternate:'https://8.8.8.8/resolve',doc:'https://developers.google.com/speed/public-dns/docs/doh/json'},
   {name:'AliDNS · 223.5.5.5',endpoint:'https://dns.alidns.com/resolve',doc:'https://www.alidns.com/'},
 ];
-const $ = id=>document.getElementById(id);
 const dnsName = name=>typeof name==='string'?name.toLowerCase().replace(/\.$/,''):'';
 const rcodes={0:'NOERROR',1:'FORMERR',2:'SERVFAIL',3:'NXDOMAIN',4:'NOTIMP',5:'REFUSED'};
 const unavailable=(reason,details={})=>({state:'unavailable',addresses:[],reason,...details});
@@ -91,12 +91,6 @@ async function pooled(tasks,limit) {
     for (let index;(index=next++)<tasks.length;) results[index]=await tasks[index]();
   }));
   return results;
-}
-function node(tag,value,cls) {
-  const el=document.createElement(tag);
-  if (value!=null) el.textContent=value;
-  if (cls) el.className=cls;
-  return el;
 }
 
 export function mountDnsComparison({normalize,isPublic,lookupOrigins}) {

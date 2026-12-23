@@ -18,15 +18,19 @@ test('a hot API is computed once per ttl and then served from the data centre ca
     const waits = [];
     const context = {waitUntil: promise => waits.push(promise)};
     const compute = async () => { computed++; return Response.json({n: computed}, {headers: {'Cache-Control': 'public, max-age=30'}}); };
-    const call = url => edgeCached(new Request(url), context, {ttl: 30000, compute});
+    const call = url => edgeCached(new Request(url), context, {ttl: 30000, params: ['region'], compute});
     const first = await call('https://isup.today/api/ai-status');
     await Promise.all(waits);
     assert.equal(first.headers.get('X-Isup-Cache'), 'miss');
     const second = await call('https://isup.today/api/ai-status');
     assert.deepEqual([await second.json(), second.headers.get('X-Isup-Cache'), second.headers.get('X-Isup-Cached-At')], [{n: 1}, 'hit', null]);
     assert.equal(second.headers.get('Cache-Control'), 'max-age=30');
-    // A different query is a different response.
+    // A parameter the answer depends on is a different response; any other parameter is not.
     await call('https://isup.today/api/region-history?region=eu');
+    assert.equal(computed, 2);
+    await Promise.all(waits);
+    await call('https://isup.today/api/region-history?region=eu&a=1');
+    await call('https://isup.today/api/region-history?b=2&region=eu');
     assert.equal(computed, 2);
     // Errors are never cached.
     let failing = 0;

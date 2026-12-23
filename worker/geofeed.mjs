@@ -6,12 +6,11 @@
 // RDAP server, walking up to covering networks, and only accept feed entries inside the range of the registry object
 // that referenced the feed, so a feed cannot claim someone else's addresses (RFC 9092 section 5).
 import {address,ipBits,publicAddress} from '../public/ip-address.js';
-import {cidrRange,fetchRdapJson,rdapBaseFor,recordRange,registryHosts,upLink} from './rdap-ip.mjs';
+import {cidrRange,failureReason,fetchRdapJson,rdapBaseFor,recordRange,registryHosts,upLink} from './rdap-ip.mjs';
 
 export {cidrRange,recordRange,upLink};
 const maxHops=3;
 const maxFeedBytes=24*1024*1024;
-const resultSeconds=6*3600;
 const headers={'X-Content-Type-Options':'nosniff'};
 
 // ---- pure helpers (unit tested) ----
@@ -117,10 +116,11 @@ async function feedResult(ip,feed,scope,network,signal) {
   }
 }
 
+// Not cached: the URL names the address.
 export async function ripestatLookup(ip,signal) {
   const response=await fetch('https://stat.ripe.net/data/whois/data.json?'+new URLSearchParams({resource:ip}),
-    {headers:{Accept:'application/json'},signal,cf:{cacheEverything:true,cacheTtlByStatus:{'200-299':3600,'400-599':0}}});
-  if (!response.ok) throw Object.assign(Error('HTTP '+response.status),{status:response.status,url:response.url});
+    {headers:{Accept:'application/json'},signal});
+  if (!response.ok) throw Object.assign(Error('HTTP '+response.status),{status:response.status,host:'stat.ripe.net'});
   const data=await response.json();
   const found=whoisGeofeed(data?.data?.records);
   if (!found) return {status:'none'};
@@ -159,7 +159,7 @@ async function lookup(ip,signal) {
     return await rdapLookup(ip,signal);
   } catch (error) {
     // RDAP servers are sometimes unreachable from Cloudflare (HTTP 520/525); RIPEstat carries the same records.
-    console.warn('RDAP unavailable, using RIPEstat whois',error.message);
+    console.warn('RDAP unavailable, using RIPEstat whois',failureReason(error));
     return ripestatLookup(ip,signal);
   }
 }
@@ -171,7 +171,7 @@ async function rdapLookup(ip,signal) {
     if (!registryHosts.has(new URL(url).hostname)) break;
     let record;
     try {
-      record=await fetchRdapJson(url,signal);
+      record=await fetchRdapJson(url,signal,{shared:hop>0});
     } catch (error) {
       // The address's own record is required; a covering network that cannot be read only ends the search.
       if (hop===0) throw error;
@@ -186,26 +186,20 @@ async function rdapLookup(ip,signal) {
   return {status:'none'};
 }
 
+// The address is neither logged nor cached here (only the visitor's own browser keeps the answer); the operators' feeds,
+// which name no visitor's address, stay in the edge cache for a day.
 export async function geofeedLookup(request) {
   if (request.method!=='GET') return new Response(null,{status:405,headers:{...headers,Allow:'GET'}});
   const url=new URL(request.url);
   const ip=address(url.searchParams.get('ip') || '');
   if (!ip || !publicAddress(ip)) return Response.json({error:'Invalid public IP address'},{status:400,headers:{...headers,'Cache-Control':'no-store'}});
-  const cache=globalThis.caches?.default;
-  const key=new Request(new URL('/api/geofeed-cache/v1/'+encodeURIComponent(ip),url.origin));
-  try {
-    const hit=await cache?.match(key);
-    if (hit) return new Response(hit.body,{headers:{...headers,'Content-Type':'application/json','Cache-Control':'public, max-age=600'}});
-  } catch { /* A cache outage only costs latency. */ }
   let body;
   try {
     body={ip,...await lookup(ip,AbortSignal.any([request.signal,AbortSignal.timeout(20000)])),checkedAt:new Date().toISOString()};
   } catch (error) {
-    console.warn('Geofeed lookup unavailable',error.message,error.url || '');
-    const detail=error.status?'HTTP '+error.status+(error.url?' from '+new URL(error.url).hostname:''):error.name || 'Error';
+    const detail=failureReason(error);
+    console.warn('Geofeed lookup unavailable',detail);
     return Response.json({ip,status:'unavailable',detail},{status:502,headers:{...headers,'Cache-Control':'no-store'}});
   }
-  const response=Response.json(body,{headers:{...headers,'Cache-Control':'public, max-age=600'}});
-  try { await cache?.put(key,Response.json(body,{headers:{'Cache-Control':'max-age='+resultSeconds}})); } catch {}
-  return response;
+  return Response.json(body,{headers:{...headers,'Cache-Control':'private, max-age=600'}});
 }

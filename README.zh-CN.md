@@ -113,7 +113,7 @@ npm run dev                # http://localhost:8787
 |---|---|
 | `npm run lint` | 🔍 ESLint（只检查正确性，不强制格式） |
 | `npm run check:assets` | 🧩 校验模块导入、Service Worker 预缓存清单和按内容哈希生成的缓存名、`modulepreload` 标签，以及每种语言的文案键是否与英文一致 |
-| `npm run check:assets -- --fix` | ♻️ 改动 `public/` 后重新生成缓存名和 `modulepreload` 标签 |
+| `npm run check:assets -- --fix` | ♻️ 改动 `public/` 后重新生成缓存名、`modulepreload` 标签和各页面的模块清单 |
 | `npm test` | 🧪 `node:test` 单元测试（`test/unit/`） |
 | `npm run test:e2e` | 🎭 Playwright 端到端测试，覆盖桌面和手机。会自动启动 `wrangler dev`；状态接口使用 `test/fixtures/` 中的生产快照，浏览器时钟固定在快照时间 |
 | `npm run check` | ✅ lint、资源校验、单元测试，CI 和 `npm run deploy` 都会先执行 |

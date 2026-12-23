@@ -1,11 +1,12 @@
-import {route} from './routes.js';
+import {byId as $,element as node} from './dom.js';
+import {route,viewHref} from './routes.js';
+import {onRoute} from './navigation.js';
 import {regionalEvent,regionIds} from './region-history.js';
 import {t,formatTime,timeZonePreference} from './shell.js';
 import {cloudName} from './registry.js';
 // Providers that publish maintenance windows (worker/maintenance.mjs).
 const maintenanceProviders=new Set(['cloudflare','alibaba']);
 
-const $ = id=>document.getElementById(id);
 const dayMs = 86400000;
 const regions = {na:'northAmerica',sa:'southAmerica',eu:'europe',mea:'mea',asia:'asia',oc:'oceania',global:'worldwide',unspecified:'noLocation'};
 let sources=new Map();
@@ -13,12 +14,6 @@ let focusRequested;
 let request;
 let lastRequest = 0;
 
-function node(tag,text,className) {
-  const value = document.createElement(tag);
-  if (text) value.textContent = text;
-  if (className) value.className = className;
-  return value;
-}
 
 function daysFrom(now) {
   const timeZone = timeZonePreference();
@@ -53,7 +48,7 @@ function maintLink({day,region,event} = {}) {
   if (day) params.set('day',day);
   if (region) params.set('region',region);
   if (event) params.set('event',event);
-  return '#maint' + (params.size ? '?' + params : '');
+  return viewHref('maint',params);
 }
 const longWindowMinutes=3*1440;
 function durationMinutes(event) {
@@ -219,7 +214,7 @@ function render() {
   $('maintListTitle').textContent = [t('maintAll'),...filters].join(' · ');
   $('maintSort').hidden = Boolean(filters.length);
   $('maintClearDay').hidden = !filters.length;
-  $('maintClearDay').href = '#maint';
+  $('maintClearDay').href = viewHref('maint');
   const visible = matching.filter(item=>!selectedDay || item.days.includes(selectedDay));
   const list = $('maintList');
   const opened = new Set([...list.querySelectorAll('.maint-row:has(details[open])')].map(item=>item.id));
@@ -307,7 +302,7 @@ $('copyMaintenanceCalendar').addEventListener('click',async ()=>{
   }
 });
 $('maintenanceWatch').addEventListener('click',()=>subscribeDialog.close());
-window.addEventListener('hashchange',()=>{
+onRoute(()=>{
   if (subscribeDialog.open) subscribeDialog.close();
   updateRoute();
 });

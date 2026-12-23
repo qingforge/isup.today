@@ -1,9 +1,12 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {sectionPreloads} from '../../worker/pages.mjs';
+import {sectionModules} from '../../public/section-modules.js';
 
 // routes.js reads window.location; give it a minimal stand-in.
 globalThis.location = new URL('https://isup.today/');
-const {route} = await import('../../public/routes.js');
+const {canonicalHref, route, sectionsOf, viewHref} = await import('../../public/routes.js');
 const at = href => { globalThis.location = new URL(href, 'https://isup.today'); return route(); };
 
 test('path and hash routes map to views', () => {
@@ -32,4 +35,51 @@ test('incident permalinks select the event', () => {
 
 test('unknown paths render the not-found view instead of the homepage', () => {
   assert.deepEqual(at('/does/not/exist').parts, ['notfound']);
+});
+
+test('viewHref and route are each other\'s inverse', () => {
+  for (const [view, params, address] of [
+    ['cloud', {region: 'asia'}, '/?region=asia'], ['incidents', {vendor: 'aws', scope: 'active'}, '/status/incidents?vendor=aws&scope=active'],
+    ['maint', {}, '/status/maintenance'], ['services', {provider: 'npm'}, '/status/services?provider=npm'], ['region/asia/cn', {}, '/status/region/asia/cn'],
+    ['network/claude', {}, '/check/claude'], ['split/major', {}, '/check/split/major'], ['watch', {tab: 'badge'}, '/watch?tab=badge'],
+    ['about/api', {}, '/about/api'], ['mine/dir', {q: '8.8.8.8'}, '/me/dir#q=8.8.8.8'], ['tools/bgp', {target: '1.1.1.0/24'}, '/tools/bgp#target=1.1.1.0%2F24'],
+  ]) {
+    assert.equal(viewHref(view, params), address);
+    const {parts, params: read} = at(address);
+    assert.deepEqual([parts.join('/'), Object.fromEntries(read)], [view, params], address);
+    assert.equal(canonicalHref(), null, address);
+  }
+  assert.equal(viewHref('mine/exit'), '/me');
+});
+
+test('older addresses move to the current form, and an address being checked leaves the query', () => {
+  const modern = href => { at(href); return canonicalHref(); };
+  assert.equal(modern('/#incidents?vendor=aws'), '/status/incidents?vendor=aws');
+  assert.equal(modern('/check#split/major'), '/check/split/major');
+  assert.equal(modern('/#tools/ping?target=isup.today'), '/tools/gping#target=isup.today');
+  assert.equal(modern('/#ai?provider=openai'), '/status/services?provider=openai');
+  assert.equal(modern('/#network/rules'), '/check');
+  // Reloading "/tools/ip?target=…" would send the address to the server again; the fragment never leaves the browser.
+  assert.equal(modern('/tools/ip?target=8.8.8.8&lang=en'), '/tools/ip#target=8.8.8.8');
+  for (const href of ['/', '/tools/ip', '/tools/ip?lang=en', '/status/ai', '/#', '/status/incidents?vendor=aws', '/observe']) assert.equal(modern(href), null, href);
+});
+
+test('every page announces exactly the modules it needs beyond the shared ones', () => {
+  const at = path => sectionPreloads(new URL('https://isup.today' + path));
+  assert.equal(at('/watch'), '');
+  assert.match(at('/'), /href="\/provider-votes\.js"/);
+  assert.doesNotMatch(at('/'), /check\.js|toolbox\.js/);
+  assert.match(at('/tools/dns'), /href="\/toolbox\.js"/);
+  assert.doesNotMatch(at('/tools/dns'), /\/check\.js/);
+  assert.match(at('/check/claude'), /href="\/check\.js"/);
+  assert.equal(at('/me/speed').split('/ip-address.js').length, 2, 'a module two sections share is announced once');
+});
+test('the browser can load every section a page names', () => {
+  const loader = readFileSync(new URL('../../public/sections.js', import.meta.url), 'utf8');
+  const loadable = [...loader.matchAll(/'([\w-]+\.js)': \(\) => import\('\.\/\1'\)/g)].map(match => match[1]);
+  assert.deepEqual(loadable.sort(), Object.keys(sectionModules).sort());
+  for (const page of [['cloud'], ['region'], ['network'], ['split'], ['mine'], ['mine', 'speed'], ['tools']]) {
+    assert.ok(sectionsOf(page).length);
+    for (const section of sectionsOf(page)) assert.ok(loadable.includes(section), section);
+  }
 });

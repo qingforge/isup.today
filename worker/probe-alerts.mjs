@@ -13,11 +13,6 @@ const parse = value=>{
   try { return JSON.parse(value) || []; } catch { return []; }
 };
 const iso = seconds=>new Date(seconds * 1000).toISOString();
-const page = href=>{
-  const [hash,query] = href.slice(1).split('?');
-  // Site-relative: worker/alert-delivery.mjs resolves it against the deployment's origin.
-  return '/status/' + hash + (query ? '?' + query : '');
-};
 
 // The last run of at least `minimum` consecutive bad entries: its first and last index, and whether it is still on.
 export function lastEpisode(entries,bad,minimum=2) {
@@ -47,7 +42,9 @@ export function probeAlertSource(rows) {
       id:'probe:' + row.id + ':' + history[episode.start][0],ai:row.id,kind:'incident',active:episode.active,
       ...localized('alertProbeUnreachable',{service:service.name}),
       startedAt:started,updatedAt:started,...(episode.active ? {} : {endedAt:iso(history[episode.end + 1][0])}),
-      summary:'',services:[],regions:[],locations:[],url:page(serviceHref(row.id)),
+      summary:'',services:[],regions:[],locations:[],
+      // Site-relative: alert-delivery.mjs and public-status.mjs resolve it against the deployment's origin.
+      url:serviceHref(row.id),
     });
   }
   return {availability:'fresh',incidents};

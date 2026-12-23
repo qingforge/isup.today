@@ -1,15 +1,10 @@
+import {element as node} from './dom.js';
 import {t,formatTime} from './shell.js';
 
 // Facts about one address, grouped for display: routing, location, registration and host. Built from the site's IP
 // database record (POST /api/ip/bulk or GET /api/ip/{ip}) with the registry, reverse DNS and geofeed answers the
 // caller already has. Each row is [label, value, detail, source]; the source is shown as a short tag whose title
 // names the full provenance, so rows stay one line of fact and one line of context.
-function node(tag,text,className) {
-  const element=document.createElement(tag);
-  if (text!=null) element.textContent=text;
-  if (className) element.className=className;
-  return element;
-}
 
 const ipdbRouting='isup.today IPDB · RIS / RouteViews · rpki-client';
 const geoSourceNames={dbip:'DB-IP',ip2location:'IP2Location LITE',ipinfo:'IPinfo Lite',registry:'RIR',cloud:'Cloudflare',globalping:'Globalping'};
@@ -170,4 +165,22 @@ export function listChips(lists) {
     box.append(chip);
   }
   return box;
+}
+
+// The unprocessed answers behind the facts, folded.
+const factSource={
+  routing:'RIPEstat · Network Info',operator:'RIPEstat · AS Overview',
+  whois:'RIPEstat · Whois',rdap:'RDAP',geo:'RIPEstat · MaxMind GeoLite',reverse:'Cloudflare DNS · PTR',
+  type:'ip-api.dev',ipdb:'isup.today IPDB',
+};
+
+export function rawIpResponses(responses) {
+  const entries=Object.entries(responses).filter(([,value])=>value!=null);
+  if (!entries.length) return null;
+  const panel=node('details',null,'registry-details ip-raw');
+  panel.append(node('summary',t('ipRawResponses')));
+  for (const [id,value] of entries) {
+    panel.append(node('h4',factSource[id]),node('pre',JSON.stringify(value,null,2)));
+  }
+  return panel;
 }

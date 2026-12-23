@@ -1,4 +1,5 @@
 import {httpTarget} from '../public/http-target.js';
+import {readJsonBody} from './request-body.mjs';
 
 const api='https://api.globalping.io/v1/measurements';
 const areas={
@@ -123,24 +124,9 @@ export async function runGlobalping(request,env,id) {
     } else {
       if (!(await env.PROBE_CREATE.limit({key})).success) return reply({error:'probeQuota'},429,{'Retry-After':'60'});
       if (request.headers.get('sec-fetch-site')==='cross-site') return reply({error:'probeInvalid'},403);
-      if (request.headers.get('content-type')?.split(';')[0]!=='application/json' ||
-        Number(request.headers.get('content-length'))>2048) return reply({error:'probeInvalid'},400);
-      const reader=request.body?.getReader();
-      if (!reader) return reply({error:'probeInvalid'},400);
-      const decoder=new TextDecoder();
-      let count=0, raw='';
-      for (;;) {
-        const {done,value}=await reader.read();
-        if (done) break;
-        count+=value.byteLength;
-        if (count>2048) {
-          await reader.cancel();
-          return reply({error:'probeInvalid'},400);
-        }
-        raw+=decoder.decode(value,{stream:true});
-      }
+      const input=await readJsonBody(request,2048);
       // eslint-disable-next-line no-restricted-syntax -- measurements default to a probe on the visitor's continent; this picks where to measure from, not a language or view.
-      try { body=measurementBody(JSON.parse(raw+decoder.decode()),request.cf?.continent); } catch {}
+      try { body=measurementBody(input,request.cf?.continent); } catch {}
       if (!body) return reply({error:'probeInvalid'},400);
     }
     return await globalpingFetch(body,id,request.signal);

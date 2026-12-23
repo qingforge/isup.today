@@ -14,3 +14,14 @@ export function isChronic(event, now = Date.now()) {
 export function isAcute(event, now = Date.now()) {
   return Boolean(event?.active) && event.kind === 'incident' && !isChronic(event, now);
 }
+
+// What a cloud's official feed says right now, in one word. A long-running incident is still an incident: it must never
+// read as maintenance. `events` are the feed's events in the region shown; `region` is set when one is selected.
+export function officialState(source, events, {region = null, now = Date.now()} = {}) {
+  if (!source || source.availability === 'unavailable') return 'unavailable';
+  if (source.availability === 'stale') return 'stale';
+  if (events.some(event => isAcute(event, now))) return 'incident';
+  if (region && source.incidents.some(event => isAcute(event, now) && event.unspecified)) return 'unlocated';
+  if (events.some(event => isChronic(event, now))) return 'longRunning';
+  return events.some(event => event.active) ? 'maintenance' : 'none';
+}

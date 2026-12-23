@@ -24,9 +24,9 @@ test('every catalogued service has an adapter, a known category and an https sta
 
 test('existing watch ids keep working and point to the page that shows them', () => {
   for (const id of ['anthropic', 'openai', 'google', 'github', 'deepseek', 'bedrock']) assert.ok(targetForKey('ai:' + id), id);
-  assert.equal(serviceHref('openai'), '#services?provider=openai');
-  assert.equal(serviceHref('github'), '#services?provider=github');
-  assert.equal(targetForKey('ai:npm').href, '#services?provider=npm');
+  assert.equal(serviceHref('openai'), '/status/services?provider=openai');
+  assert.equal(serviceHref('github'), '/status/services?provider=github');
+  assert.equal(targetForKey('ai:npm').href, '/status/services?provider=npm');
 });
 
 test('small Statuspage pages list components; large ones collapse to groups with the worst member status', () => {

@@ -6,7 +6,8 @@
 // Uint8Array only, so the isolate never holds parsed copies of the data (Workers isolates have 128 MB).
 import {address,ipBits,publicAddress} from '../public/ip-address.js';
 import {asnInfo,blockLocation,findRoute,inflateRaw,lookup,lookupIds,parseIndex,prefixKey,routeRecord,routingInfo} from './ipdb-format.mjs';
-import {summarizeNetwork,walkUp} from './rdap-ip.mjs';
+import {failureReason,summarizeNetwork,walkUp} from './rdap-ip.mjs';
+import {readJsonBody} from './request-body.mjs';
 
 const MANIFEST_KEY='ipdb/manifest.json';
 const MANIFEST_MS=5*60*1000;
@@ -225,7 +226,7 @@ async function liveRegistration(ip,origin,signal) {
     for await (const {url,record} of walkUp(ip,signal,{maxHops:0})) result=summarizeNetwork(record,url);
   } catch (error) {
     // RDAP servers are sometimes unreachable from Cloudflare (HTTP 520/525); RIPEstat carries the same records.
-    console.warn('RDAP unavailable, using RIPEstat whois',error.message);
+    console.warn('RDAP unavailable, using RIPEstat whois',failureReason(error));
     result=await ripestatRegistration(ip,signal);
   }
   if (result) {
@@ -255,7 +256,7 @@ export function whoisRegistration(records) {
 }
 async function ripestatRegistration(ip,signal) {
   const response=await fetch('https://stat.ripe.net/data/whois/data.json?'+new URLSearchParams({resource:ip}),
-    {headers:{Accept:'application/json'},signal,cf:{cacheEverything:true,cacheTtlByStatus:{'200-299':3600,'400-599':0}}});
+    {headers:{Accept:'application/json'},signal}); // Not cached: the URL names the address.
   if (!response.ok) throw Object.assign(Error('HTTP '+response.status),{status:response.status});
   return whoisRegistration((await response.json())?.data?.records);
 }
@@ -292,7 +293,7 @@ export async function ipLookup(request,env,context) {
       body.live={registration:null,error:'registryUnavailable'};
     }
   }
-  return Response.json(body,{headers:{...headers,...blockHeader(state),'Cache-Control':'public, max-age='+(live?600:3600)}});
+  return Response.json(body,{headers:{...headers,...blockHeader(state),'Cache-Control':'private, max-age='+(live?600:3600)}});
 }
 
 export async function ipBulk(request,env,context) {
@@ -300,12 +301,7 @@ export async function ipBulk(request,env,context) {
   if (env.IP_BULK && !(await env.IP_BULK.limit({key:clientKey(request)})).success) {
     return Response.json({error:'ipRateLimit'},{status:429,headers:{...noStore,'Retry-After':'60'}});
   }
-  let ips;
-  try {
-    const text=await request.text();
-    if (text.length>4096) throw Error('Too large');
-    ips=JSON.parse(text)?.ips;
-  } catch {}
+  const ips=(await readJsonBody(request,4096,{anyType:true}))?.ips;
   if (!Array.isArray(ips) || !ips.length || ips.length>BULK_MAX || !ips.every(item=>typeof item==='string')) {
     return Response.json({error:'ipBulkInvalid',max:BULK_MAX},{status:400,headers:noStore});
   }

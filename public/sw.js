@@ -1,10 +1,12 @@
-const shellCache = 'isup-shell-b27e92fe4e7a';
+const shellCache = 'isup-shell-7496ac84f0c5';
 const statusCache = 'isup-public-status-v1';
 const statusPath = '/api/status';
 const shell = [
   '/', '/manifest.webmanifest',
   '/style.css', '/dashboard.css', '/network.css', '/workspace.css', '/console.css', '/theme.css',
-  '/app.js', '/atlas.js', '/catalog.js', '/console-state.js', '/routes.js', '/shell.js',
+  '/check.js', '/check-state.js', '/service-assessment.js', '/mine.js', '/self-probes.js', '/manual-check.js', '/echo.js', '/ip-lookup.js', '/ip-details.js',
+  '/dom.js', '/labels.js', '/fact-list.js', '/sections.js', '/section-modules.js',
+  '/atlas.js', '/catalog.js', '/console-state.js', '/routes.js', '/navigation.js', '/shell.js',
   '/dashboard.js', '/map-paths.js', '/about.js', '/ai-status.js', '/maintenance.js', '/watch.js', '/watch-targets.js', '/watch-alerts.js', '/split.js',
   '/sharing.js', '/share-model.js', '/service-profiles.js', '/service-catalog.js', '/service-diagnosis.js', '/registry.js', '/translate.js',
   '/observe.js',
@@ -70,7 +72,7 @@ self.addEventListener('fetch',event=>{
 function alertUrl(input) {
   try {
     const url=new URL(input,self.location.origin);
-    const paths=['/status/incidents','/status/ai','/status/observe'];
+    const paths=['/status/incidents','/status/services','/status/ai','/status/observe'];
     if (url.origin===self.location.origin && paths.includes(url.pathname)) return url.href;
   } catch {}
   return new URL('/watch',self.location.origin).href;

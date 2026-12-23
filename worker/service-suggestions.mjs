@@ -1,22 +1,9 @@
+import {readJsonBody} from './request-body.mjs';
+
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 const invalid=()=>Response.json({error:'requestServiceInvalid'},{status:400,headers});
 
-async function readSuggestion(body) {
-  const reader=body.getReader();
-  const decoder=new TextDecoder();
-  let raw='', size=0;
-  for (;;) {
-    const {value,done}=await reader.read();
-    if (done) break;
-    size+=value.byteLength;
-    if (size>4096) {
-      await reader.cancel();
-      return null;
-    }
-    raw+=decoder.decode(value,{stream:true});
-  }
-
-  const input=JSON.parse(raw+decoder.decode());
+function suggestion(input) {
   if (!input || !['id','name','url','notes','email'].every(key=>typeof input[key]==='string')) return null;
   const id=input.id;
   const name=input.name.trim(), notes=input.notes.trim(), email=input.email.trim();
@@ -34,14 +21,14 @@ export async function serviceSuggestion(request,env) {
   if (request.headers.get('sec-fetch-site')==='cross-site' || origin && origin!==new URL(request.url).origin) {
     return new Response(null,{status:403,headers});
   }
-  if (request.headers.get('Content-Type')?.split(';')[0]!=='application/json' ||
-      Number(request.headers.get('Content-Length'))>4096 || !request.body) return invalid();
   try {
     const key=request.headers.get('cf-connecting-ip') || 'local';
     if (!(await env.SERVICE_SUGGEST_WRITE.limit({key})).success) {
       return Response.json({error:'requestServiceLimited'},{status:429,headers});
     }
-    const item=await readSuggestion(request.body).catch(()=>null);
+    let item=null;
+    const input=await readJsonBody(request,4096);
+    try { item=suggestion(input); } catch { /* The address is not a URL. */ }
     if (!item) return invalid();
     await env.OBSERVATIONS.prepare(
       'INSERT INTO service_suggestions (id,name,url,notes,email,created_at) VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',

@@ -1,5 +1,7 @@
+import {byId as $,element as node} from './dom.js';
 import {cloudName,listSeparator,localName} from './registry.js';
-import {route} from './routes.js';
+import {route,viewHref} from './routes.js';
+import {onRoute,setAddress} from './navigation.js';
 import {incidentPath} from './incident-path.js';
 import {t,formatTime,isFollowed,toggleFollow} from './shell.js';
 import {serviceProfiles} from './service-profiles.js';
@@ -7,7 +9,6 @@ import {vendorMark} from './logos.js';
 import {probeOnlyCatalog,reachRegions,reachTargets,serviceCatalog,serviceCategories,serviceHref,serviceNames as names} from './service-catalog.js';
 import {diagnosisRows,reachOverview} from './service-diagnosis.js';
 
-const $ = id=>document.getElementById(id);
 const healthy = new Set(['none','noReports']);
 const stateKeys = {none:'aiOperational',minor:'aiMinor',major:'aiMajor',critical:'aiCritical',maintenance:'aiMaintenance',reported:'aiMinor',noReports:'aiOperational',
   operational:'aiOperational',degraded_performance:'aiMinor',partial_outage:'aiMajor',major_outage:'aiCritical',under_maintenance:'aiMaintenance'};
@@ -15,7 +16,7 @@ let sources;
 let probeOnly;
 let reach;
 let upstream;
-// This browser's checks of the open service's hosts, from app.js (`isup-browser-checks`).
+// This browser's checks of the open service's hosts, from check.js (`isup-browser-checks`).
 let browserChecks = {service:null,records:[]};
 let request;
 let lastRequest = 0;
@@ -23,12 +24,6 @@ let lastRequest = 0;
 // when a service is opened or a service check page shows its components.
 let detailed = false;
 
-function node(tag,text,className) {
-  const element = document.createElement(tag);
-  if (text) element.textContent = text;
-  if (className) element.className = className;
-  return element;
-}
 function providerText(tag,text,className) {
   const element=node(tag,text,className);
   if (text) {
@@ -86,7 +81,7 @@ function probeLine(probe) {
   return line;
 }
 const probeDown = probe=>probe?.state === 'down';
-const reachTone = {reachable:'operational',mixed:'degraded',partial:'degraded',blocked:'degraded',stale:'unknown',unknown:'unknown',waiting:'unknown'};
+const reachTone = {reachable:'operational',mixed:'degraded',partial:'degraded',blocked:'degraded',refused:'unknown',stale:'unknown',unknown:'unknown',waiting:'unknown'};
 const regionLabel = region=>t(region==='cn' ? 'reachRegion_cn' : 'navRegion_'+region);
 const listRegions = regions=>regions.map(regionLabel).join(listSeparator(document.documentElement.lang));
 function reachBadge(state) {
@@ -123,7 +118,6 @@ function reachLines(id) {
 }
 const providerName = id=>cloudName(id,document.documentElement.lang);
 const serviceName = id=>displayName(id);
-const cardHref = id=>Object.hasOwn(probeOnlyCatalog,id) ? '#services?provider='+id : serviceHref(id);
 const evidenceKey = item=>item.evidence === 'mentioned' ? 'upstreamMentioned' : item.evidence === 'upstream' ? 'upstreamBlamed' :
   item.source === 'probe' ? 'upstreamConcurrentProbe' : 'upstreamConcurrentOfficial';
 function incidentLink(cluster) {
@@ -150,7 +144,7 @@ function upstreamPanel(ids) {
     for (const item of cluster.services) {
       const entry = node('li');
       const link = node('a',serviceName(item.id));
-      link.href = cardHref(item.id);
+      link.href = serviceHref(item.id);
       entry.append(link,node('small',t(evidenceKey(item))));
       affected.append(entry);
     }
@@ -222,7 +216,7 @@ function buildCards(ids,heading='h2') {
     const links = node('div',null,'ai-links');
     for (const [slug,profile] of Object.entries(serviceProfiles).filter(([,profile])=>profile.provider===id)) {
       const link = node('a',profile.name+' →');
-      link.href = '#network/'+slug;
+      link.href = viewHref('network/'+slug);
       links.append(link);
     }
     const follow = node('button',null,'quiet-action ai-follow');
@@ -306,7 +300,7 @@ function syncUrl() {
   if (directory.problems) params.set('problems','1');
   if (directory.mine) params.set('mine','1');
   if (directory.query) params.set('q',directory.query);
-  history.replaceState(null,'','#services'+(params.size?'?'+params:''));
+  setAddress(viewHref('services',params),{replace:true});
 }
 // Compact columns for one row: independent probe and reachability by region.
 function probeCell(id) {
@@ -324,9 +318,11 @@ function reachCell(id) {
   if (!hosts.length) return cell;
   const overviews = hosts.map(([key])=>reachOverview(reach?.get(key)));
   const blocked = [...new Set(overviews.flatMap(overview=>[...overview.blocked,...overview.partial]))];
+  const refused = [...new Set(overviews.flatMap(overview=>overview.forbidden))];
   const measured = Math.max(0,...overviews.map(overview=>overview.measured.length));
   cell.title = t('reachTitle');
   if (!measured) cell.append(node('small',t('reachState_waiting')));
+  else if (!blocked.length && refused.length) cell.append(node('small',t('dirReachRefused',{regions:listRegions(refused)})));
   else if (!blocked.length) cell.append(node('small',t('dirReachAll',{n:measured})));
   else cell.append(node('small',t('dirReachLimited',{regions:listRegions(blocked)}),'dir-reach-limited'));
   return cell;
@@ -499,7 +495,7 @@ function servicesSummary() {
     const list = node('span',null,'services-issue-links');
     for (const id of issues) {
       const link = node('a',displayName(id));
-      link.href = '#services?provider='+id;
+      link.href = serviceHref(id);
       list.append(link);
     }
     summary.append(' ',list);
@@ -525,14 +521,14 @@ function homeLists() {
   const issues = ids.filter(issue).sort((a,b)=>severity(b)-severity(a));
   const rows = issues.slice(0,8).map(id=>{
     const item = node('a',null,'ai-component');
-    item.href = '#services?provider='+id;
+    item.href = serviceHref(id);
     item.append(node('span',displayName(id)),statusBadge(id));
     return item;
   });
   const clusters = upstream?.clusters || [];
   if (clusters.length) {
     const hint = node('a',null,'ai-component upstream-home');
-    hint.href = '#services';
+    hint.href = viewHref('services');
     hint.append(node('span',t('upstreamHome',{provider:clusters.map(cluster=>providerName(cluster.provider))
       .filter((name,index,all)=>all.indexOf(name)===index).join(' / '),
       services:[...new Set(clusters.flatMap(cluster=>cluster.services.map(item=>serviceName(item.id))))].join(', ')})));
@@ -544,6 +540,7 @@ function homeLists() {
   // The ongoing card counts cloud incidents; services with problems get their own line beside it.
   const line = $('serviceOutages');
   line.hidden = !sources || !issues.length;
+  if (sources || lastRequest && !request) line.parentElement.classList.remove('awaiting-services');
   line.textContent = issues.length ? t('homeServiceIssues',{n:issues.length}) : '';
 }
 // Before the first /api/ai-status answer the rows are loading, not empty.
@@ -623,7 +620,7 @@ document.addEventListener('isup-browser-checks',event=>{
   const {source,status} = officialStatus(profile);
   renderDiagnosis(service,profile,source,status);
 });
-// app.js ran first; ask it for the checks it already has.
+// check.js may have loaded first; ask it for the checks it already has.
 document.dispatchEvent(new CustomEvent('isup-browser-checks-request'));
 function render() {
   if (sources) document.dispatchEvent(new CustomEvent('isup-ai-data',{detail:[...sources.values()]}));
@@ -731,7 +728,7 @@ function renderRoute() {
   // Opening a service from a link needs its details now, not at the next minute.
   void refresh({force:Boolean(sources) && !detailed && needsDetails()});
 }
-window.addEventListener('hashchange',renderRoute);
+onRoute(renderRoute);
 document.addEventListener('isup-watch',()=>render());
 window.addEventListener('offline',()=>{
   request?.abort();
