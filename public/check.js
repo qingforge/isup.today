@@ -459,7 +459,7 @@ $('prev').onclick=()=>{hostList.page--; if(!updateDirectoryLink(false)) render()
 $('next').onclick=()=>{hostList.page++; if(!updateDirectoryLink(false)) render();};
 for (const key of ['hosts','rules']) $(key+'Tab').onclick=()=>{
   hostList.tab=key; $('search').value=''; resetList();
-  if (window.matchMedia('(max-width: 780px)').matches) $('directory').scrollIntoView({block:'start'});
+  if (window.matchMedia('(max-width:760px)').matches) $('directory').scrollIntoView({block:'start'});
 };
 
 function switchProfile(key) {

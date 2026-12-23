@@ -6,8 +6,8 @@
 //  4. every /data/*.json path written in a module exists;
 //  5. every i18n dictionary has English's keys, no key twice, plural forms its language has, and every key referenced by
 //     data-copy* attributes;
-//  6. stylesheets: design tokens are declared only in theme.css, no gradient-clipped text, and animations stop for
-//     readers who ask for reduced motion.
+//  6. stylesheets: design tokens are declared only in theme.css, text sizes and breakpoints come from the shared sets, no
+//     gradient-clipped text, and animations stop for readers who ask for reduced motion.
 import {createHash} from 'node:crypto';
 import {existsSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import {dirname, join, relative} from 'node:path';
@@ -186,6 +186,25 @@ for (const [file, text] of Object.entries(css)) {
 for (const [file, text] of Object.entries(css)) {
   // Large numbers and titles are solid colour: gradient-clipped text fails contrast checks and forced-colours modes.
   if (/background-clip\s*:\s*text/i.test(text)) errors.push(`${file}: uses background-clip:text (use a solid colour)`);
+}
+// One type scale and one set of breakpoints (theme.css), so sizes and layouts do not drift apart rule by rule.
+const breakpoints = new Set(['max-width:480px', 'max-width:640px', 'max-width:760px', 'max-width:900px', 'max-width:1080px', 'max-width:1200px',
+  'min-width:641px', 'min-width:901px', 'min-width:1081px']);
+for (const [file, text] of Object.entries(css)) {
+  for (const [, query] of text.matchAll(/@media([^{]+)\{/g)) {
+    for (const [, side, width] of query.matchAll(/(min|max)-width\s*:\s*([^)\s]+)/g)) {
+      if (!breakpoints.has(`${side}-width:${width}`)) errors.push(`${file}: @media ${side}-width:${width} is not one of the breakpoints (${[...breakpoints].join(', ')})`);
+    }
+  }
+  for (const [, selector, body] of text.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]*)\{([^{}]*)\}/g)) {
+    // Text drawn in an SVG is sized in the drawing's own units; :root sets the base the scale is relative to.
+    if (/\btext\s*$/.test(selector) || /:root/.test(selector)) continue;
+    for (const [, value] of body.matchAll(/(?:^|[;\s])font(?:-size)?\s*:([^;]+)/g)) {
+      if (/\d(?:px|r?em|vw)\b(?!\))/.test(value.replace(/var\([^)]*\)/g, '').replace(/\.9em/, ''))) {
+        errors.push(`${file}: ${selector.trim().slice(0, 60)} sets font size "${value.trim()}" (use a --text-* size from theme.css)`);
+      }
+    }
+  }
 }
 const animated = Object.entries(css).filter(([, text]) => /(?:^|[{;\s])animation(?:-name)?\s*:\s*(?!none)/.test(text)).map(([file]) => file);
 const calmed = Object.values(css).some(text => /@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)\s*\{[^{}]*\*[^{}]*\{[^}]*animation\s*:\s*none/.test(text));
