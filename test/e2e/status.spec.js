@@ -88,8 +88,9 @@ test('the services directory lists problems first, and the home page counts them
   await expect(page.locator('#servicesGrid .dir-row[data-issue]')).toHaveCount(3);
   await expect(page.locator('#service-row-npm .dir-official .service-status')).toHaveText('轻微故障');
   await expect(page.locator('#service-row-npm .dir-probe')).toContainText('不可达');
-  // Sources that only publish incidents read as operational, with their meaning in the tooltip.
-  await expect(page.locator('#service-row-hetzner .dir-official .service-status')).toHaveText('正常');
+  // Sources that only publish incidents say that none is public, not that the service works.
+  await expect(page.locator('#service-row-hetzner .dir-official .service-status')).toHaveText('无公开事件');
+  await expect(page.locator('#service-row-hetzner .dir-official .service-status')).toHaveClass(/operational/);
   await expect(page.locator('#service-row-hetzner .dir-official .service-status')).toHaveAttribute('title', /只公开事件/);
   await expect(rows).toHaveCount(24);
   await page.getByRole('button', {name: '显示全部 53 项'}).click();

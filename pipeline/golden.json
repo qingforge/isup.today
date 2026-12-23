@@ -23,6 +23,7 @@
   {"query": "AS13335", "expect": {"type": "hosting"}},
   {"ip": "10.1.2.3", "expect": {"geo": null}},
   {"ip": "104.16.0.1", "expect": {"geo.level": "anycast"}},
-  {"ip": "8.8.8.8", "expect": {"geo.cc": "US"}},
+  {"ip": "8.8.8.8", "expect": {"geo.level": "anycast"}},
+  {"ip": "2620:fe::fe", "expect": {"geo.level": "anycast", "geo.rule": "documented-anycast"}},
   {"ip": "193.0.6.139", "expect": {"geo.cc": "NL"}}
 ]

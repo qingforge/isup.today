@@ -112,7 +112,7 @@ function renderDualStack() {
 // What any site can read, side by side with the HTTP exit (site-view.js). Rows wait for their probe; nothing is scored.
 const siteViewSources={exit:'ipify · IPDB',dns:'DNS Leak',rtc:'Cloudflare STUN',zone:'Intl / IANA tzdb',language:'Navigator / Unicode CLDR'};
 const siteViewPills={match:['pass','siteViewMatch'],differs:['warn','siteViewDiffers'],unknown:['skip','siteViewUnknown'],
-  unchecked:['skip','unchecked'],quiet:['pass','siteViewRtcQuiet']};
+  unchecked:['skip','unchecked']};
 let siteViewGeneration=0;
 function siteViewValue({key,values,state}) {
   const countries=list=>list.map(countryLabel).join(' / ');

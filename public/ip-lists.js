@@ -3,13 +3,14 @@ import {address,ipBits,publicAddress} from './ip-address.js';
 export const ipListSources={
   tor:{label:'relayTorList',url:'https://check.torproject.org/torbulkexitlist'},
   vpn:{label:'relayVpnList',url:'https://api.mullvad.net/www/relays/all/'},
-  relay:{label:'relayAppleList',url:'https://mask-api.icloud.com/egress-ip-ranges.csv',prefixes:true},
+  // 12 MB and slow to change; reading it costs far more CPU than the others together.
+  relay:{label:'relayAppleList',url:'https://mask-api.icloud.com/egress-ip-ranges.csv',prefixes:true,refreshMinutes:360,heavy:true},
   googlebot:{label:'relayGoogleCrawlerList',url:'https://developers.google.com/static/crawling/ipranges/common-crawlers.json',prefixes:true,crawler:true},
   bingbot:{label:'relayBingCrawlerList',url:'https://www.bing.com/toolbox/bingbot.json',prefixes:true,crawler:true},
   // Hijacked or criminal netblocks. Free to use with credit to The Spamhaus Project; fetch at most hourly.
   drop:{label:'relayDropList',url:'https://www.spamhaus.org/drop/',
     feeds:['https://www.spamhaus.org/drop/drop_v4.json','https://www.spamhaus.org/drop/drop_v6.json'],
-    prefixes:true,blocklist:true,refreshMinutes:60,credit:'The Spamhaus Project'},
+    prefixes:true,blocklist:true,refreshMinutes:60,strictInterval:true,credit:'The Spamhaus Project'},
 };
 
 export function normalizeList(kind,entries) {

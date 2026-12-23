@@ -43,8 +43,8 @@ test('without one exit country nothing is claimed to match or differ', () => {
   assert.deepEqual(result.rows[0].values.countries, ['DE','NL']);
 });
 
-test('WebRTC: no answer is quiet, and only same-family addresses are compared', () => {
-  assert.equal(state(siteViewRows({exits, rtc:[]}), 'rtc'), 'quiet');
+test('WebRTC: no answer proves nothing, and only same-family addresses are compared', () => {
+  assert.equal(state(siteViewRows({exits, rtc:[]}), 'rtc'), 'unknown');
   const v4only = [{ip:'45.88.97.9', countryCode:'DE'}];
   assert.equal(state(siteViewRows({exits:v4only, rtc:['2003:e0::1']}), 'rtc'), 'unknown');
 });

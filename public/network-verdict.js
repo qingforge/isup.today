@@ -12,7 +12,9 @@ export function peeringTypeLabel(type) {
   return meaning===key ? type : t('peeringTypeLabel',{type,meaning});
 }
 // Verdict for one egress address: category, operator, confidence, analysis, practical impact and evidence.
-export function networkVerdict(profile) {
+// `lookup`: the address is one someone looked up, not this visitor's own exit, so advice about their setup is left out.
+const lookupImpact=new Set(['cdn','crawler']);
+export function networkVerdict(profile,{lookup=false}={}) {
   const box=element('section',undefined,'network-verdict');
   if (!profile) {
     box.dataset.category='pending';
@@ -35,7 +37,7 @@ export function networkVerdict(profile) {
   box.append(head);
   if (profile.location) box.append(element('p',t('profileLocation_'+profile.location.kind,{place:profile.location.place}),'verdict-location'));
   // The headline and its practical impact stay visible; the reasoning and evidence are one click away.
-  box.append(element('p',t('profileImpact_'+category),'verdict-impact'));
+  box.append(element('p',t((lookup && lookupImpact.has(category)?'profileLookupImpact_':'profileImpact_')+category),'verdict-impact'));
   const analysis=element('p',t('profileAnalysis_'+category,{name:profile.source || name || t('profileThisNetwork')}),'verdict-analysis');
   if (evidence.length) {
     const details=element('details',undefined,'verdict-evidence');

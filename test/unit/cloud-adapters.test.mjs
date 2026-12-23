@@ -69,3 +69,27 @@ test('DigitalOcean, Akamai (Linode) and OVHcloud: data-centre components become 
 test('every new adapter only asks its own status host', () => {
   for (const url of requested) assert.ok(Object.hasOwn(routes, url), url);
 });
+
+// Titles seen on production in December 2026.
+test('Azure and Cloudflare titles give the place, not the sentence around it', async () => {
+  const azure = title => adapters.azure(async url => url.includes('history') ? new Response('', {status: 503}) :
+    new Response('<rss><channel><item><title>' + title + '</title><pubDate>Mon, 21 Dec 2026 10:00:00 Z</pubDate></item></channel></rss>'));
+  const place = async title => { const [event] = await azure(title); return [event.locations, event.regions]; };
+  assert.deepEqual(await place('Resolution failures and timeouts for multiple services in West Europe'), [['West Europe'], ['eu']]);
+  assert.deepEqual(await place('Mitigated - Virtual Machines - Sweden Central'), [['Sweden Central'], ['eu']]);
+  assert.deepEqual(await place('Errors across East US, West Europe and Japan East'), [['East US', 'West Europe', 'Japan East'], ['na', 'eu', 'asia']]);
+  assert.deepEqual(await place('Multiple services impacted'), [[], []]);
+
+  const cloudflare = name => adapters.cloudflare(async url => Response.json(url.includes('components') ? {components: []} :
+    {incidents: url.includes('unresolved') ? [] : [{id: 'x', name, status: 'resolved', created_at: '2026-12-20T00:00:00Z', components: [{name: 'Workers'}]}]}));
+  const [west] = await cloudflare('Durable Objects and Downstream Service Errors in Western North America');
+  assert.deepEqual([west.locations, west.regions], [['Western North America'], ['na']]);
+  const [vague] = await cloudflare('Increased errors in Western dashboards');
+  assert.deepEqual([vague.regions, vague.unspecified], [[], true]);
+});
+
+test('OVHcloud: a region code not listed by site still names its continent', async () => {
+  const [event] = await adapters.ovhcloud(async url => Response.json({incidents: url.includes('unresolved') ? [] : [{id: 'x', status: 'resolved',
+    name: '[EU-NORTH-LZ-HEL-A][LocalZones] - Incident', created_at: '2026-12-20T00:00:00Z', components: [{name: 'EU-NORTH-LZ-HEL'}]}]}));
+  assert.deepEqual([event.regions, event.locations], [['eu'], ['EU-NORTH-LZ-HEL']]);
+});

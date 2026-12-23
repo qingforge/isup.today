@@ -263,7 +263,8 @@ async function lookupDns(name,signal,report) {
     heading.dataset.record=type;
     const header=document.createElement('div');
     header.className='dns-lookup-header';
-    const answers=(Array.isArray(data?.Answer)?data.Answer:[]).filter(answer=>selection!=='common' || records[answer.type]===type);
+    // Signatures (RRSIG, type 46) come along because DNSSEC data is requested; they are not records of the asked type.
+    const answers=(Array.isArray(data?.Answer)?data.Answer:[]).filter(answer=>answer.type!==46 && (selection!=='common' || records[answer.type]===type));
     const code=data && (dnsStatus[data.Status] || 'RCODE '+data.Status);
     if (data) report.dns.push({type,count:answers.length,status:code});
     header.append(heading,cell('span',failure || code+' · '+t('dnsLookupCount',{n:answers.length})+' · '+elapsed+' ms'));
@@ -565,6 +566,8 @@ async function submitMeasure(event,fromLink=false) {
     setToolShare(report);
   } catch (error) {
     if (active === controller) {
+      // A partial result stays; its note that the rest is on the way becomes one that the rest is missing.
+      for (const note of $('measureResult').querySelectorAll('[data-pending]')) note.textContent=t(note.dataset.pending);
       $('measureStatus').textContent = target + ' · ' + (userCancelled ? t('probeCancelled') : controller.signal.aborted ? t('registryTimeout') : error.message);
     }
   } finally {

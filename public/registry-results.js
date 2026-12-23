@@ -377,7 +377,9 @@ export function asnPreview(target,info) {
     .map(([family,n])=>t('bgpAnnouncedCount',{family,n:n.toLocaleString(document.documentElement.lang)})).join(' / ');
   const upstreams=array(info.upstreams).slice(0,8).map(item=>'AS'+item.asn+(item.name?' '+item.name:'')).join(' · ');
   panel.append(rows([['bgpAnnounced',counts],['ipUpstreams',upstreams]].filter(([,value])=>value)));
-  panel.append(node('p',t('asnLocatingNote'),'tool-result-note'));
+  const pending=node('p',t('asnLocatingNote'),'tool-result-note');
+  pending.dataset.pending='asnLocatingFailed';
+  panel.append(pending);
   if (info.build?.version) panel.append(node('p',t('asnPreviewSource',{version:info.build.version}),'tool-result-note'));
   return [status,panel];
 }

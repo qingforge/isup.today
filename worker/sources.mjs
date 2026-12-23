@@ -114,10 +114,15 @@ function xmlValue(item, field) {
   const raw = new RegExp('<' + field + '(?:\\s[^>]*)?>([\\s\\S]*?)<\\/' + field + '\\s*>', 'i').exec(item)?.[1] || '';
   return raw.trim().replace(/^<!\[CDATA\[([\s\S]*)\]\]>$/, '$1');
 }
+// "Resolution failures for multiple services in West Europe" names West Europe, not the whole phrase.
+const placed = place => {
+  const scope = areas([place]);
+  return scope.global || scope.regions.length > 0;
+};
 function regionsInAzureTitle(title) {
-  return title.split(/\s+[-–—|]\s+|[()]/).filter(part => {
-    const scope = areas([part]);
-    return scope.global || scope.regions.length > 0;
+  return title.split(/\s+[-–—|]\s+|[()]/).filter(placed).flatMap(part => {
+    const named = (/^.*\b(?:in|across)\s+(.+)$/i.exec(part)?.[1] || '').split(/\s*,\s*(?:and\s+)?|\s+and\s+/i).filter(placed);
+    return named.length ? named : [part];
   });
 }
 async function azureHistory(fetcher) {
@@ -198,7 +203,9 @@ async function cloudflare(fetcher) {
     const suffix=/\b(?:in|across)\s+([^!?.]+)$/i.exec(text(entry.name))?.[1];
     const named=suffix?.split(/\s*,\s*(?:and\s+)?|\s+and\s+/i).map(place=>place.trim()) || [];
     const titleScope=named.length && named.every(place=>{
-      const scope=areas([place],{exact:true});
+      // "Western North America", "Northern Europe": a direction before a place this site knows.
+      const scope=[place,place.replace(/^(?:(?:north|south)?(?:east|west)|north|south|central)(?:ern)?\s+/i,'')]
+        .map(name=>areas([name],{exact:true})).find(({global,regions})=>global || regions.length) || areas([]);
       return scope.global || scope.regions.length;
     });
     const useTitle=!componentScope.global && !componentScope.regions.length && titleScope;
@@ -367,8 +374,9 @@ const ovhCountries = [[/^(?:GRA|RBX|SBG|EU-WEST-PAR)/, 'FR'], [/^EU-SOUTH-MIL/, 
 function ovhPlace(name) {
   if (/^[A-Z][A-Z0-9-]*$/.test(name)) {
     const country = ovhCountries.find(([pattern]) => pattern.test(name))?.[1];
-    return country ? placeIn(name, country) : null;
+    if (country) return placeIn(name, country);
   }
+  // Region codes of sites not listed above ("EU-NORTH-LZ-HEL-A") still name their continent.
   return areas([name]).regions.length ? name : null;
 }
 const ovhcloud = fetcher => statuspage('ovhcloud', fetcher, {

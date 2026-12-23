@@ -249,6 +249,8 @@ pub enum Adjust {
     Override(Value),
     /// A Globalping probe within ~150 km placed the target in its city.
     Located { cc: String, city: String, lat: f64, lon: f64, radius_km: u32 },
+    /// A service its operator documents as anycast (pipeline/data/anycast.json).
+    Documented(String),
     /// Probe RTTs ruled out the database location.
     Falsified,
     /// Probes far apart all reached the target too fast for one location.
@@ -260,7 +262,8 @@ pub enum Adjust {
 impl Adjust {
     pub fn priority(&self) -> u8 {
         match self {
-            Adjust::Override(_) => 3,
+            Adjust::Override(_) => 4,
+            Adjust::Documented(_) => 3,
             Adjust::Located { .. } | Adjust::Falsified | Adjust::Anycast => 2,
             Adjust::Feedback { .. } => 1,
         }
@@ -276,6 +279,7 @@ pub fn adjusted(base: Option<Value>, adjust: Option<&Adjust>) -> Option<Value> {
             v["sources"] = json!(["curated"]);
             Some(v)
         }
+        Adjust::Documented(name) => Some(json!({"level": "anycast", "anycast": true, "confidence": 0.95, "rule": "documented-anycast", "sources": [name]})),
         Adjust::Anycast => Some(json!({"level": "anycast", "anycast": true, "confidence": 0.9, "rule": "measured-anycast", "sources": ["globalping"]})),
         Adjust::Located { cc, city, lat, lon, radius_km } => Some(json!({
             "level": "city", "cc": cc, "region": null, "city": city, "lat": (lat * 100.0).round() / 100.0, "lon": (lon * 100.0).round() / 100.0,
@@ -308,6 +312,20 @@ pub fn adjusted(base: Option<Value>, adjust: Option<&Adjust>) -> Option<Value> {
 }
 
 /// Reads the workflow's export of the D1 feedback tables: {"checks":[…],"feedback":[…],"overrides":[…]}.
+/// Documented anycast services: the /24 or /48 around each listed address, the smallest blocks routed on their own.
+pub fn documented_anycast(table: &Value) -> Option<Vec<(KeyRange, Adjust)>> {
+    let mut out = Vec::new();
+    for service in table["services"].as_array()? {
+        let name = service["name"].as_str()?;
+        for address in service["addresses"].as_array()? {
+            let (family, start) = parse_ip(address.as_str()?)?;
+            let host = if family == Family::V4 { (1u128 << 8) - 1 } else { (1u128 << 80) - 1 };
+            out.push((to_keys(family, start & !host, start | host), Adjust::Documented(name.to_owned())));
+        }
+    }
+    Some(out)
+}
+
 pub fn adjustments(data: &Value) -> Vec<(KeyRange, Adjust)> {
     let mut out = Vec::new();
     for row in data["overrides"].as_array().into_iter().flatten() {
@@ -570,6 +588,26 @@ mod tests {
         assert_eq!(adjusted(Some(base), Some(&list[3].1)).unwrap()["rule"], "feedback");
     }
 
+    #[test]
+    fn documented_anycast_covers_the_routed_block() {
+        let table: Value = serde_json::from_str(include_str!("../data/anycast.json")).unwrap();
+        let list = documented_anycast(&table).expect("every service has a name and valid addresses");
+        let find = |ip: &str| {
+            let (family, value) = parse_ip(ip).unwrap();
+            let key = to_keys(family, value, value).start;
+            list.iter().find(|(keys, _)| keys.family == family && keys.start <= key && key <= keys.end).map(|(_, a)| a)
+        };
+        let city = json!({"level": "city", "cc": "US", "city": "Mountain View", "lat": 37.4, "lon": -122.1, "rule": "db-agree"});
+        for ip in ["8.8.8.8", "8.8.8.200", "1.1.1.1", "2001:4860:4860::8844", "2620:fe::9", "199.7.83.42"] {
+            let v = adjusted(Some(city.clone()), find(ip)).unwrap();
+            assert_eq!((v["level"].as_str(), v["cc"].is_null()), (Some("anycast"), true), "{ip}");
+        }
+        assert!(find("8.8.9.8").is_none() && find("2001:4860:4861::1").is_none());
+        assert!(documented_anycast(&json!({"services": [{"name": "x", "addresses": ["nope"]}]})).is_none());
+        let located = Adjust::Falsified;
+        assert!(Adjust::Documented("x".into()).priority() > located.priority());
+        assert!(Adjust::Override(json!({})).priority() > Adjust::Documented("x".into()).priority());
+    }
     #[test]
     fn cloud_regions_provisional_feeds_and_provinces() {
         let site = CloudSite { city: "Ashburn".into(), cc: "US".into(), lat: 39.04, lon: -77.49 };

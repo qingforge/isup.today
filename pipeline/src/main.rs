@@ -1,6 +1,6 @@
 //! ipdb — build, inspect and verify isup.today IP database files.
 //!
-//!   ipdb build   --src DIR --asn-types FILE --out FILE --stats FILE [--cloud-regions FILE] [--open-data] [--block BYTES]
+//!   ipdb build   --src DIR --asn-types FILE --out FILE --stats FILE [--cloud-regions FILE] [--anycast FILE] [--open-data] [--block BYTES]
 //!   ipdb discover --src DIR
 //!   ipdb lookup  FILE IP|ASn...
 //!   ipdb verify  FILE --golden FILE --stats FILE [--previous FILE] [--max-bytes N] [--probes FILE]
@@ -147,7 +147,7 @@ fn load_whois_geofeeds(src: &Path, geo: &mut GeoData, feedback: &Value) -> Resul
     Ok(json!({"feeds": used, "entries": entries, "trusted": trusted, "distrusted": distrusted}))
 }
 
-fn load_geo(src: &Path, cloud_regions: Option<&Path>) -> Result<GeoData> {
+fn load_geo(src: &Path, cloud_regions: Option<&Path>, anycast: Option<&Path>) -> Result<GeoData> {
     let mut geo = GeoData::default();
     if let Some(path) = cloud_regions {
         let table: Value = serde_json::from_str(&std::fs::read_to_string(path).context("reading cloud regions")?)?;
@@ -180,6 +180,10 @@ fn load_geo(src: &Path, cloud_regions: Option<&Path>) -> Result<GeoData> {
     let feedback: Value = if measured.exists() { serde_json::from_str(&std::fs::read_to_string(measured)?)? } else { Value::Null };
     geo.recently_checked = feedback["recentFeeds"].as_array().into_iter().flatten().filter_map(|f| f.as_str().map(str::to_owned)).collect();
     geo.adjustments = ipdb::geo::adjustments(&feedback);
+    if let Some(path) = anycast {
+        let table: Value = serde_json::from_str(&std::fs::read_to_string(path).context("reading anycast services")?)?;
+        geo.adjustments.extend(ipdb::geo::documented_anycast(&table).context("malformed anycast services")?);
+    }
     let whois_feeds = load_whois_geofeeds(src, &mut geo, &feedback)?;
     eprintln!("whois geofeeds: {whois_feeds}");
     for name in ["starlink", "digitalocean", "linode", "apple-private-relay"] {
@@ -291,7 +295,8 @@ fn build(args: &[String]) -> Result<()> {
     let rib_paths: Vec<String> = ribs.iter().map(|p| p.to_string_lossy().to_string()).collect();
     let geo_src = src.clone();
     let cloud_regions = option(args, "--cloud-regions").map(PathBuf::from);
-    let geo_handle = std::thread::spawn(move || load_geo(&geo_src, cloud_regions.as_deref()));
+    let anycast = option(args, "--anycast").map(PathBuf::from);
+    let geo_handle = std::thread::spawn(move || load_geo(&geo_src, cloud_regions.as_deref(), anycast.as_deref()));
     let rib_handle = std::thread::spawn(move || -> Result<Vec<routing::RibAgg>> {
         std::thread::scope(|s| {
             let handles: Vec<_> = rib_paths.iter().map(|p| s.spawn(move || routing::parse_rib(p))).collect();

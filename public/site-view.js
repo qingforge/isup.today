@@ -16,7 +16,8 @@ function compare(choices, value) {
 
 // exits: [{ip, countryCode}] for the default IPv4/IPv6 exits.
 // dns: undefined until the resolver probe ran, then the resolvers [{ip, country, anycast}].
-// rtc: undefined until the STUN probe ran, then the public addresses it returned.
+// rtc: undefined until the STUN probe ran, then the public addresses it returned. None returned is unknown, not safe:
+//   blocked UDP looks the same as a browser that hides its address.
 // zone: {name, countries} — the device time zone and the countries tzdb lists for it.
 // language: {tag, base, countries, spoken} — navigator.language and the languages listed for the exit country.
 export function siteViewRows({exits = [], dns, rtc, zone, language}) {
@@ -41,7 +42,7 @@ export function siteViewRows({exits = [], dns, rtc, zone, language}) {
     const families = new Set(known.map(exit=>exit.ip.includes(':')));
     const comparable = rtc.filter(ip=>families.has(ip.includes(':')));
     rows.push({key:'rtc', values:{ips:rtc, other:comparable.filter(ip=>!exitIps.has(ip))},
-      state:!rtc.length ? 'quiet' : !comparable.length ? 'unknown' : comparable.every(ip=>exitIps.has(ip)) ? 'match' : 'differs'});
+      state:!comparable.length ? 'unknown' : comparable.every(ip=>exitIps.has(ip)) ? 'match' : 'differs'});
   }
 
   rows.push({key:'zone', values:{name:zone?.name}, state:zone?.name ? compare(zone.countries, exitCode) : 'unknown'});
