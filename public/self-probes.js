@@ -48,6 +48,11 @@ wireProbe('runDns','dnsResult',async()=>{
   observed.dns=result;
   showDns();
 },'assessmentRunDns');
+function resolverPlace({anycast,country,city,site}) {
+  if (anycast) return t('resolverAnycast');
+  const place=[countryLabel(country),city].filter(Boolean).join(' · ');
+  return site ? t('resolverGoogleSite',{place,code:site}) : place;
+}
 function showDns() {
   const result=observed.dns;
   const resolvers=observed.resolvers;
@@ -58,8 +63,7 @@ function showDns() {
   }
   const limited=result.lookups<result.expected?t('resolverPartial'):'';
   probeOutput('dnsResult',t('resolverObserved',{n:resolvers.length,coverage,limited}),resolvers.map(item=>[
-    item.ip,item.operator,item.asn ? 'AS'+item.asn : '',item.anycast ? t('resolverAnycast') :
-      [countryLabel(item.country),item.city].filter(Boolean).join(' · '),item.hostname,
+    item.ip,item.operator,item.asn ? 'AS'+item.asn : '',resolverPlace(item),item.hostname,
   ].filter(Boolean).join(' · ')).concat(result.truncated?[t('resolverTruncated')]:[]));
 }
 export function showRtc() {

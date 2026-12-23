@@ -1,3 +1,5 @@
+import {placeGoogleResolvers} from './google-resolvers.mjs';
+
 const dnsOrigin = 'https://dnsleak.dev';
 const token = /^[a-z0-9]{8,32}$/;
 const noCache = {headers: {'Cache-Control': 'no-store'}};
@@ -32,6 +34,7 @@ export async function dnsProbe(request, id) {
       city:String(item.city || '').slice(0,100), country:String(item.countryCode || '').slice(0,2),
       hostname:String(item.hostname || '').slice(0,253), anycast:item.anycast===true,
     }));
+    await placeGoogleResolvers(records);
     return Response.json({records,lookups:Number(data.lookups)||0,truncated:data.truncated===true},noCache);
   } catch {
     return Response.json({error:'DNS observer unavailable'},{...noCache,status:502});

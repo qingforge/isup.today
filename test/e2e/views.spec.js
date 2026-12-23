@@ -78,6 +78,41 @@ test('route tracing names each hop\'s operator and place and draws the located p
   await expect(page.locator('.probe-route-map figcaption')).toContainText('已定位 2 处跳点');
 });
 
+test('an MTR hop the round trip rules out has no place, and on a phone loss and latency stay on screen', async ({page}) => {
+  const hop = (ip, min) => ({resolvedAddress: ip, resolvedHostname: ip, asn: [], timings: [{rtt: min}],
+    stats: {min, avg: min + 1, max: min + 3, stDev: 0.4, total: 10, rcv: 9, drop: 1, loss: 10}});
+  await page.route('**/api/tools/probes', route => route.fulfill({json: {id: 'mtr1'}}));
+  await page.route('**/api/tools/probes/mtr1', route => route.fulfill({json: {
+    id: 'mtr1', type: 'mtr', status: 'finished', target: '1.1.1.1', createdAt: '2026-11-26T05:00:00Z', updatedAt: '2026-11-26T05:00:04Z',
+    measurementOptions: {packets: 10}, results: [{probe: {city: 'Buffalo', country: 'US', latitude: 42.89, longitude: -78.88},
+      result: {status: 'finished', resolvedAddress: '1.1.1.1', rawOutput: 'raw', hops: [hop('154.54.1.1', 0.8), hop('154.54.1.2', 64), hop('1.1.1.1', 65)]}}]}}));
+  const asked = new Map();
+  await page.route('**/api/ip/bulk', route => {
+    const {ips} = JSON.parse(route.request().postData());
+    // The first answer defers the destination, as a cold database does.
+    route.fulfill({json: {results: Object.fromEntries(ips.map(ip => {
+      asked.set(ip, (asked.get(ip) || 0) + 1);
+      return [ip, ip === '1.1.1.1' && asked.get(ip) === 1 ? {ip, deferred: true} : {ip, ...hopRecords[ip.replace('1.2', '1.1')]}];
+    }))}});
+  });
+  await page.goto('/#tools/mtr');
+  await page.fill('#toolTarget', '1.1.1.1');
+  await page.click('#measureSubmit');
+  const rows = page.locator('.probe-mtr-table tbody tr');
+  await expect(rows).toHaveCount(3, {timeout: 15000});
+  await expect(rows.nth(0).locator('.probe-hop-place')).toHaveText('位置不符');
+  await expect(rows.nth(0).locator('.probe-hop-place')).toHaveAttribute('title', /Los Angeles · US.*Buffalo/);
+  await expect(rows.nth(1).locator('.probe-hop-place')).toHaveText('Los Angeles · US');
+  await expect(rows.nth(2)).toContainText('AS13335 · Cloudflare');
+  await expect(page.locator('.probe-route-map figcaption')).toContainText('另有 1 处');
+  await expect(rows.nth(0).locator('.probe-loss')).toBeVisible();
+  const width = page.viewportSize().width;
+  if (width <= 640) for (const cell of await rows.nth(0).locator('td:visible').all()) {
+    const box = await cell.boundingBox();
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+  }
+});
+
 test('BGP draws sampled paths as a graph and WHOIS shows the registration term', async ({page}) => {
   await page.route('**/api/tools/bgp?*', route => route.fulfill({json: {resource: '1.1.1.0/24', prefix: '1.1.1.0/24', origins: [13335],
     originInfo: [{asn: 13335, holder: 'CLOUDFLARENET', rpki: 'valid', upstreams: [174]}], visibility: {v4: {seen: 330, total: 333}},
@@ -112,6 +147,18 @@ test('the IP tool places the database location on a map', async ({page}) => {
   await expect(map).toBeVisible({timeout: 20000});
   await expect(map.locator('svg')).toHaveAttribute('aria-label', /Mountain View/);
   await expect(map).toContainText('±100 km');
+});
+
+test('the IP tool says so when the IP database cannot be read', async ({page}) => {
+  await page.route(/cloudflare-dns\.com|rdap\./, route => route.abort());
+  await page.route('**/stat.ripe.net/data/network-info/**', route => route.fulfill({json: {data: {asns: ['15169'], prefix: '8.8.4.0/24'}}}));
+  await page.route(/stat\.ripe\.net\/data\/(?!network-info)/, route => route.abort());
+  await page.route('**/api/ip-lists?*', route => route.fulfill({json: {ip: '8.8.4.4', findings: []}}));
+  await page.route('**/api/tools/**', route => route.fulfill({json: {ip: '8.8.4.4', status: 'none'}}));
+  await page.route(/\/api\/ip\//, route => route.fulfill({status: 503, json: {error: 'ipdbUnavailable'}}));
+  await page.goto('/#tools/ip?target=8.8.4.4');
+  await expect(page.locator('.ip-ownership-result')).toContainText('AS15169', {timeout: 20000});
+  await expect(page.locator('.ip-database-missing')).toContainText('本站 IP 库暂时无法读取');
 });
 
 test('global DNS lists the nodes each region resolves to, with their operator and place', async ({page}) => {

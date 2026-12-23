@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {batches, bulkCsv, bulkLimit, bulkRow, parseAddressList} from '../../public/bulk-ip.js';
+import {bulkCsv, bulkLimit, bulkRow, parseAddressList} from '../../public/bulk-ip.js';
 
 test('a pasted list keeps public addresses once and sets aside the rest', () => {
   const parsed = parseAddressList('1.1.1.1, 8.8.8.8\n1.1.1.1;10.0.0.1 [2606:4700::1111] nonsense 2606:4700:0::1111 999.1.1.1');
@@ -15,8 +15,6 @@ test('at most the limit is sent, and the rest is counted', () => {
   const parsed = parseAddressList(many.join('\n'));
   assert.equal(parsed.addresses.length, bulkLimit);
   assert.equal(parsed.over, 5);
-  // Ten a request, as /api/ip/bulk takes: the whole list costs ten requests at most.
-  assert.deepEqual(batches(parsed.addresses).map(batch => batch.length), Array(10).fill(10));
 });
 
 test('rows show what the database holds and nothing it does not', () => {

@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {distanceKm,judge,networkOf} from '../../worker/ipdb-verify.mjs';
+import {judge,networkOf} from '../../worker/ipdb-verify.mjs';
+import {distanceKm} from '../../public/rtt-distance.js';
 
 const frankfurt={lat:50.11,lon:8.68}, amsterdam={lat:52.37,lon:4.89}, tokyo={lat:35.68,lon:139.69}, nyc={lat:40.71,lon:-74.01};
 const probe=(at,rtt,city)=>({...at,rtt,city,country:'XX'});

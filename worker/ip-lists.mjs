@@ -21,7 +21,9 @@ const heavy=kinds.filter(kind=>ipListSources[kind].heavy);
 const retention=24*60*60000;
 const baseCache={'X-Content-Type-Options':'nosniff'};
 const privateCache={...baseCache,'Cache-Control':'no-store'};
-const pending=new Map();
+// When each group's background refresh last began, so that visits arriving meanwhile do not start another. Only the time
+// is shared: a promise from another request may never settle once that request has ended.
+const begun=new Map();
 let memory=[];
 let readAt=0;
 let bundledApple;
@@ -149,16 +151,17 @@ async function refresh(env,group) {
       `).bind(kind,attemptedAt,checkedAt,JSON.stringify(entries))));
   } catch { /* Keep the freshly collected snapshot available in this Worker. */ }
 }
-function refreshOnce(env,group) {
+function refreshBehind(env,group,context) {
   const key=group.join();
-  if (!pending.has(key)) pending.set(key,refresh(env,group).finally(()=>pending.delete(key)));
-  return pending.get(key);
+  if (Date.now()-(begun.get(key) || 0)<60000) return;
+  begun.set(key,Date.now());
+  context.waitUntil(refresh(env,group));
 }
 // The cron's refresh. Apple's list comes last and is stored on its own: if reading it runs out of CPU time, the others
 // are already saved.
 export async function refreshIpLists(env) {
-  await refreshOnce(env,light);
-  await refreshOnce(env,heavy);
+  await refresh(env,light);
+  await refresh(env,heavy);
 }
 
 async function appleBackup(origin,env) {
@@ -178,8 +181,8 @@ async function currentLists(request,env,context) {
   const now=Date.now();
   // A visitor's request refreshes the small lists only; Apple's waits for the cron (until then: the bundled snapshot).
   const cold=stored.every(row=>!row.attemptedAt);
-  if (cold) await refreshOnce(env,light);
-  else if (stored.some(row=>light.includes(row.kind) && listDue(row,now))) context.waitUntil(refreshOnce(env,light));
+  if (cold) await refresh(env,light);
+  else if (stored.some(row=>light.includes(row.kind) && listDue(row,now))) refreshBehind(env,light,context);
   const rows=cold?await snapshots(env):stored;
   const lists=rows.map(({kind,attemptedAt,checkedAt,entries})=>{
     if (!checkedAt || !entries?.length || now-checkedAt>retention) {

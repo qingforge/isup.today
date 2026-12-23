@@ -2,6 +2,8 @@ import {element as node} from './dom.js';
 import {t} from './shell.js';
 import maps from './map-paths.js';
 import {address,publicAddress} from './ip-address.js';
+import {ipdbRecord} from './ipdb-client.js';
+import {rttRulesOut} from './rtt-distance.js';
 
 const svgNS='http://www.w3.org/2000/svg';
 const entries=value=>Array.isArray(value)?value:[];
@@ -35,7 +37,7 @@ function table(labels,rows,layout) {
   const head=result.createTHead();
   const header=head.insertRow();
   if (layout) {
-    result.classList.add(layout);
+    result.className+=' '+layout;
     result.setAttribute('role','table');
     head.setAttribute('role','rowgroup');
     header.setAttribute('role','row');
@@ -220,6 +222,8 @@ function edgeOf(headers) {
   const server=get('server');
   return server?{cdn:'',code:'',header:'server',server}:null;
 }
+// The TCP handshake is one round trip, reported in whole milliseconds.
+const connectRtt=result=>result.timings?.tcp>0?result.timings.tcp+1:null;
 // A line from each probe to where the address it reached sits. The database places anycast addresses as anycast,
 // so only unicast addresses get lines.
 function linkProbes(figure,pairs) {
@@ -229,7 +233,10 @@ function linkProbes(figure,pairs) {
     const located=new Map(addresses.map((ip,index)=>[ip,records[index]]));
     const svg=figure.querySelector('svg');
     let drawn=0;
+    // One probe too close for the database's place is enough: the address is not there, or not only there.
+    const wrong=new Set(pairs.filter(({probe,ip,rtt})=>rttRulesOut(probe,located.get(ip)?.geo,rtt)).map(({ip})=>ip));
     for (const {probe,ip} of pairs) {
+      if (wrong.has(ip)) continue;
       const geo=located.get(ip)?.geo;
       if (!geo || geo.level==='anycast' || !Number.isFinite(geo.lat) || !Number.isFinite(geo.lon) || !Number.isFinite(probe?.latitude)) continue;
       const [x1,y1]=project(probe.longitude,probe.latitude), [x2,y2]=project(geo.lon,geo.lat);
@@ -254,7 +261,7 @@ function edges(results) {
   heading.append(node('h3',providers.length?t('cdnDetected',{cdn:providers.join(' · '),n:codes.size}):t('cdnNone')),
     node('span',providers.length?t('cdnFromHeaders'):t('cdnUnknown'),'service-status '+(providers.length?'operational':'unknown')));
   const figure=map(results,result=>Number.isInteger(result.statusCode)?webTotal(result):null,4);
-  linkProbes(figure,rows.map(({probe,result})=>({probe,ip:result.resolvedAddress})));
+  linkProbes(figure,rows.map(({probe,result})=>({probe,ip:result.resolvedAddress,rtt:connectRtt(result)})));
   const body=rows.map(({probe,result,edge})=>{
     const node_=node('span',edge?.code || (edge?.server ? edge.server : '—'),'mono');
     const source=edge?.header?node('small',edge.cdn?edge.cdn+' · '+edge.header:edge.header):null;
@@ -320,24 +327,8 @@ function dns(results) {
     node('p',t('probeDnsCaveat'),'tool-result-note')];
 }
 
-// Hop owners and places come from the site's IP database (POST /api/ip/bulk, ten addresses a request). Cached per
-// page so a re-render or a second path through the same backbone asks once.
-const hopLookups=new Map();
-function lookupHops(ips) {
-  const missing=[...new Set(ips)].filter(ip=>!hopLookups.has(ip));
-  for (let i=0;i<missing.length;i+=10) {
-    const batch=missing.slice(i,i+10);
-    const request=fetch('/api/ip/bulk',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',
-      referrerPolicy:'no-referrer',body:JSON.stringify({ips:batch}),signal:AbortSignal.timeout(9000)})
-      .then(response=>response.ok?response.json():null).then(body=>body?.results || {}).catch(()=>({}));
-    for (const ip of batch) hopLookups.set(ip,request.then(results=>{
-      const record=results[ip];
-      if (!record || record.error || record.deferred) { hopLookups.delete(ip); return null; }
-      return record;
-    }));
-  }
-  return Promise.all(ips.map(ip=>hopLookups.get(ip)));
-}
+// Hop owners and places come from the site's IP database; null where it could not be read.
+const lookupHops=ips=>Promise.all(ips.map(ipdbRecord));
 const hopOwner=(record,hop)=>{
   const origin=entries(record?.routing?.origins)[0];
   const asn=origin?.asn?'AS'+origin.asn:asnsAt(hop);
@@ -352,6 +343,13 @@ const hopPlace=record=>{
   if (geo.rule==='registry') return '';
   return [geo.city,geo.cc].filter(Boolean).join(' · ');
 };
+// The database can place a router far from where it stands. The probe's round trip bounds the distance, so a place
+// beyond that bound is not shown.
+const hopRtt=hop=>{
+  const samples=[hop.stats?.min,...entries(hop.timings).map(timing=>timing?.rtt)].filter(value=>Number.isFinite(value) && value>0);
+  return samples.length?Math.min(...samples):null;
+};
+const hopRuledOut=(probe,hop,record)=>rttRulesOut(probe,record?.geo,hopRtt(hop));
 const project=(lon,lat)=>[(lon+180)*1000/360,(80-lat)*378/136];
 function hopCells(hop) {
   const ip=hop.resolvedAddress;
@@ -359,25 +357,26 @@ function hopCells(hop) {
   const where=node('span',ip && publicAddress(ip)?'…':'—','probe-hop-place'+(ip && publicAddress(ip)?'':' is-empty'));
   if (ip && publicAddress(ip)) owner.dataset.hopIp=where.dataset.hopIp=ip;
   else if (asnsAt(hop)) owner.textContent=asnsAt(hop);
-  owner.hop=hop;
+  owner.hop=where.hop=hop;
   return [owner,where];
 }
 // Fills owner and place cells once the lookups answer, then draws the located hops on the path map.
 function annotateHops(root,probe,hops) {
   const ips=[...new Set(hops.map(hop=>hop.resolvedAddress).filter(ip=>ip && publicAddress(ip)))];
   if (!ips.length) { finishRouteMap(root,probe,hops,new Map()); return; }
-  void lookupHops(ips).then(records=>{
-    const found=new Map(ips.map((ip,index)=>[ip,records[index]]));
-    for (const cell of root.querySelectorAll('.probe-hop-owner[data-hop-ip]')) {
-      cell.textContent=hopOwner(found.get(cell.dataset.hopIp),cell.hop || {}) || '—';
-    }
-    for (const cell of root.querySelectorAll('.probe-hop-place[data-hop-ip]')) {
-      const where=hopPlace(found.get(cell.dataset.hopIp));
+  const cells=(kind,ip)=>[...root.querySelectorAll('.probe-hop-'+kind+'[data-hop-ip]')].filter(cell=>cell.dataset.hopIp===ip);
+  void Promise.all(ips.map(async ip=>{
+    const record=await ipdbRecord(ip);
+    for (const cell of cells('owner',ip)) cell.textContent=hopOwner(record,cell.hop) || '—';
+    for (const cell of cells('place',ip)) {
+      const ruledOut=hopRuledOut(probe,cell.hop,record);
+      const where=ruledOut?t('probeHopRuledOut'):hopPlace(record);
+      if (ruledOut) cell.title=t('probeHopRuledOutDetail',{place:hopPlace(record),rtt:ms(hopRtt(cell.hop)),city:place(probe)});
       cell.textContent=where || '—';
       cell.classList.toggle('is-empty',!where);
     }
-    finishRouteMap(root,probe,hops,found);
-  });
+    return [ip,record];
+  })).then(found=>finishRouteMap(root,probe,hops,new Map(found)));
 }
 function routeMap() {
   const wrap=node('figure',null,'probe-map probe-route-map');
@@ -395,10 +394,12 @@ function finishRouteMap(root,probe,hops,found) {
   if (Number.isFinite(probe?.longitude) && Number.isFinite(probe?.latitude)) {
     stops.push({point:project(probe.longitude,probe.latitude),label:probe.city || probe.country || '',kind:'start'});
   }
-  let located=0;
+  let located=0, ruledOut=0;
   for (const [index,hop] of hops.entries()) {
-    const geo=found.get(hop.resolvedAddress)?.geo;
+    const record=found.get(hop.resolvedAddress);
+    const geo=record?.geo;
     if (!geo || geo.level==='anycast' || geo.anycast || !Number.isFinite(geo.lat) || !Number.isFinite(geo.lon)) continue;
+    if (hopRuledOut(probe,hop,record)) { ruledOut++; continue; }
     located++;
     const point=project(geo.lon,geo.lat);
     const last=stops.at(-1);
@@ -428,7 +429,8 @@ function finishRouteMap(root,probe,hops,found) {
     return mark;
   });
   layer.replaceChildren(line,...marks);
-  figure.querySelector('figcaption').textContent=located?t('probeRouteNote',{n:located}):t('probeRouteUnlocated');
+  figure.querySelector('figcaption').textContent=(located?t('probeRouteNote',{n:located}):t('probeRouteUnlocated'))+
+    (ruledOut?' '+t('probeRouteRuledOut',{n:ruledOut}):'');
 }
 
 // Which nodes the name resolves to around the world: each answered address with its operator and place, and the
@@ -518,11 +520,11 @@ function hopRows(hops,kind) {
       index+1,hop.resolvedAddress || t('probeNoReply'),...hopCells(hop),
       lossBadge(hop.stats?.loss),number(hop.stats?.total)??'—',ms(entries(hop.timings).at(-1)?.rtt),ms(hop.stats?.avg),
       ms(hop.stats?.min),ms(hop.stats?.max),ms(hop.stats?.stDev),
-    ]));
+    ]),'probe-hop-table probe-mtr-table');
   return table(['probeHop','probeAddress','probeHostname','probeOperator','probeHopPlace','probeLatency'],hops.map((hop,index)=>[
     index+1,hop.resolvedAddress || t('probeNoReply'),hop.resolvedHostname || '—',...hopCells(hop),
     entries(hop.timings).map(timing=>ms(timing.rtt)).join(' / ') || '—',
-  ]));
+  ]),'probe-hop-table probe-trace-table');
 }
 function pathOverview(probe,result) {
   const header=node('header',null,'probe-path-header');

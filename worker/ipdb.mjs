@@ -42,7 +42,6 @@ class ByteLRU {
   }
 }
 const blocks=new ByteLRU(LRU_BYTES);
-const inflight=new Map();
 let manifestMemo={at:0,value:null};
 // Parsed index regions by build id (each about 130 KB); a few are kept for queries of older versions (?at=).
 const openMemo=new Map();
@@ -181,9 +180,12 @@ async function open(env,origin,at) {
   return {version,index};
 }
 
-// A block loader for one request. `budget` limits how many blocks it may decompress (LRU hits are free).
+// A block loader for one request. `budget` limits how many blocks it may decompress (LRU hits are free). Reads in
+// progress are shared only within the request: workerd drops the I/O of a request that has ended, so a promise kept
+// for other requests may never settle, and every later one that awaits it fails.
 function blockLoader(env,origin,db,budget=Infinity) {
   const state={inflated:0,lru:0,cache:0,r2:0,origin:0};
+  const inflight=new Map();
   const load=async(section,n)=>{
     const key=db.version.buildId+'/'+section.id+'/'+n;
     const hit=blocks.get(key);
@@ -283,7 +285,7 @@ export async function ipLookup(request,env,context) {
   const {load,state}=blockLoader(env,url.origin,db);
   let result;
   try { result=await lookup(db.index,ip,load); }
-  catch (error) { if (!error.budget) throw error; return budgetReached(); }
+  catch (error) { return readFailed(error); }
   finally { flushUsage(env,context); }
   const body={...result,build:buildInfo(db.version)};
   if (live) {
@@ -318,7 +320,8 @@ export async function ipBulk(request,env,context) {
       results[item]=await lookup(db.index,ip,load,{brief:true});
     } catch (error) {
       if (error.budget) { flushUsage(env,context); return budgetReached(); }
-      if (!error.deferred) throw error;
+      // One unreadable block costs only the addresses in it; the client asks for them again, as for the deferred ones.
+      if (!error.deferred) console.warn('IPDB read failed',error.message);
       results[item]={ip,deferred:true};
     }
   }
@@ -336,6 +339,11 @@ async function database(env,origin,at) {
 const unavailable=()=>Response.json({error:'ipdbUnavailable'},{status:503,headers:noStore});
 // The monthly R2 budget is spent: blocks already in the colo cache still answer, others wait for next month.
 const budgetReached=()=>Response.json({error:'ipdbBudget'},{status:503,headers:{...noStore,'Retry-After':'3600'}});
+function readFailed(error) {
+  if (error.budget) return budgetReached();
+  console.warn('IPDB read failed',error.message);
+  return unavailable();
+}
 const rateLimited=()=>Response.json({error:'ipRateLimit'},{status:429,headers:{...noStore,'Retry-After':'60'}});
 
 // GET /api/prefix/{cidr}: the announced prefix itself or, when it is not announced, the most specific route covering
@@ -393,8 +401,7 @@ export async function prefixLookup(request,env,context) {
       {headers:{...headers,...blockHeader(state),'Cache-Control':'public, max-age=3600'}});
   } catch (error) {
     flushUsage(env,context);
-    if (error.budget) return budgetReached();
-    if (!error.deferred) throw error;
+    if (!error.deferred) return readFailed(error);
     return Response.json({error:'prefixTooLarge'},{status:503,headers:{...noStore,'Retry-After':'5'}});
   }
 }
@@ -411,7 +418,7 @@ export async function asnLookup(request,env,context) {
   const {load,state}=blockLoader(env,url.origin,db);
   let info;
   try { info=await asnInfo(db.index,Number(raw),load); }
-  catch (error) { if (!error.budget) throw error; return budgetReached(); }
+  catch (error) { return readFailed(error); }
   finally { flushUsage(env,context); }
   if (!info) return Response.json({error:'asnNotFound',build:buildInfo(db.version)},{status:404,headers:{...headers,'Cache-Control':'public, max-age=3600'}});
   return Response.json({...info,build:buildInfo(db.version)},{headers:{...headers,...blockHeader(state),'Cache-Control':'public, max-age=3600'}});

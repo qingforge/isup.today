@@ -243,6 +243,7 @@
 .ip-list-chip[data-state="hit"] { border-color:color-mix(in srgb,var(--red) 50%,var(--line)); background:color-mix(in srgb,var(--red) 8%,var(--panel)); font-weight:650; }
 .ip-list-chip[data-state="hit"] i { background:var(--red); color:#fff; }
 .ip-list-chip[data-state="unknown"] i { background:var(--soft); color:var(--muted); }
+.ip-database-missing { margin:10px 0; padding:10px 12px; border-radius:8px; background:color-mix(in srgb,var(--amber) 12%,transparent); font-size:var(--text-sm); }
 .ip-sources-note { margin:8px 0 0; color:var(--muted); font-size:var(--text-xs); }
 .verdict-evidence .verdict-analysis { margin:6px 0 4px; }
 @media (max-width:760px) {

@@ -6,7 +6,8 @@ import {countryLabel,countryList,joinNames} from './labels.js';
 import {responseDetails} from './fact-list.js';
 import {networkVerdict} from './network-verdict.js';
 import {ipFacts,rawIpResponses,renderFacts} from './ip-facts.js';
-import {geoInfo,inlineProfile,ipdbProfile,networkEvidence,networkRows,operatorNames,originAsns,registrationData,reverseDns,routingInfo,rpkiSummary,valueOf} from './ip-lookup.js';
+import {ipdbRecord} from './ipdb-client.js';
+import {geoInfo,inlineProfile,networkEvidence,networkRows,operatorNames,originAsns,registrationData,reverseDns,routingInfo,rpkiSummary,valueOf} from './ip-lookup.js';
 import {states,traceSource} from './check-state.js';
 
 function lookupSection(label, action) {
@@ -34,7 +35,7 @@ export function egressMetadata(ip,traces=[],leading=[],{full=false,compact=false
   let verdict=networkVerdict(null);
   let facts=element('p',t('ipLookupRunning'),'egress-pending');
   wrapper.append(verdict,facts);
-  void Promise.all([inlineProfile(ip),ipdbProfile(ip).catch(()=>null),reverseDns(ip).catch(()=>null),
+  void Promise.all([inlineProfile(ip),ipdbRecord(ip),reverseDns(ip).catch(()=>null),
     full ? registrationData(ip).catch(()=>null) : null]).then(([info,record,ptr,registration])=>{
     const traceCountries=countryList([...new Set(traces.map(trace=>trace.country).filter(Boolean))]);
     const recorded=[countryList(info.countries),info.city].filter(Boolean).join(' · ');

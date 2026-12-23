@@ -4,6 +4,7 @@ import {classifyNetwork} from './network-profile.js';
 import {t} from './shell.js';
 import {countryLabel,joinNames} from './labels.js';
 import {address,ipBits,ptrName} from './ip-address.js';
+import {ipdbRecord,ipdbVersion} from './ipdb-client.js';
 import {ipListSources,listMatch,normalizeList} from './ip-lists.js';
 
 export async function json(url, headers, redirect='follow') {
@@ -34,54 +35,6 @@ function registrationKeys(data) {
 export function originAsns(data) {
   return Array.isArray(data?.asns) ? data.asns.filter(asn=>/^\d+$/.test(String(asn))) : [];
 }
-// The site's IP database (POST /api/ip/bulk). Lookups made within a short window are sent together, at most ten per
-// request. Resolves to the database record, or null when the database is unavailable so callers fall back to the
-// bundled snapshots. Addresses sent here are not logged or cached by the Worker.
-const ipdbPending=[];
-const ipdbResults=new Map();
-let ipdbTimer=null;
-let ipdbDownUntil=0;
-let ipdbBuild=null;
-export function ipdbProfile(ip) {
-  if (Date.now()<ipdbDownUntil) return Promise.resolve(null);
-  if (!ipdbResults.has(ip)) {
-    ipdbResults.set(ip,new Promise(resolve=>{
-      ipdbPending.push({ip,resolve,attempts:0});
-      scheduleIpdb();
-    }));
-  }
-  return ipdbResults.get(ip);
-}
-function scheduleIpdb() {
-  if (ipdbPending.length>=10) { clearTimeout(ipdbTimer); ipdbTimer=null; flushIpdb(); }
-  else if (!ipdbTimer) ipdbTimer=setTimeout(()=>{ ipdbTimer=null; flushIpdb(); },30);
-}
-async function flushIpdb() {
-  const batch=ipdbPending.splice(0,10);
-  if (!batch.length) return;
-  if (ipdbPending.length) scheduleIpdb();
-  let results=null;
-  try {
-    const response=await fetch('/api/ip/bulk',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',
-      referrerPolicy:'no-referrer',body:JSON.stringify({ips:[...new Set(batch.map(item=>item.ip))]}),signal:AbortSignal.timeout(9000)});
-    if (response.ok) {
-      const body=await response.json();
-      results=body?.results || null;
-      ipdbBuild=body?.build || ipdbBuild;
-    }
-    else if (response.status===503) ipdbDownUntil=Date.now()+60000;
-  } catch {}
-  for (const item of batch) {
-    const record=results?.[item.ip];
-    if (record?.deferred && item.attempts<3) {
-      ipdbPending.push({...item,attempts:item.attempts+1});
-      scheduleIpdb();
-    } else {
-      if (!record || record.error || record.deferred) ipdbResults.delete(item.ip);
-      item.resolve(record && !record.error && !record.deferred ? record : null);
-    }
-  }
-}
 const routeCache=new Map();
 const geoCache=new Map();
 const asnCache=new Map();
@@ -95,12 +48,16 @@ function memoRequest(cache, key, lookup) {
   }
   return cache.get(key);
 }
+// An answer given without the IP database is kept for a minute only, so the page asks the database again.
+function keepBriefly(cache,key) { setTimeout(()=>cache.delete(key),60000); }
 // Origin ASNs and the routed prefix. The site's IP database answers first (RIS and RouteViews full tables, RPKI
 // checked); RIPEstat is the fallback. Both resolve to RIPEstat's {data:{asns, prefix}} shape.
 export function routingInfo(ip) {
   return memoRequest(routeCache,ip,async()=>{
-    const routing=(await ipdbProfile(ip).catch(()=>null))?.routing;
+    const record=await ipdbRecord(ip);
+    const routing=record?.routing;
     if (routing?.origins?.length) return {source:'ipdb',routing,data:{asns:routing.origins.map(origin=>String(origin.asn)),prefix:routing.prefix}};
+    if (!record) keepBriefly(routeCache,ip);
     return ripe('network-info',ip);
   });
 }
@@ -130,9 +87,11 @@ function geoSourceLabel(geo) {
 }
 export function geoInfo(ip) {
   return memoRequest(geoCache,ip,async()=>{
-    const geo=(await ipdbProfile(ip).catch(()=>null))?.geo;
+    const record=await ipdbRecord(ip);
+    const geo=record?.geo;
     if (geo?.level==='anycast') return {countries:[],city:'',anycast:true,source:geoSourceLabel(geo),geo};
     if (geo?.cc) return {countries:[geo.cc],city:geo.city || geo.region || '',radiusKm:geo.radiusKm,source:geoSourceLabel(geo),geo};
+    if (!record) keepBriefly(geoCache,ip);
     const response=await ripe('maxmind-geo-lite',ip);
     const {data}=response;
     const locations=(data.located_resources || []).flatMap(resource=>resource.locations || []);
@@ -148,7 +107,7 @@ function peeringDbType(asn) {
   return memoRequest(peeringCache,String(asn),()=>json('/api/tools/asn?asn='+encodeURIComponent(asn)));
 }
 export async function networkEvidence(ip) {
-  const [routing, database]=await Promise.allSettled([routingInfo(ip),ipdbProfile(ip)]);
+  const [routing, database]=await Promise.allSettled([routingInfo(ip),ipdbRecord(ip)]);
   const record=database.status==='fulfilled' ? database.value : null;
   // Published cloud ranges and ASN classes both come from the IP database.
   const cloud=record?.network?.cloud;
@@ -186,7 +145,7 @@ export async function networkEvidence(ip) {
   }
   return {kind,evidence,cloud:joinNames(matches.map(item=>item.region ? item.name+' · '+item.region : item.name)),
     cloudNames:matches.map(item=>item.name),cloudRegion:matches[0]?.region || null,peeringType,
-    rangesAvailable:Boolean(record),hosting,access,version:ipdbBuild?.version,
+    rangesAvailable:Boolean(record),hosting,access,version:ipdbVersion(),
     asnClass:hosting.length && access.length?'mixed':hosting.length?'hosting':access.length?'isp':null};
 }
 // Public lists are matched in the browser so egress addresses are not sent anywhere for this.
@@ -320,9 +279,9 @@ function mergeRecords(batch,full) {
   return merged;
 }
 export async function lookupIpOwnership(ip,signal) {
-  const [routing,whois,geo,network,reverse,lists,operatorGeo]=await Promise.allSettled([
+  const [routing,whois,geo,network,reverse,lists,operatorGeo,database]=await Promise.allSettled([
     routingInfo(ip),registrationData(ip,signal),geoInfo(ip),networkEvidence(ip),reverseDns(ip),listFindings(ip,signal),
-    json('/api/tools/geofeed?'+new URLSearchParams({ip})),
+    json('/api/tools/geofeed?'+new URLSearchParams({ip})),ipdbRecord(ip),
   ]);
   signal.throwIfAborted();
   const data=valueOf(routing);
@@ -331,7 +290,7 @@ export async function lookupIpOwnership(ip,signal) {
   const fromIpdb=routing.value?.source==='ipdb';
   const responses={
     whois:whois.value?.whois,rdap:whois.value?.rdap,routing:fromIpdb?undefined:routing.value,
-    ipdb:mergeRecords(await ipdbProfile(ip).catch(()=>null),whois.value?.record),geo:geo.value?.response,
+    ipdb:mergeRecords(database.value,whois.value?.record),geo:geo.value?.response,
   };
   const available=Boolean(data || whois.value?.whois || geo.value || reverse.value || network.value?.cloud);
   const findings=lists.value || relayFindings(ip,null);
@@ -351,7 +310,7 @@ export async function lookupIpOwnership(ip,signal) {
     prefix:data?.prefix,asns,operators,registration:whois.value?.fields || new Map(),registrationSource:whois.value?.source,
     routingSource:fromIpdb?ipdbRoutingSource:null,rpki:fromIpdb?rpkiSummary(routing.value):null,geoSource:geo.value?.source || null,
     location:geo.value,ptr:reverse.value,network:network.value,responses,
-    lists:findings};
+    lists:findings,databaseMissing:!database.value};
 }
 // A looked-up address is matched against the public lists on the server (one small request) rather than
 // downloading every list; the full download remains a fallback if that endpoint is unavailable.
