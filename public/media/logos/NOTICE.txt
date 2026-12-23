@@ -1,8 +1,8 @@
 Vendor logos, used only to identify each vendor next to its name.
 
 SVG files: brand marks from Simple Icons (https://simpleicons.org, CC0 1.0), in each brand's colour as Simple Icons lists it.
-PNG files (canva, cohere, coinbase, coreweave, groq, heroku, hltv, ibm, ipip, kingsoft, lambda, linkedin, mir6, nebius, nexusmods,
-oracle, shein, slack, together, twilio, volcengine, zoom):
+PNG files (adobe, amazon, canva, cohere, coinbase, coreweave, groq, heroku, hltv, ibm, ipip, kingsoft, lambda, linkedin, microsoft365, mir6, nebius, nexusmods,
+oracle, salesforce, shein, slack, together, twilio, volcengine, xbox, zoom):
 the vendor's own site icon, scaled to at most 64 px.
 fragment.svg: Fragment's own icon (fragment.com).
 

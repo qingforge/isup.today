@@ -8,6 +8,7 @@ function fakeD1(counter) {
   const rows = new Map();
   let exists = false;
   const execute = ({sql, args}) => {
+    if (!/vantage_probes/.test(sql)) return {results: [], meta: {changes: 1}};
     if (/^CREATE TABLE/.test(sql)) { exists = true; return {results: []}; }
     if (!exists) throw Error('D1_ERROR: no such table: vantage_probes');
     if (/^SELECT/.test(sql)) return {results: [...rows.values()]};
@@ -17,7 +18,8 @@ function fakeD1(counter) {
   };
   const prepare = sql => {
     const statement = {sql: sql.trim(), args: [], bind(...args) { return {...statement, args}; },
-      async all() { counter.n++; return execute(this); }, async run() { counter.n++; return execute(this); }};
+      async all() { counter.n++; return execute(this); }, async run() { counter.n++; return execute(this); },
+      async first() { counter.n++; return execute(this).results?.[0] ?? null; }};
     return statement;
   };
   return {rows, prepare, async batch(list) { counter.n++; return list.map(execute); }};
@@ -32,6 +34,7 @@ function fakeNamespace(counter, place, calls = []) {
         calls.push(locationHint);
         if (!place[locationHint]) throw Error('object unavailable');
         const urls = JSON.parse(init.body);
+        if (url.endsWith('/check')) return Response.json({results: urls.ids.map(id => ({id, ok: true, status: 200, ms: 50, colo: place[locationHint]}))});
         return Response.json({colo: place[locationHint],
           results: Object.keys(urls).map(id => ({id, ok: id !== 'openai', status: id === 'openai' ? 503 : 200, ms: 50, colo: place[locationHint]}))});
       },
@@ -75,7 +78,7 @@ test('the object probes only catalogued hosts', async () => {
   }
 });
 
-test('minutes 15 and 45 run the experiment instead of edge probes, inside the subrequest limit', async () => {
+test('minutes 15 and 45 run the experiment after the service probes, inside the subrequest limit', async () => {
   const counter = {n: 0};
   const {default: worker} = await import('../../worker/index.mjs');
   const place = Object.fromEntries(Object.keys(vantageHints).map(hint => [hint, 'FRA']));
@@ -84,5 +87,6 @@ test('minutes 15 and 45 run the experiment instead of edge probes, inside the su
   worker.scheduled({cron: '* * * * *', scheduledTime: Date.parse('2026-12-01T12:45:00Z')}, env, {waitUntil: promise => waits.push(promise)});
   const [result] = await Promise.all(waits);
   assert.equal(result.measured, Object.keys(vantageHints).length);
+  assert.equal(result.multi, true);
   assert.ok(counter.n < 50, `used ${counter.n} subrequests`);
 });

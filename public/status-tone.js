@@ -3,7 +3,7 @@
 // as one of the site's own codes (i18n watchState_<code>); `stateTone` gives a code's `service-status` class.
 export const serviceStateCode = {
   none:'normal',operational:'normal',noReports:'noReports',minor:'minor',degraded_performance:'minor',major:'major',partial_outage:'major',
-  critical:'critical',major_outage:'critical',reported:'reported',maintenance:'maintenance',under_maintenance:'maintenance',
+  critical:'critical',major_outage:'critical',reported:'reported',longRunning:'longRunning',maintenance:'maintenance',under_maintenance:'maintenance',
 };
 // Red is an outage. Amber is a minor or long-running problem, or an incident whose source publishes no severity.
 export const stateTone = {

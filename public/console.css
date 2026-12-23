@@ -671,9 +671,11 @@ kbd { background:var(--soft); border-radius:4px; color:var(--muted); padding:0 4
 .ip-verify input { min-width:0; flex:1 1 8rem; }
 .ip-verify-note { color:var(--muted); }
 .about-note { margin:10px 0 0; }
+.about-reliability { grid-column:1/-1; }
+.about-reliability dd small { display:block; margin-top:3px; color:var(--muted); font-size:var(--text-xs); }
 .about-health { grid-column:1/-1; --about-dot:var(--muted); }
 .about-health dl { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
-.about-health dl > div,.about-health dl > div:first-child { grid-template-columns:minmax(0,1fr); gap:6px; padding:12px; border:1px solid var(--line); background:color-mix(in srgb,var(--soft) 50%,var(--panel)); border-radius:12px; }
+.about-health dl > div,.about-health dl > div:first-child { grid-template-columns:minmax(0,1fr); align-content:start; gap:6px; padding:12px; border:1px solid var(--line); background:color-mix(in srgb,var(--soft) 50%,var(--panel)); border-radius:12px; }
 @media (max-width:760px) {
   .about-grid { grid-template-columns:minmax(0,1fr); }
   #aboutApi dl { grid-template-columns:minmax(0,1fr); }

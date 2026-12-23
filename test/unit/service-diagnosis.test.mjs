@@ -7,7 +7,7 @@ const claude = serviceProfiles.claude;
 const region = (state,reachable,total,extra={})=>({state,reachable,total,...extra});
 const reachEntry = regions=>({id:'anthropic',checkedAt:'2026-11-26T05:01:00.000Z',regions});
 const source = {id:'anthropic',url:'https://status.claude.com/',availability:'fresh',state:'minor',fetchedAt:'2026-11-26T05:30:03.333Z',
-  probe:{state:'up',checkedAt:'2026-11-26T05:29:00.000Z',ms:90,colo:'FRA'}};
+  probe:{state:'up',checkedAt:'2026-11-26T05:29:00.000Z',ms:90,places:[{region:'eu',colo:'FRA',ok:true,status:401,ms:90}]}};
 
 test('four rows in a fixed order, each with where and when it was observed, and no overall verdict', ()=>{
   const rows = diagnosisRows({profile:claude,source,status:source,
@@ -16,7 +16,7 @@ test('four rows in a fixed order, each with where and when it was observed, and 
   assert.deepEqual(rows.map(row=>row.id),['official','edge','reach','browser']);
   assert.equal(rows[0].host,'status.claude.com');
   assert.equal(rows[0].time,source.fetchedAt);
-  assert.equal(rows[1].colo,'FRA');
+  assert.deepEqual(rows[1].places.map(place=>place.colo),['FRA']);
   assert.equal(rows[1].host,'api.anthropic.com');
   assert.equal(rows[1].time,source.probe.checkedAt);
   assert.equal(rows[2].targets[0].host,'api.anthropic.com');

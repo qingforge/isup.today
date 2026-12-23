@@ -105,8 +105,8 @@ const serviceGroups = [...serviceCategories,'probe'].map(category=>['serviceGrou
 const statusServices = [
   ...Object.entries(serviceCatalog).map(([id,entry])=>[()=>localName(entry.names,document.documentElement.lang,entry.name),serviceHref(id),
     'serviceGroup_'+entry.category,null,null,null,[id,entry.name,...Object.values(entry.names || {}),new URL(entry.url).hostname,new URL(entry.probe).hostname].join(' ')]),
-  ...Object.entries(probeOnlyCatalog).map(([id,entry])=>[entry.name,serviceHref(id),'serviceGroup_probe',null,null,null,
-    [id,...Object.values(entry.names || {}),new URL(entry.probe).hostname].join(' ')]),
+  ...Object.entries(probeOnlyCatalog).map(([id,entry])=>[()=>localName(entry.names,document.documentElement.lang,entry.name),serviceHref(id),'serviceGroup_'+(entry.category || 'probe'),null,null,null,
+    [id,entry.name,...Object.values(entry.names || {}),new URL(entry.probe).hostname].join(' ')]),
 ];
 const overview = ['checkOverview','/check'];
 const split = [['splitCountry','/check/split/country','navCountryHint'],['splitMajor','/check/split/major','navMajorHint']];

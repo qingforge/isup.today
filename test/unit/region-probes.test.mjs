@@ -8,6 +8,7 @@ function fakeD1(counter = {n: 0}) {
   const rows = new Map();
   let exists = false;
   const execute = ({sql, args}) => {
+    if (!/region_probes/.test(sql)) return {meta: {changes: 1}, results: []};
     if (/^CREATE TABLE/.test(sql)) { exists = true; return {results: []}; }
     if (!exists) throw Error('D1_ERROR: no such table: region_probes');
     if (/^SELECT/.test(sql)) return {results: [...rows.values()]};
@@ -17,7 +18,8 @@ function fakeD1(counter = {n: 0}) {
   };
   const prepare = sql => {
     const statement = {sql: sql.trim(), args: [], bind(...args) { return {...statement, args}; },
-      async all() { counter.n++; return execute(this); }, async run() { counter.n++; return execute(this); }};
+      async all() { counter.n++; return execute(this); }, async run() { counter.n++; return execute(this); },
+      async first() { counter.n++; return execute(this).results?.[0] ?? null; }};
     return statement;
   };
   return {counter, rows, prepare, async batch(list) { counter.n++; return list.map(execute); }};

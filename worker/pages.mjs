@@ -120,7 +120,7 @@ export function pageRoute(pathname, {observe = true} = {}) {
   if (match && Object.hasOwn(toolNames, match[1])) {
     return {key: 'tools', meta: named(meta.tools, {zh: toolNames[match[1]], en: toolNamesEn[match[1]], es: toolNamesEs[match[1]]}), indexable: true};
   }
-  if (path === '/about' || /^\/about\/(api|privacy|health)$/.test(path)) return {key: 'about', meta: meta.about, indexable: true};
+  if (path === '/about' || /^\/about\/(api|privacy|health|reliability)$/.test(path)) return {key: 'about', meta: meta.about, indexable: true};
   if (path === '/watch') return {key: 'watch', meta: meta.watch, indexable: true};
   if (/^\/r\/[^/]+$/.test(path) || /^\/t\/[^/]+\/[^/]+$/.test(path)) return {key: 'shared', meta: meta.shared, indexable: false};
   const incident = incidentIdFromPath(path);

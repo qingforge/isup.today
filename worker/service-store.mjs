@@ -26,6 +26,8 @@ export function availability(entry,now=Date.now()) {
 export function serviceStore(db,{budget=10,refreshAfter=5 * 60 * 1000,fetcher=fetch,sources=aiSources}={}) {
   const running = new Map();
   const refreshed = new Set();
+  // For worker/reliability.mjs: what this invocation read, and whether the service had ever been read before.
+  const log = [];
   const changed = new Set();
   let snapshot;
   let incidentRows;
@@ -50,7 +52,9 @@ export function serviceStore(db,{budget=10,refreshAfter=5 * 60 * 1000,fetcher=fe
     const spec = sources[id];
     const checkedAt = Date.now();
     try {
-      const [status,incidents] = await Promise.all([spec.read(fetcher),spec.readIncidents(fetcher)]);
+      const {status,incidents} = spec.readAll ? await spec.readAll(fetcher) :
+        await Promise.all([spec.read(fetcher),spec.readIncidents(fetcher)]).then(([read,events])=>({status:read,incidents:events}));
+      log.push({service:id,incidents,baseline:!entries[id]?.fetchedAt});
       entries[id] = {fetchedAt:checkedAt,checkedAt,status,incidents};
       refreshed.add(id);
     } catch (error) {
@@ -85,6 +89,7 @@ export function serviceStore(db,{budget=10,refreshAfter=5 * 60 * 1000,fetcher=fe
 
   return {
     refreshed,
+    log,
     ensure,
     async status(id) {
       const entry = (await ensure([id]))[id];

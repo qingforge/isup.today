@@ -2,14 +2,16 @@
 // logos the site shipped) and /media/logos (see NOTICE.txt there for sources). A vendor without a file keeps its
 // text mark, so a new catalog entry never shows a broken image.
 const shipped = {aws:'aws.svg',bedrock:'aws.svg',azure:'azure.svg',gcp:'gcp.svg',google:'google.svg',cloudflare:'cloudflare.svg',
-  alibaba:'alibaba.svg',tencent:'tencent.png',openai:'openai.svg'};
+  alibaba:'alibaba.svg',tencent:'tencent.png',openai:'openai.svg',
+  googleworkspace:'google.svg',googlesearch:'google.svg',baidusearch:'logos/baidu.svg'};
 const raster = new Set(['cohere','coreweave','groq','heroku','ibm','kingsoft','lambda','nebius','oracle','slack','together','twilio','volcengine',
-  'nexusmods','hltv','linkedin','shein','canva','ipip','mir6','zoom','coinbase']);
+  'nexusmods','hltv','linkedin','shein','canva','ipip','mir6','zoom','coinbase','adobe','amazon','microsoft365','salesforce','xbox']);
 const vector = new Set(['akamai','anthropic','baidu','bitbucket','cloudinary','datadog','deepseek','digitalocean','discord','docker','fastly',
   'flyio','github','gitlab','grafana','hetzner','huawei','huggingface','letsencrypt','linode','mistral','mongodb','netlify','newrelic','npm',
   'ovhcloud','perplexity','pypi','render','scaleway','sentry','stripe','supabase','vercel','vultr','wasabi',
   'claude','quora','substack','epicgames','unrealengine','steamdb','humblebundle','itchio','curseforge','faceit','bungie','netflix','spotify',
-  'crunchyroll','vimeo','patreon','x','notion','medium','stackoverflow','linear','paypal','shopify','wise','udemy','fragment']);
+  'crunchyroll','vimeo','patreon','x','notion','medium','stackoverflow','linear','paypal','shopify','wise','udemy','fragment','apple','figma','jira','dropbox','wikipedia','reddit','twitch','meta','square',
+  'playstation','roblox','youtube','facebook','instagram','whatsapp','telegram','tiktok','wechat','bilibili','taobao','alipay','steam']);
 // The routing check's sites, by the host they are checked on.
 const siteLogos = {'claude.ai':'claude','chatgpt.com':'openai','www.perplexity.ai':'perplexity','www.quora.com':'quora','substack.com':'substack',
   'www.epicgames.com':'epicgames','www.unrealengine.com':'unrealengine','steamdb.info':'steamdb','www.humblebundle.com':'humblebundle',

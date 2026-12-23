@@ -43,7 +43,7 @@ function browserSummary(records) {
 
 // Four rows, always in this order. `state: 'none'` means the page has no data for that row.
 //   official: the provider's own status page (source and its scoped status from ai-status.js)
-//   edge:     the Worker's independent probe from one Cloudflare data centre (source.probe)
+//   edge:     the site's independent probes from up to three Cloudflare data centres (source.probe)
 //   reach:    Globalping probes in up to seven regions (/api/ai-status `reach`)
 //   browser:  this browser's own requests to the service's hosts
 export function diagnosisRows({profile,source,status,reach,browser=[]}) {
@@ -54,8 +54,8 @@ export function diagnosisRows({profile,source,status,reach,browser=[]}) {
 
   const probe = source?.probe;
   const edge = probe ?
-    {id:'edge',state:probe.state,probe,host:hostOf(serviceCatalog[profile.provider]?.probe),colo:probe.colo || null,time:probe.checkedAt || null} :
-    {id:'edge',state:'none',host:hostOf(serviceCatalog[profile.provider]?.probe)};
+    {id:'edge',state:probe.state,probe,host:hostOf(serviceCatalog[profile.provider]?.probe),places:probe.places || [],time:probe.checkedAt || null} :
+    {id:'edge',state:'none',places:[],host:hostOf(serviceCatalog[profile.provider]?.probe)};
 
   const targets = diagnosisTargets(profile).map(({key,host})=>{
     const entry = reach?.get(key);

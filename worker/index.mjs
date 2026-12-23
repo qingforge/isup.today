@@ -6,6 +6,7 @@ import {serviceStore,storedServices} from './service-store.mjs';
 import {readProbes,runProbes} from './service-probes.mjs';
 import {readReach,runRegionProbes} from './region-probes.mjs';
 import {runVantageProbes,vantageResponse} from './vantage.mjs';
+import {logOfficial,logProbes,reliabilityResponse,sampleFreshness} from './reliability.mjs';
 import {upstreamLinks} from './upstream.mjs';
 import {edgeCached} from './edge-cache.mjs';
 import {summarize} from './status-summary.mjs';
@@ -116,15 +117,18 @@ function incidentReaders(cache,origin,{db,budget,refreshAfter}={}) {
 }
 
 // The every-minute cron works on catalogued services, in its own invocation with its own subrequest budget.
-// Even minutes refresh official status: one snapshot read and write, two fetches per service and, when alerts are
-// on, two D1 statements per service plus the queue hand-off. Odd minutes run the independent edge probes: one read,
-// one fetch per probe and one batch, except the minutes that measure regional reachability instead (one read, a POST
-// and up to two polls per host, one batch): minute 1 of every hour, and minute 31 too when OBSERVE_TOKEN raises the
-// Globalping quota. Minutes 15 and 45 run the multi-region cloud-edge experiment instead of edge probes
-// (worker/vantage.mjs: one read, one call per location, one batch). Every kind of run stays under the 50-subrequest limit.
+// Even minutes refresh official status: one snapshot read and write, one log write, two fetches per service at most and,
+// when alerts are on, two D1 statements per service plus the queue hand-off. Odd minutes run the independent probes
+// (worker/service-probes.mjs): one read, one call per place and batch, one freshness query, one write and, when an
+// outage begins or ends, one log write; what is left of the budget refreshes more official pages, so each is read at
+// least every four minutes. Without the Durable Object binding the probes are fetches of this invocation and use all of
+// it. Minute 1 of every hour, and minute 31 too when OBSERVE_TOKEN raises the Globalping quota, measures regional
+// reachability instead (one read, a POST and up to two polls per host, one batch). Minutes 15 and 45 add the
+// multi-region experiment (worker/vantage.mjs: one read, one call per location, one batch) to the probes, in place of
+// the extra official pages. Every kind of run stays under the 50-subrequest limit.
 const serviceCron='* * * * *';
 // Batch sizes are configuration: the defaults fit the 50-subrequest limit of a Workers Free invocation; on a plan with
-// a higher limit, raising SERVICE_REFRESH_BATCH, PROBE_BATCH and REQUEST_REFRESH_BATCH scales the same code.
+// a higher limit, raising them (docs/self-hosting.md) scales the same code.
 const batch=(env,name,fallback)=>{
   const value=Number(env?.[name]);
   return Number.isInteger(value) && value>0 ? value : fallback;
@@ -137,14 +141,18 @@ async function serviceMinute(env,scheduledTime) {
     if (alerts && result.measured) await recordMeasurementAlerts(env,'regions',regionAlertSource(result.rows),scheduledTime);
     return result;
   }
-  if (minute%30===15 && env.VANTAGE) return runVantageProbes(env,{now:scheduledTime});
   if (minute%2) {
-    // With alerts on, six fewer probes leave room for recording them and handing deliveries to the queue.
-    const result=await runProbes(env.OBSERVATIONS,{now:scheduledTime,budget:batch(env,'PROBE_BATCH',alerts?38:44)});
-    if (alerts && !result.inconclusive) await recordMeasurementAlerts(env,'probes',probeAlertSource(result.rows),scheduledTime);
+    const db=env.OBSERVATIONS;
+    // With alerts on, fewer probes leave room for recording them and handing deliveries to the queue.
+    const result=await runProbes(db,{now:scheduledTime,budget:batch(env,'PROBE_BATCH',alerts?36:43),vantage:env.VANTAGE,
+      sample:state=>sampleFreshness(db,state,scheduledTime)});
+    await logProbes(db,result,scheduledTime);
+    if (alerts && !result.inconclusive) await recordMeasurementAlerts(env,'probes',probeAlertSource(result.targets),scheduledTime);
+    if (minute%30===15 && env.VANTAGE) return {...result,...await runVantageProbes(env,{now:scheduledTime})};
+    if (result.multi && !alerts) await refreshServices(env,scheduledTime,batch(env,'EXTRA_REFRESH_BATCH',14));
     return result;
   }
-  return refreshServices(env,scheduledTime);
+  return refreshServices(env,scheduledTime,batch(env,'SERVICE_REFRESH_BATCH',alerts?9:20));
 }
 // The */2 cron refreshes official cloud status (worker/cloud-store.mjs) and, when alerts are on, records alerts from the
 // providers it just refreshed. All of it shares one 50-subrequest invocation, so alerts and independent observations
@@ -161,6 +169,7 @@ async function refreshStarved(env,scheduledTime) {
   if (!db || !ids.length) return null;
   const result=await refreshCloudSources(db,{now:scheduledTime,ids,maxProviders:ids.length,
     budget:2+ids.reduce((sum,id)=>sum+adapterCosts[id],0)});
+  await logOfficial(db,result.log,scheduledTime);
   // Two D1 calls per provider; the next */2 run hands any new deliveries to the queue.
   if (env.ALERT_EVENT_COLLECTION==='true') {
     for (const [id,source] of result.sources) {
@@ -178,6 +187,7 @@ async function cloudMinute(env,scheduledTime) {
   const starved=new Set(starvedProviders(env));
   const result=await refreshCloudSources(db,{now:scheduledTime,budget,maxProviders:alerts?4:7,
     ids:Object.keys(adapters).filter(id=>!starved.has(id))});
+  await logOfficial(db,result.log,scheduledTime);
   if (alerts) {
     // Providers not refreshed this run are matched against observations from their stored snapshots.
     let stored;
@@ -197,11 +207,12 @@ async function recordMeasurementAlerts(env,key,source,scheduledTime) {
   }
   await enqueueAlerts(env);
 }
-async function refreshServices(env,scheduledTime) {
+async function refreshServices(env,scheduledTime,budget) {
   const alerts=env.ALERT_EVENT_COLLECTION==='true';
-  const {aiIncidents,store}=incidentReaders(globalThis.caches?.default,siteOrigin(env),{db:env.OBSERVATIONS,budget:batch(env,'SERVICE_REFRESH_BATCH',alerts?9:20),refreshAfter:60*1000});
+  const {aiIncidents,store}=incidentReaders(globalThis.caches?.default,siteOrigin(env),{db:env.OBSERVATIONS,budget,refreshAfter:60*1000});
   await store.ensure(storedServices);
   await store.save();
+  await logOfficial(env.OBSERVATIONS,store.log,scheduledTime);
   if (!alerts || !store.refreshed.size) return;
   await recordAlertEvents(env,scheduledTime,null,aiIncidents,{clouds:false,aiIds:[...store.refreshed]}).finally(()=>enqueueAlerts(env));
 }
@@ -251,6 +262,7 @@ export default {
     if (/^\/api\/alerts\/(webhook|email|telegram|push)$/.test(url.pathname)) return alertSubscription(request,env);
     if (url.pathname==='/api/health') return siteHealth(request,env,context);
     if (url.pathname==='/api/vantage') return edgeCached(request,context,{ttl:60000,compute:()=>vantageResponse(env.OBSERVATIONS)});
+    if (url.pathname==='/api/reliability') return edgeCached(request,context,{ttl:300000,compute:()=>reliabilityResponse(env.OBSERVATIONS)});
     if (url.pathname==='/api/services/suggest') return serviceSuggestion(request,env);
     if (url.pathname==='/api/provider-votes') return providerVotes(request,env);
     if (url.pathname === '/api/shares' || url.pathname.startsWith('/api/shares/')) return shareRequest(request,env);
@@ -354,5 +366,5 @@ export default {
   },
 };
 
-// The Durable Object class behind the multi-region probe experiment (bound as VANTAGE in wrangler.jsonc).
+// The Durable Object class behind the multi-region probes (bound as VANTAGE in wrangler.jsonc).
 export {VantageProbe} from './vantage.mjs';

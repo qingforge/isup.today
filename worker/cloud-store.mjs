@@ -100,5 +100,7 @@ export async function refreshCloudSources(db,{now=Date.now(),budget=44,maxProvid
   if (statements.length) await db.batch(statements);
   const sources = new Map(outcomes.filter(outcome=>outcome.payload).map(({id,payload})=>
     [id,{id,fetchedAt:new Date(now).toISOString(),availability:'fresh',...payload}]));
-  return {refreshed:[...sources.keys()],failed:outcomes.filter(outcome=>outcome.error).map(outcome=>outcome.id),sources,spent:spend};
+  // For worker/reliability.mjs: what was just read, and whether the provider had ever been read before.
+  const log = [...sources].map(([id,{incidents}])=>({service:id,incidents,baseline:!previous.get(id)?.fetched_at}));
+  return {log,refreshed:[...sources.keys()],failed:outcomes.filter(outcome=>outcome.error).map(outcome=>outcome.id),sources,spent:spend};
 }

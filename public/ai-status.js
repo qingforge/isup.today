@@ -11,7 +11,7 @@ import {diagnosisRows,reachOverview} from './service-diagnosis.js';
 import {serviceStateCode,stateTone} from './status-tone.js';
 
 const healthy = new Set(['none','noReports']);
-const stateKeys = {none:'aiOperational',minor:'aiMinor',major:'aiMajor',critical:'aiCritical',maintenance:'aiMaintenance',reported:'watchState_reported',noReports:'watchState_noReports',
+const stateKeys = {none:'aiOperational',minor:'aiMinor',major:'aiMajor',critical:'aiCritical',maintenance:'aiMaintenance',reported:'watchState_reported',longRunning:'watchState_longRunning',noReports:'watchState_noReports',
   operational:'aiOperational',degraded_performance:'aiMinor',partial_outage:'aiMajor',major_outage:'aiCritical',under_maintenance:'aiMaintenance'};
 let sources;
 let probeOnly;
@@ -24,6 +24,8 @@ let lastRequest = 0;
 // The list and the home page need only the summary; component lists and per-probe details load with the full payload
 // when a service is opened or a service check page shows its components.
 let detailed = false;
+// The service a link opened, until its details have arrived: rows sort by state, so the first answer can move it.
+let awaited = null;
 
 function providerText(tag,text,className) {
   const element=node(tag,text,className);
@@ -41,7 +43,7 @@ function badge(source) {
   const key = !source ? (request ? 'loading' : 'unavailable') :
     source.availability === 'stale' ? 'stale' : source.availability === 'unavailable' ? 'unavailable' : stateKeys[source.state] || 'scoreUnknown';
   const tone = officialTone(source);
-  const element = node('span',t(key),'service-status '+tone);
+  const element = node('span',t(key,{n:source?.openCount || 1}),'service-status '+tone);
   if (source?.state === 'noReports') element.title = t('aiNoReportsHint');
   if (source?.state === 'reported') element.title = t('aiReportedHint');
   return element;
@@ -54,7 +56,7 @@ function official(source) {
   link.rel = 'noopener noreferrer';
   return link;
 }
-const probeTone = {up:'operational',suspect:'unknown',down:'degraded',stale:'unknown'};
+const probeTone = {up:'operational',partial:'minor',suspect:'unknown',down:'degraded',stale:'unknown',unverified:'unknown'};
 function probeBadge(probe) {
   const state = probe?.state || 'waiting';
   return node('span',t('probeState_'+state),'service-status '+(probeTone[state] || 'unknown'));
@@ -62,23 +64,33 @@ function probeBadge(probe) {
 function probeReason(probe) {
   return probe.error ? t('probeReason_'+probe.error) : t('probeReason_http',{status:probe.status});
 }
-// One line under a card: what the independent probe from Cloudflare's edge saw.
-function probeLine(probe) {
+// Where one answer of a run came from: the region asked for and the Cloudflare data centre it really left from (an
+// airport code), or only the latter when the Worker probed by itself.
+const probePlace = ({region,colo})=>[region && t('navRegion_'+region),colo].filter(Boolean).join(' ') || t('probePlaceUnknown');
+const placeList = places=>places.map(probePlace).join(listSeparator(document.documentElement.lang));
+// What the last run says, in words. An answer from the entrance alone (401, a robots.txt) is said to be only that.
+function probeSentence(probe) {
+  const failing = probe.places?.filter(place=>!place.ok) || [];
+  if (probe.state === 'unverified') return t('probeUnverified',{reason:probeReason(probe)});
+  if (probe.state === 'down') return t('probeFailedRun',{n:probe.fails,reason:probeReason(probe),time:formatTime(probe.since || probe.checkedAt,{timeStyle:'short'})});
+  if (probe.state === 'suspect') return t('probeFailedOnce',{reason:probeReason(probe)});
+  if (probe.state === 'partial') return t('probeFailedFrom',{places:placeList(failing.filter(place=>place.row >= 2))});
+  return t('edgeProbeLatency',{ms:probe.ms})+' · '+(probe.depth === 'live' ? t('probeDepthLive') : t('probeDepthEntrance',{status:probe.status}));
+}
+// One line under a card: what the independent probes saw, and from where.
+function probeLine(probe,id) {
   const line = node('div',null,'probe-line');
   line.append(node('span',t('probeLabel'),'probe-label'),probeBadge(probe));
   if (!probe) return line;
-  const parts = [];
-  if (probe.state === 'up' || probe.state === 'stale') parts.push(t('edgeProbeLatency',{ms:probe.ms}));
-  else if (probe.state === 'suspect') parts.push(t('probeFailedOnce',{reason:probeReason(probe)}));
-  else parts.push(t('probeFailedRun',{n:probe.fails,reason:probeReason(probe),
-    time:formatTime(probe.since || probe.checkedAt,{timeStyle:'short'})}));
-  if (probe.samples) parts.push(t('probeUptime',{n:probe.samples,pct:Math.round(probe.uptime*1000)/10}));
-  // Where the probe ran: one Cloudflare data centre, named by its airport code, so a failure reads as "from there".
-  if (probe.colo) parts.push(t('probeFromColo',{colo:probe.colo}));
+  const parts = [probeSentence(probe)];
+  if (probe.samples && probe.state !== 'unverified') parts.push(t('probeUptime',{n:probe.samples,pct:Math.round(probe.uptime*1000)/10}));
+  if (probe.places?.length) parts.push(t('probeReachedFrom',{n:probe.reachable,total:probe.total,places:placeList(probe.places)}));
   const detail = node('small',parts.join(' · '),'probe-detail');
-  detail.title = (probe.colo ? t('probeVantageColo',{colo:probe.colo}) : t('probeVantage'))+' · '+
-    formatTime(probe.checkedAt,{dateStyle:'medium',timeStyle:'short'});
+  detail.title = [...(probe.places || []).map(place=>probePlace(place)+' · '+(place.ok ? 'HTTP '+place.status+' · '+place.ms+' ms' : probeReason(place))),
+    t(probe.total > 1 ? 'probeVantageMany' : 'probeVantage'),formatTime(probe.checkedAt,{dateStyle:'medium',timeStyle:'short'})].join('\n');
   line.append(detail);
+  // Cloudflare is probed from its own network: say so instead of presenting it as outside evidence.
+  if (serviceCatalog[id]?.selfHosted) line.append(node('small',t('probeSelfHosted'),'probe-detail'));
   return line;
 }
 const probeDown = probe=>probe?.state === 'down';
@@ -213,7 +225,7 @@ function buildCards(ids,heading='h2') {
     } else if (source?.fetchedAt) {
       card.append(node('small',t('aiChecked',{time:formatTime(source.fetchedAt,{dateStyle:'medium',timeStyle:'short'})})));
     }
-    card.append(probeLine(source?.probe),...reachLines(id));
+    card.append(probeLine(source?.probe,id),...reachLines(id));
     const links = node('div',null,'ai-links');
     for (const [slug,profile] of Object.entries(serviceProfiles).filter(([,profile])=>profile.provider===id)) {
       const link = node('a',profile.name+' →');
@@ -239,12 +251,13 @@ function buildCards(ids,heading='h2') {
 // Maintenance is announced work, not a problem being reported; it keeps its own badge.
 const reported = source=>Boolean(source && (source.availability==='fresh' || source.availability==='stale') && !healthy.has(source.state));
 const inMaintenance = source=>['maintenance','under_maintenance'].includes(source?.state);
-const problem = source=>reported(source) && !inMaintenance(source);
+// Nor is an incident that has been open for weeks: it has its own badge, as on the overview.
+const problem = source=>reported(source) && !inMaintenance(source) && source.state !== 'longRunning';
 const isProbeOnly = id=>Object.hasOwn(probeOnlyCatalog,id);
 const probeOf = id=>isProbeOnly(id) ? probeOnly?.get(id)?.probe : sources?.get(id)?.probe;
 const issue = id=>isProbeOnly(id) ? probeDown(probeOf(id)) : problem(sources?.get(id)) || probeDown(probeOf(id));
 const allIds = ()=>[...Object.keys(names),...Object.keys(probeOnlyCatalog)];
-const categoryOf = id=>isProbeOnly(id) ? 'probe' : serviceCatalog[id].category;
+const categoryOf = id=>isProbeOnly(id) ? probeOnlyCatalog[id].category || 'probe' : serviceCatalog[id].category;
 // A service's name in the interface language, where the catalog has one (华为云), else its own name.
 const displayName = id=>{
   const entry = isProbeOnly(id) ? probeOnlyCatalog[id] : serviceCatalog[id];
@@ -274,7 +287,7 @@ function probeOnlyCard(id) {
   header.append(mark,identity,probeBadge(probe));
   card.append(header);
   if (probeDown(probe)) card.append(node('p',t('probeOnlyDown'),'ai-notice probe-alert'));
-  card.append(...upstreamLines(id),probeLine(probe),node('p',t('probeOnlyNote'),'service-group-note'));
+  card.append(...upstreamLines(id),probeLine(probe,id),node('p',t('probeOnlyNote'),'service-group-note'));
   return card;
 }
 
@@ -560,10 +573,7 @@ function diagnosisReading(row) {
     else add(badge(row.status),row.stale ? node('small',t('stale'),'diagnosis-detail') : null,observedAt(row.time));
   } else if (row.id==='edge') {
     if (row.state==='none') add(noData());
-    else add(probeBadge(row.probe),node('small',row.probe.state==='up' || row.probe.state==='stale' ? t('edgeProbeLatency',{ms:row.probe.ms}) :
-      row.probe.state==='suspect' ? t('probeFailedOnce',{reason:probeReason(row.probe)}) :
-      t('probeFailedRun',{n:row.probe.fails,reason:probeReason(row.probe),time:formatTime(row.probe.since || row.probe.checkedAt,{timeStyle:'short'})}),'diagnosis-detail'),
-    observedAt(row.time));
+    else add(probeBadge(row.probe),node('small',probeSentence(row.probe),'diagnosis-detail'),observedAt(row.time));
   } else if (row.id==='reach') {
     if (row.state==='none') add(noData(),row.tracked ? null : node('small',t('diagnosisReachUntracked'),'diagnosis-detail'));
     for (const target of row.targets) {
@@ -590,7 +600,7 @@ function diagnosisReading(row) {
 }
 function diagnosisPlace(row) {
   if (row.id==='official') return t('diagnosisOfficialPlace',{host:row.host || '—'});
-  if (row.id==='edge') return (row.colo ? t('diagnosisEdgePlaceColo',{colo:row.colo}) : t('diagnosisEdgePlace'))+(row.host ? ' · '+row.host : '');
+  if (row.id==='edge') return (row.places.length ? t('diagnosisEdgePlaces',{places:placeList(row.places)}) : t('diagnosisEdgePlace'))+(row.host ? ' · '+row.host : '');
   if (row.id==='reach') return row.targets.length===1 ? t('diagnosisReachPlace',{host:row.targets[0].host}) : t('diagnosisReachPlaceMany');
   return t('diagnosisBrowserPlace');
 }
@@ -699,13 +709,26 @@ async function refresh({force=false}={}) {
   } catch {
     if (request===controller) retainSources();
   } finally {
-    if (request===controller) {request=null;render();}
+    if (request===controller) {
+      request=null;
+      render();
+      if (awaited && detailed) {showProvider(awaited);awaited=null;}
+    }
   }
 }
 function retainSources() {
   if (sources) sources=new Map([...sources].map(([id,source])=>[id,{...source,availability:source.fetchedAt?'stale':'unavailable'}]));
 }
+function showProvider(provider) {
+  requestAnimationFrame(()=>{
+    $('service-row-'+provider)?.scrollIntoView({block:'start'});
+    $('ai-provider-'+provider)?.focus({preventScroll:true});
+  });
+}
+// A reader who has started to scroll or type is not moved.
+for (const type of ['wheel','touchmove','keydown','pointerdown']) window.addEventListener(type,()=>{awaited=null;},{passive:true});
 function renderRoute() {
+  awaited = null;
   const {parts:[page],params} = route();
   if (page === 'services') {
     // Older links: ?group=<category> filtered a section, ?group=china meant the reachability section.
@@ -723,11 +746,8 @@ function renderRoute() {
     render();
     if (group==='reach') requestAnimationFrame(()=>$('service-group-reach')?.scrollIntoView({block:'start'}));
     if (expanded.has(provider)) {
-      requestAnimationFrame(()=>{
-        const row = $('service-row-'+provider);
-        row?.scrollIntoView({block:'nearest'});
-        $('ai-provider-'+provider)?.focus({preventScroll:true});
-      });
+      showProvider(provider);
+      awaited = detailed ? null : provider;
     }
   } else render();
   // Opening a service from a link needs its details now, not at the next minute.

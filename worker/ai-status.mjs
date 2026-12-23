@@ -2,41 +2,15 @@
 // Each source has read() -> {state, description, headline, components} and, unless it is derived from a cloud
 // provider's feed (`source`), readIncidents() -> [{id, title, startedAt, updatedAt, status, active, kind, ...}].
 import {serviceCatalog} from '../public/service-catalog.js';
+import {isChronic} from '../public/incident-tiers.js';
+import {everydaySources} from './everyday-status.mjs';
+import {components,getJSON,getText,iso,plain,txt,worst} from './status-read.mjs';
 
 // Status pages sometimes publish a link as a component, e.g. "Visit www.githubstatus.com for more information".
 const pseudoComponent=/^(visit|see|go to)\b.*\b(for more|more information|details)\b/i;
 const statuses = new Set(['none','minor','major','critical','maintenance']);
-const txt = value => typeof value === 'string' ? value.trim().slice(0,260) : '';
-const plain = value => typeof value === 'string' ? txt(value.replace(/<br\s*\/?>|<\/p>/gi,'\n').replace(/<[^>]+>/g,'')
-  .replace(/&(amp|lt|gt|quot|apos|nbsp|#39);/gi,(_,key)=>({amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' ','#39':"'"})[key.toLowerCase()])
-  .replace(/\s+/g,' ')) : '';
-const iso = value => {
-  const time = Date.parse(value);
-  return Number.isFinite(time) ? new Date(time).toJSON() : null;
-};
-const componentRank = {operational:0,under_maintenance:1,degraded_performance:2,partial_outage:3,major_outage:4};
-const componentLimit = 80;
 // Above this many components a page lists one row per group instead, so large providers stay readable.
 const groupThreshold = 40;
-
-async function request(fetcher, url, accept) {
-  // Some pages (Heroku) answer requests without a User-Agent with an empty 202 challenge.
-  const response = await fetcher(url,{headers:{Accept:accept,'User-Agent':'isup.today/1.0 (+https://isup.today/about)'},signal:AbortSignal.timeout(8000)});
-  if (response.status!==200) throw Error('HTTP ' + response.status);
-  return response;
-}
-const getJSON = async (fetcher,url)=>(await request(fetcher,url,'application/json')).json();
-const getText = async (fetcher,url)=>(await request(fetcher,url,'application/xml, text/xml;q=0.9, */*;q=0.5')).text();
-
-// Problems first, so the cap never hides a degraded component behind healthy ones.
-function components(list) {
-  return list.map((item,index)=>({item,index}))
-    .sort((a,b)=>(componentRank[b.item.status] ?? 0)-(componentRank[a.item.status] ?? 0) || a.index-b.index)
-    .slice(0,componentLimit).map(({item})=>item);
-}
-function worst(list) {
-  return list.reduce((current,status)=>(componentRank[status] ?? -1)>(componentRank[current] ?? -1) ? status : current,'operational');
-}
 
 export function statusPageComponents(all) {
   const usable = all.filter(component=>txt(component?.name) && txt(component.status) && !pseudoComponent.test(txt(component.name)));
@@ -61,9 +35,10 @@ const statusPage = (name,url,base=url) => ({
     if (!body?.page?.id || !Array.isArray(body.incidents)) throw Error('Unexpected incident history');
     return body.incidents.slice(0,35).filter(item=>txt(item?.id) && txt(item?.name)).map(item=>({
       id:txt(item.id),title:txt(item.name),updatedAt:new Date(item.updated_at || item.created_at).toJSON(),
-      startedAt:new Date(item.started_at || item.created_at).toJSON(),status:txt(item.status),
+      startedAt:new Date(item.started_at || item.created_at).toJSON(),...(iso(item.created_at) ? {postedAt:iso(item.created_at)} : {}),status:txt(item.status),
       active:!['resolved','postmortem','completed'].includes(item.status),
       kind:item.impact==='maintenance'?'maintenance':'incident',
+      ...(['minor','major','critical'].includes(item.impact) ? {severity:item.impact} : {}),
       summary:txt(item.incident_updates?.[0]?.body),
       services:Array.isArray(item.components)?item.components.map(component=>txt(component?.name)).filter(Boolean).slice(0,20):[],
       url:new URL('incidents/'+encodeURIComponent(item.id),url).href,
@@ -316,16 +291,27 @@ function cloudNotice(name,url,source,match) {
   const forService=events=>match ? events.filter(event=>event.services?.some(service=>match.test(service))) : events;
   return {name,url,source,forService,fromEvents(events) {
     const active = forService(events).filter(event=>event.active);
-    const outage = active.find(event=>event.kind !== 'maintenance');
+    const open = active.filter(event=>event.kind !== 'maintenance');
+    // An incident open for weeks is reported as long-running, as everywhere else on the site, not as a current problem.
+    const outage = open.find(event=>!isChronic(event)) || open[0];
     return {
-      state:outage ? 'reported' : active.length ? 'maintenance' : 'noReports',
+      state:outage ? isChronic(outage) ? 'longRunning' : 'reported' : active.length ? 'maintenance' : 'noReports',
       headline:txt((outage || active[0])?.title),
+      ...(outage && isChronic(outage) ? {openCount:open.length} : {}),
       components:[],
     };
   }};
 }
 
 const special = {
+  ...everydaySources,
+  aws:url=>cloudNotice('AWS',url,'aws'),
+  azure:url=>cloudNotice('Microsoft Azure',url,'azure'),
+  gcp:url=>cloudNotice('Google Cloud',url,'gcp'),
+  cloudflare:url=>cloudNotice('Cloudflare',url,'cloudflare'),
+  alibaba:url=>cloudNotice('Alibaba Cloud',url,'alibaba'),
+  tencent:url=>cloudNotice('Tencent Cloud',url,'tencent'),
+  roblox:url=>statusIo('Roblox',url,'59db90dbcdeb2f04dadcf16d'),
   google:url=>cloudNotice('Google AI / Vertex',url,'gcp',/vertex|gemini on agent platform|agent platform online inference/i),
   bedrock:url=>cloudNotice('Amazon Bedrock',url,'aws',/bedrock/i),
   oracle:url=>cloudNotice('Oracle Cloud (OCI)',url,'oracle'),

@@ -54,7 +54,7 @@ export function watchState(target,cloud=[],ai=[]) {
     const code=serviceStateCode[state] || 'unavailable';
     // Independent probes failing twice in a row outrank an official page that reports nothing.
     if (target.type==='a' && source.probe?.state==='down' && ['normal','noReports'].includes(code)) return {code:'unreachable'};
-    return {code};
+    return code==='longRunning' ? {code,count:source.openCount || 1} : {code};
   }
   const sources=target.type==='r'?cloud:cloud.filter(item=>item.id===(target.provider || target.id));
   const fresh=sources.filter(source=>source.availability==='fresh');

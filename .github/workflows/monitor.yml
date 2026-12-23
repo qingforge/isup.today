@@ -1,0 +1,74 @@
+name: External monitor
+
+# Checks the live site from outside Cloudflare and builds the backup status page (scripts/monitor.mjs). While the site is
+# failing, one issue labelled "site-monitor" stays open, so GitHub notifies whoever watches the repository; it is closed
+# when the site recovers. GitHub may start scheduled runs late, so this is a safety net, not a stopwatch.
+on:
+  schedule:
+    - cron: '3-59/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: external-monitor
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check the site
+    # Forks do nothing until they deploy their own site (docs/self-hosting.md).
+    if: github.repository == 'qingforge/isup.today' || vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    env:
+      SITE_ORIGIN: ${{ vars.SITE_ORIGIN || 'https://isup.today' }}
+    outputs:
+      healthy: ${{ steps.monitor.outputs.healthy }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - id: monitor
+        run: node scripts/monitor.mjs --out _site
+      - name: Open or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HEALTHY: ${{ steps.monitor.outputs.healthy }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          open=$(gh issue list --label site-monitor --state open --json number --jq '.[0].number // empty')
+          if [ "$HEALTHY" = "false" ] && [ -z "$open" ]; then
+            gh label create site-monitor --description "Opened and closed by the external monitor" --color B60205 --force
+            { echo "The external monitor found a problem with $SITE_ORIGIN three times in a row:"; echo; cat _site/problems.md; echo; echo "Run: $RUN_URL"; } > body.md
+            gh issue create --title "The site is failing its external check" --label site-monitor --body-file body.md
+          elif [ "$HEALTHY" = "true" ] && [ -n "$open" ]; then
+            gh issue close "$open" --comment "The site passes its external check again. Run: $RUN_URL"
+          fi
+      # The backup page is published only where GitHub Pages is turned on for it (docs/self-hosting.md).
+      - if: vars.BACKUP_PAGE_ENABLED == 'true'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  publish:
+    name: Publish the backup page
+    needs: check
+    if: vars.BACKUP_PAGE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5
