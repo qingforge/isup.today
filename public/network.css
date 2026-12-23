@@ -85,7 +85,10 @@
   #overviewPane .network-readings,#networkView #overviewPane #egressGroups { grid-template-columns:minmax(0,1fr); }
   #overviewPane .egress-comparison { gap:12px; }
 }
-.service-host-groups h3 { margin:0; font-size:.9rem; }
+.service-host-groups { display:flex; flex-wrap:wrap; align-items:start; gap:8px 16px; }
+.service-host-groups > details { flex:1 1 260px; min-width:0; }
+.service-host-groups summary { cursor:pointer; }
+.service-host-groups h3 { display:inline; margin:0; font-size:.9rem; }
 .service-host-set h4 { margin:13px 0 7px; color:var(--muted); font-size:.8rem; }
 .service-host-set ul { list-style:none; padding:0; margin:0; display:flex; flex-wrap:wrap; gap:6px; }
 .service-host-set li {

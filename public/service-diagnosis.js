@@ -11,7 +11,9 @@ export function reachOverview(entry) {
   const partial = measured.length ? of('partial') : [];
   const forbidden = measured.filter(region=>entry.regions[region].forbidden);
   const state = !entry ? 'waiting' : measured.some(region=>entry.regions[region].state==='stale') ? 'stale' : !measured.length ? 'unknown' :
-    blocked.length===measured.length ? 'blocked' : blocked.length || partial.length ? 'mixed' : 'reachable';
+    blocked.length===measured.length ? 'blocked' : blocked.length || partial.length ? 'mixed' :
+      // Every probe got an answer, but somewhere each answer was HTTP 403: that is not "reachable everywhere".
+      forbidden.length ? 'refused' : 'reachable';
   return {state,measured,blocked,partial,forbidden};
 }
 

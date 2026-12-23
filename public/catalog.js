@@ -30,7 +30,7 @@ export const catalog = {
     },
     {
       "host": "api.parallel.ai",
-      "service": "搜索"
+      "service": "search"
     },
     {
       "host": "api.statsigcdn.com",

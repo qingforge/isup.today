@@ -1063,8 +1063,8 @@ kbd { background:var(--soft); border-radius:4px; color:var(--muted); padding:0 4
   .incident-results .incident-item summary { scroll-margin-top:108px; }
 }
 
-/* Home: the answer first, then providers beside what needs attention, then geography, history and sources.
- * 1. Verdict band   2. Providers | rail (services, maintenance, watchlist, observations)   3. Map + regions (matrix folded)
+/* Home: the answer first, then where it happens, then providers beside what needs attention, history and sources.
+ * 1. Verdict band   2. Map + regions (matrix folded)   3. Providers | rail (services, maintenance, watchlist, observations)
  * 4. Recent incidents with the 30-day trend   5. Sources (folded) and candidate providers */
 .cloud-hero { padding-bottom:0; }
 .cloud-hero-line { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px 16px; }
@@ -1088,6 +1088,10 @@ kbd { background:var(--soft); border-radius:4px; color:var(--muted); padding:0 4
 .active-total[data-zero] strong, .active-total[data-unknown] strong, .active-total[data-cached] strong { color:var(--tone); }
 .verdict-notes { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
 .verdict-notes:not(:has(> a:not([hidden]))) { display:none; }
+/* Room for the notes and the region rows until their data arrives, so the page does not jump when they appear. */
+.active-box .verdict-notes:is(.awaiting-cloud,.awaiting-services) { display:flex; min-height:29px; }
+#liveEvents { min-height:20px; }
+#cloudRegionList { min-height:301px; }
 .verdict-notes .chronic-outages { display:inline-flex; align-items:center; gap:6px; margin:0; padding:4px 10px; border-radius:999px; font-size:.8rem; font-weight:550;
   color:var(--amber); background:color-mix(in srgb,var(--amber) 11%,var(--panel)); border:1px solid color-mix(in srgb,var(--amber) 25%,transparent); }
 .verdict-notes .service-outages { color:var(--red); background:color-mix(in srgb,var(--red) 9%,var(--panel)); border-color:color-mix(in srgb,var(--red) 22%,transparent); }
@@ -1100,7 +1104,7 @@ kbd { background:var(--soft); border-radius:4px; color:var(--muted); padding:0 4
 #liveEvents > p { margin:0; color:var(--muted); font-size:.85rem; }
 #liveEvents .incident-preview { padding:10px 0; }
 
-/* 2. Providers beside the rail */
+/* 3. Providers beside the rail */
 .cloud-main { display:grid; grid-template-columns:minmax(0,1fr) minmax(300px,348px); gap:16px; align-items:start; }
 .cloud-rail { display:grid; gap:16px; min-width:0; }
 .cloud-rail .reading-head { margin-bottom:4px; }
@@ -1130,7 +1134,7 @@ kbd { background:var(--soft); border-radius:4px; color:var(--muted); padding:0 4
 .cloud-provider-foot small { order:-1; color:var(--muted); font-size:.75rem; white-space:nowrap; }
 .cloud-provider-foot .service-status { white-space:nowrap; }
 
-/* 3. Geography */
+/* 2. Geography */
 .cloud-geo-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(260px,300px); gap:28px; align-items:start; }
 #cloudView .status-map { padding:0; border:0; border-radius:0; background:none; box-shadow:none; }
 .status-map .map-heading { margin-bottom:4px; }
@@ -1204,6 +1208,8 @@ kbd { background:var(--soft); border-radius:4px; color:var(--muted); padding:0 4
   #cloudView .active-box { grid-template-columns:minmax(0,1fr); align-items:start; padding:18px; }
   .active-box .live-stats > div:first-child { padding-inline-start:0; border:0; }
   .active-total strong { font-size:2.6rem; }
+  .active-box .verdict-notes:is(.awaiting-cloud,.awaiting-services) { min-height:66px; }
+  .cloud-geo .map-caption { min-height:57px; }
   /* Phones: one line per provider (name, state, follow); the 14-day trend and counts live on the incidents page. */
   .cloud-provider-card { grid-template-columns:minmax(0,1fr) auto 30px; grid-template-areas:"id foot follow"; gap:10px; }
   .cloud-provider-card .cloud-sparkline, .cloud-provider-foot small { display:none; }

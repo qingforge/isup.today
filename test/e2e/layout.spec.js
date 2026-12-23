@@ -3,14 +3,35 @@ import {mockApis} from './helpers.js';
 
 test.beforeEach(async ({page}) => { await mockApis(page); });
 
-test('the world map leads the status page and the outage answer follows it directly', async ({page}) => {
+test('the outage answer leads the status page and the world map follows it directly', async ({page}) => {
   await page.goto('/');
   await expect(page.locator('#activeOutages')).not.toHaveText('—');
   const answer = await page.locator('.active-box').boundingBox();
   const map = await page.locator('.cloud-geo').boundingBox();
-  expect(map.y).toBeLessThan(answer.y);
-  // Nothing sits between the map section and the answer.
-  expect(answer.y - (map.y + map.height)).toBeLessThan(40);
+  // The number is on the first screen, phones included.
+  const total = await page.locator('#activeOutages').boundingBox();
+  expect(total.y + total.height).toBeLessThan(page.viewportSize().height);
+  expect(answer.y).toBeLessThan(map.y);
+  // Nothing sits between the answer and the map section.
+  expect(map.y - (answer.y + answer.height)).toBeLessThan(40);
+});
+
+test('the home page keeps its place while the first status answers arrive', async ({page}) => {
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  for (const path of ['**/api/status', '**/api/ai-status*']) {
+    await page.route(path, async route => { await held; await route.fallback(); });
+  }
+  await page.goto('/');
+  await expect(page.locator('#activeOutageLabel')).toBeVisible();
+  await expect(page.locator('#mapRegions button').first()).toBeAttached();
+  const place = () => page.evaluate(() => ['.cloud-geo', '.cloud-main'].map(part => document.querySelector(part).offsetTop));
+  const before = await place();
+  release();
+  await expect(page.locator('#activeOutages')).not.toHaveText('—');
+  await expect(page.locator('#serviceOutages')).toBeVisible();
+  const after = await place();
+  for (const [index, top] of after.entries()) expect(Math.abs(top - before[index])).toBeLessThan(24);
 });
 
 test('phones collapse provider and region filters until used', async ({page, isMobile}) => {

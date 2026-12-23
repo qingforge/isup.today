@@ -1,4 +1,4 @@
-import {cloudName,cloudProviders,siteRegions} from './registry.js';
+import {cloudName,cloudProviders,listSeparator,siteRegions} from './registry.js';
 import {chronicDays,isAcute,isChronic,officialState} from './incident-tiers.js';
 const chronicDaysLabel=chronicDays;
 import mapPaths from './map-paths.js';
@@ -59,10 +59,11 @@ function chronic(event) {
 function countAsActive(provider,event,hasFresh) {
   return event.active && sources.get(provider.id)?.availability===(hasFresh?'fresh':'stale');
 }
+const joinNames = names => names.join(listSeparator(document.documentElement.lang));
 function eventScope(event) {
   const locations = event.locations.filter(location => location !== event.title);
   const groups = regions.filter(region => event.regions.includes(region.id)).map(regionName);
-  return event.global ? t('worldwide') : locations.join('、') || groups.join('、') || t('noLocation');
+  return event.global ? t('worldwide') : joinNames(locations) || joinNames(groups) || t('noLocation');
 }
 function eventLabel(event) {
   if (event.kind==='maintenance') return t(event.active?'incidentMaintenance':'incidentMaintenanceDone');
@@ -713,6 +714,7 @@ function showMap() {
   const longRunning=global.fresh ? recent.filter(({provider,event})=>chronic(event) && countAsActive(provider,event,true)) : [];
   const chronicLine=byId('chronicOutages');
   chronicLine.hidden=!longRunning.length;
+  if (!loading) chronicLine.parentElement.classList.remove('awaiting-cloud');
   chronicLine.textContent=longRunning.length?t('chronicCount',{n:longRunning.length,days:chronicDaysLabel}):'';
   chronicLine.href=regionFiltersHref(selectedRegion,null,'active','incident');
   byId('activeVendors').textContent = hasObservations ? new Set(active.map(({provider})=>provider.id)).size : '—';

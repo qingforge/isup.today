@@ -86,7 +86,7 @@ function probeLine(probe) {
   return line;
 }
 const probeDown = probe=>probe?.state === 'down';
-const reachTone = {reachable:'operational',mixed:'degraded',partial:'degraded',blocked:'degraded',stale:'unknown',unknown:'unknown',waiting:'unknown'};
+const reachTone = {reachable:'operational',mixed:'degraded',partial:'degraded',blocked:'degraded',refused:'unknown',stale:'unknown',unknown:'unknown',waiting:'unknown'};
 const regionLabel = region=>t(region==='cn' ? 'reachRegion_cn' : 'navRegion_'+region);
 const listRegions = regions=>regions.map(regionLabel).join(listSeparator(document.documentElement.lang));
 function reachBadge(state) {
@@ -324,9 +324,11 @@ function reachCell(id) {
   if (!hosts.length) return cell;
   const overviews = hosts.map(([key])=>reachOverview(reach?.get(key)));
   const blocked = [...new Set(overviews.flatMap(overview=>[...overview.blocked,...overview.partial]))];
+  const refused = [...new Set(overviews.flatMap(overview=>overview.forbidden))];
   const measured = Math.max(0,...overviews.map(overview=>overview.measured.length));
   cell.title = t('reachTitle');
   if (!measured) cell.append(node('small',t('reachState_waiting')));
+  else if (!blocked.length && refused.length) cell.append(node('small',t('dirReachRefused',{regions:listRegions(refused)})));
   else if (!blocked.length) cell.append(node('small',t('dirReachAll',{n:measured})));
   else cell.append(node('small',t('dirReachLimited',{regions:listRegions(blocked)}),'dir-reach-limited'));
   return cell;
@@ -544,6 +546,7 @@ function homeLists() {
   // The ongoing card counts cloud incidents; services with problems get their own line beside it.
   const line = $('serviceOutages');
   line.hidden = !sources || !issues.length;
+  if (sources || lastRequest && !request) line.parentElement.classList.remove('awaiting-services');
   line.textContent = issues.length ? t('homeServiceIssues',{n:issues.length}) : '';
 }
 // Before the first /api/ai-status answer the rows are loading, not empty.

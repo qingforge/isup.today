@@ -180,7 +180,8 @@ test('the IP tool measures the location and accepts a correction', async ({page}
   await expect(place).toContainText('±100 km');
   await expect(place.locator('.fact-source')).toHaveAttribute('title', 'isup.today IPDB · DB-IP / RIR');
   // Before measuring, the box says what a measurement keeps and for how long.
-  await expect(page.locator('.ip-verify .ip-verify-note')).toContainText('90 天');
+  await expect(page.locator('.ip-verify .ip-verify-note').first()).toContainText('90 天');
+  await expect(page.locator('.ip-verify .ip-verify-note').last()).toContainText('180 天');
   await page.getByRole('button', {name: '实测校验位置'}).click();
   await expect(page.locator('.ip-verify [role=status]').first()).toContainText('实测定位：Amsterdam（NL），误差不超过 120 km');
   await page.locator('.ip-verify summary').click();

@@ -46,7 +46,7 @@ let tab = 'hosts', parseManual, onManual, onNetworkEvidence, batch = false, stop
 let batchProgress;
 let echoSequence=0;
 
-const traceSource = source => t(source === '手动录入' ? 'manualEcho' : 'directEcho');
+const traceSource = source => t(source === 'manual' ? 'manualEcho' : 'directEcho');
 
 function parseTrace(text, host) {
   const keys = new Map();
@@ -86,9 +86,8 @@ function parseBusinessIp(text,format) {
   if (!publicAddress(ip)) throw Error(t('splitBusinessInvalid'));
   return {ip};
 }
-function expected() {
-  return '';
-}
+// Joins names the way the current language does.
+const joinNames=names=>names.join(listSeparator(document.documentElement.lang));
 function element(tag, text, cls) {
   const el=document.createElement(tag);
   if (text!==undefined) el.textContent=text;
@@ -102,14 +101,11 @@ function button(label,cls,handler) {
 }
 function view(host) {
   const r=states.get(host);
-  if (!r) return [t('unchecked'),''];
-  if (!r.ip) return [t(r.message),''];
-  const wanted=expected();
-  if (!wanted) return ['',''];
-  return r.ip===wanted ? [t('expectedMatch'),'good'] : [t('expectedMismatch'),'bad'];
+  if (!r) return t('unchecked');
+  return r.ip ? '' : t(r.message);
 }
 function hostDependency(host) {
-  return host.service==='搜索'?t('splitSearch'):host.service;
+  return host.service==='search'?t('splitSearch'):host.service;
 }
 function hostRow(h) {
   const row=element('div',undefined,'row');
@@ -118,7 +114,7 @@ function hostRow(h) {
   icon.setAttribute('aria-hidden','true');
   icon.dataset.color=h.service==='Anthropic'?'clay':h.service==='WorkOS'?'violet':'blue';
   target.append(element('div',h.host,'mono'),element('div',(h.region || hostDependency(h))+(profiles[h.profile].core.includes(h.host)?t('coreHostSuffix'):''),'sub'));
-  const [label,cls]=view(h.host), state=element('div',label,'state '+cls);
+  const state=element('div',view(h.host),'state');
   if (rec?.ip) {
     state.append(button(rec.ip+' · '+rec.colo,'ip-result mono',()=>openDetails(rec.ip,h.host,rec)),
       element('small',traceSource(rec.source)+(rec.echoHost?' · '+rec.echoHost:'')+' · '+formatTime(rec.time,{hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'})));
@@ -136,7 +132,7 @@ function hostRow(h) {
 function discoveryRow(e) {
   const row=element('article',undefined,'entry directory-record');
   const target=element('strong',e.target,'mono directory-target');
-  const kind=element('span',e.kind==='模板' ? t('tenantTemplate') : e.kind,'kind');
+  const kind=element('span',e.kind==='TEMPLATE' ? t('tenantTemplate') : e.kind,'kind');
   const detail=element('div',undefined,'directory-record-detail');
   detail.append(element('strong',directoryGroup(e.group)),element('span',t(e.note),'sub'));
   const sources=element('div',undefined,'sources');
@@ -299,8 +295,8 @@ const regionSummaryKey=(policy,state)=>state==='unknown' ? 'regionUnknown' : sta
   state==='covered' ? (policy.kind==='deny' ? 'regionClear' : 'regionCovered') : (policy.kind==='deny' ? 'regionRestricted' : 'regionOutside');
 // The countries a summary names: those that decided it.
 const regionDeciding={covered:['listed','territory','clear'],outside:['unlisted','restricted'],partial:['partial']};
-const regionCountries=(state,rows)=>[...new Set(rows.filter(row=>regionDeciding[state]?.includes(row.state))
-  .map(row=>row.country))].map(countryLabel).join('、');
+const regionCountries=(state,rows)=>joinNames([...new Set(rows.filter(row=>regionDeciding[state]?.includes(row.state))
+  .map(row=>row.country))].map(countryLabel));
 const regionResolved=new Map();
 // One database lookup per IP, and one redraw of every badge per burst of answers. Redrawing from each answer, and
 // asking again on each redraw, multiplied the callbacks with every IP in a rotating pool until the tab hung.
@@ -349,7 +345,7 @@ function renderHistory(targets, output = 'serviceHistory', clear = 'clearService
     const row = element('div',undefined,'history-row');
     const date = element('time',formatTime(record.time,{dateStyle:'medium',timeStyle:'short'}));
     date.dateTime = new Date(record.time).toISOString();
-    row.append(date,element('small',record.target),element('strong',record.ip,'mono'),element('small',record.source === 'ipify' ? 'ipify' : record.source === '手动录入' ? t('manualEcho') : t('directEcho')));
+    row.append(date,element('small',record.target),element('strong',record.ip,'mono'),element('small',record.source === 'ipify' ? 'ipify' : record.source === 'manual' ? t('manualEcho') : t('directEcho')));
     if (record.previous) {
       const change = element('small',t('exitChanged',{ip:record.previous}));
       change.dataset.change = '';
@@ -508,7 +504,7 @@ function renderServiceAssessment() {
   $('serviceShare').hidden=false;
   $('serviceShare').onclick=()=>openShare(report);
   for (const entry of report.exits) void inlineProfile(entry.ip).then(info=>{
-    entry.asn=info.asns?.match(/\bAS\d+\b/)?.[0];
+    entry.asn=info.asns?.[0];
     entry.country=observedCountry(info,groups.get(entry.ip));
   });
   const select = $('assessmentSelect');
@@ -554,8 +550,8 @@ function renderServiceAssessment() {
       hosting:info.hosting,languageMatch:listed?.length ? listed.includes(language) : null}));
     const mono=value=>value ? element('span',value,'mono') : '';
     $('assessmentProperties').replaceChildren(networkVerdict(info.profile),responseDetails([
-      [t('exitRegion'),country ? countryLabel(country) : countryList(info.countries)], [t('exitCity'),info.city], ['ASN',mono(info.asns)],
-      [t('exitOperator'),info.operator],[t('ipRoutingPrefix'),mono(info.prefix)],
+      [t('exitRegion'),country ? countryLabel(country) : countryList(info.countries)], [t('exitCity'),info.city], ['ASN',mono(joinNames(info.asns || []))],
+      [t('exitOperator'),joinNames(info.operators || [])],[t('ipRoutingPrefix'),mono(info.prefix)],
     ]));
   });
 }
@@ -586,7 +582,7 @@ function regionSummary(policy,service,result) {
   const name=profiles[service].name;
   if (result.state!=='outside') return t(regionSummaryKey(policy,result.state),{service:name,countries:regionCountries(result.state,result.groups)});
   const ips=new Set(result.outside.map(item=>item.ip)).size;
-  const countries=[...new Set(result.outside.map(item=>item.country))].map(countryLabel).join('、');
+  const countries=joinNames([...new Set(result.outside.map(item=>item.country))].map(countryLabel));
   return t(policy.kind==='deny' ? 'regionRestrictedIps' : 'regionOutsideIps',{service:name,n:ips,countries});
 }
 function renderRegionSupport(service,candidates,generation,onVerdict) {
@@ -639,7 +635,7 @@ function renderRegionSupport(service,candidates,generation,onVerdict) {
       nodes.push(element('p',t('regionTerritory',{country:countryLabel(group.country),owner:countryLabel(group.via)})));
     }
     const hosts=[...new Set(exits.filter(exit=>exit.edge).flatMap(exit=>exit.hosts))];
-    if (groups.length) nodes.push(element('small',t('regionMethod',{hosts:hosts.slice(0,3).join('、') || '—'})));
+    if (groups.length) nodes.push(element('small',t('regionMethod',{hosts:joinNames(hosts.slice(0,3)) || '—'})));
     nodes.push(element('small',t(policy.caveat)));
     $('regionSupportBody').replaceChildren(...nodes);
     // Outside is final as soon as one IP is placed outside; anything else waits for every database placement.
@@ -658,7 +654,7 @@ function renderServiceAvailability(service) {
   const list=element('ul',undefined,'assessment-host-status');
   for (const host of info.core) {
     const reading=states.get(host);
-    const direct=reading?.ip && reading.source==='浏览器直测';
+    const direct=reading?.ip && reading.source==='direct';
     const value=reading?.busy?t('checkPending'):reading?.ip || t(reading?'serviceEchoUnconfirmed':'unchecked');
     const row=element('li');
     const detail=element('span');
@@ -806,8 +802,8 @@ function egressMetadata(ip,traces=[],leading=[],{full=false,compact=false}={}) {
     const recorded=[countryList(info.countries),info.city].filter(Boolean).join(' · ');
     const groups=ipFacts({record,country:countryLabel,ptr,brief:!full,
       registration:registration?.fields,registrationSource:registration?.source,
-      fallback:{asns:String(info.asns || '').split('、').map(asn=>asn.replace(/^AS/,'')).filter(Boolean),
-        operators:info.operator?[info.operator]:[],prefix:info.prefix,
+      fallback:{asns:(info.asns || []).map(asn=>asn.replace(/^AS/,'')),
+        operators:info.operators || [],prefix:info.prefix,
         location:recorded || (traceCountries ? traceCountries+t('traceLocationSource') : ''),locationSource:'RIPEstat · MaxMind GeoLite'}});
     if (leading.length) groups[0].rows.unshift(...leading.filter(([,value])=>value).map(([label,value])=>[{text:label},value,'','']));
     let next=renderFacts(groups,{headings:full});
@@ -817,8 +813,8 @@ function egressMetadata(ip,traces=[],leading=[],{full=false,compact=false}={}) {
     // Overview: one line (origin AS, operator, place) with the fact table one click away.
     if (compact) {
       const origin=record?.routing?.origins?.[0];
-      const asn=origin?.asn?'AS'+origin.asn:String(info.asns || '').split('、')[0];
-      const operator=origin?.org || origin?.name || info.operator;
+      const asn=origin?.asn?'AS'+origin.asn:info.asns?.[0];
+      const operator=origin?.org || origin?.name || joinNames(info.operators || []);
       const place=record?.geo?.cc?[countryLabel(record.geo.cc),record.geo.city].filter(Boolean).join(' · '):recorded;
       const details=element('details',undefined,'egress-facts');
       details.append(element('summary',[asn,operator,place].filter(Boolean).join(' · ') || t('ipFullDetails')),next);
@@ -1012,15 +1008,13 @@ async function renderDevice() {
 
 function renderOverview(busy) {
   renderServiceAssessment();
-  const wanted = expected();
   const detected = [...states.entries()].filter(([, result]) => !result.busy);
   const groups = observedGroups();
-  let direct = 0, manual = 0, matched = 0, missing = 0;
+  let direct = 0, manual = 0, missing = 0;
   for (const [, result] of detected) {
     if (!result.ip) { missing++; continue; }
-    if (result.source === '浏览器直测') direct++;
+    if (result.source === 'direct') direct++;
     else manual++;
-    if (wanted && result.ip === wanted) matched++;
   }
   drawRing($('egressRing'),groups,hosts.length,(direct+manual)+'/'+hosts.length);
   const {parts:[view,slug]}=route();
@@ -1057,7 +1051,6 @@ function renderOverview(busy) {
   for (const [version, results] of [['IPv4',ipv4],['IPv6',ipv6]]) {
     if (results.length) counts.push(t('ipVersionEgressCount',{version,n:new Set(results.map(result=>result.ip)).size}));
   }
-  if (wanted) counts.push(t('expectedMatchCount',{n:matched}), t('expectedMismatchCount',{n:direct+manual-matched}));
   if (batch) counts.unshift($('progress').textContent);
   $('egressCounts').textContent = counts.join(' · ');
   $('egressCounts').hidden = !detected.length && !batch;
@@ -1079,7 +1072,6 @@ function renderOverview(busy) {
     const reference = baseline.get(version);
     const tags = [version, t('serviceHostCount',{n:matches.length})];
     if (reference) tags.push(ip === reference ? t('sameAsIpify') : t('differsFromIpify'));
-    if (wanted) tags.push(ip === wanted ? t('matchesExpectedIp') : t('differsExpectedIp'));
     const [host, result] = matches[0];
     entry.append(button(ip,'ip-result mono',()=>openDetails(ip,host,result)),
       element('div',tags.join(' · '),'egress-tags'),
@@ -1124,6 +1116,8 @@ function render() {
     ? t('claudeCoreScope')
     : t('otherCoreScope');
   $('detectionConfig').hidden=!testing;
+  // An open service page already has its picker at the top.
+  $('profiles').hidden=!$('servicePicker').hidden;
   for (const choice of $('profiles').querySelectorAll('button')) {
     choice.setAttribute('aria-pressed',String(choice.dataset.profile===profile));
   }
@@ -1134,7 +1128,7 @@ function render() {
     (scope!=='unverified'||!states.get(h.host)?.ip) &&
     [h.host,h.service,hostDependency(h),h.region,profiles[h.profile].name,states.get(h.host)?.ip].join(' ').toLowerCase().includes(query)) : discovery.entries.filter(e=>{
       const ip=e.kind.includes('CIDR');
-      return (kind==='all'||(kind==='domain'&&!ip)||(kind==='ip'&&ip)||(kind==='template'&&e.kind==='模板')) &&
+      return (kind==='all'||(kind==='domain'&&!ip)||(kind==='ip'&&ip)||(kind==='template'&&e.kind==='TEMPLATE')) &&
         ([e.target,e.group,e.kind,e.note,directoryGroup(e.group),t(e.note)].join(' ').toLowerCase().includes(query) ||
           (ip && searchIp && matchingRanges(searchIp,[{prefixes:[e.target]}]).length>0));
     });
@@ -1170,7 +1164,7 @@ function formatConnectionMs(value) {
 }
 function showConnectionQuality(hostsForService,ip) {
   const observations = hostsForService.map(host=>[host,states.get(host)]).filter(([,record])=>record?.ip===ip);
-  const measured=observations.filter(([,record])=>record.source==='浏览器直测');
+  const measured=observations.filter(([,record])=>record.source==='direct');
   const newest=rows=>rows.reduce((latest,entry)=>!latest || entry[1].time>latest[1].time ? entry : latest,null);
   const sample=newest(measured.filter(([,record])=>record.timing?.tls!==undefined || record.timing?.ttfb!==undefined)) ||
     newest(measured) || newest(observations);
@@ -1179,7 +1173,7 @@ function showConnectionQuality(hostsForService,ip) {
     return;
   }
   const [host,record]=sample;
-  const hiddenTiming=record.source==='浏览器直测' ? t('connectionCrossOriginTiming') : t('scoreUnknown');
+  const hiddenTiming=record.source==='direct' ? t('connectionCrossOriginTiming') : t('scoreUnknown');
   $('connectionDetails').replaceChildren(responseDetails([
     [t('connectionHost'),host],
     [t('connectionEvidence'),traceSource(record.source)],
@@ -1235,13 +1229,13 @@ async function check(host) {
   }
   states.set(host,{...previous,busy:true,message:'checkRequesting'}); render();
   try {
-    save(host,{...await readEcho(echo?.host || host,echo?.format?echo:undefined),...(echo?{echoHost:echo.host}:{})},'浏览器直测');
+    save(host,{...await readEcho(echo?.host || host,echo?.format?echo:undefined),...(echo?{echoHost:echo.host}:{})},'direct');
   } catch (error) {
     const message=error.name==='AbortError'?'checkRequestTimeout':error instanceof TypeError?'checkResponseUnreadable':error.message;
     states.set(host,{message});
   } finally {render();}
 }
-function openManual(host,callback=trace=>{save(host,trace,'手动录入');render();},{primaryHost=host,split=false,endpoint,networkEvidence,recordOnly=false}={}) {
+function openManual(host,callback=trace=>{save(host,trace,'manual');render();},{primaryHost=host,split=false,endpoint,networkEvidence,recordOnly=false}={}) {
   $('manualHost').textContent=host;
   $('manualIntro').textContent=t(recordOnly?'manualRecordOnlyIntro':'manualIntro');
   $('manualSteps').hidden=recordOnly;
@@ -1281,13 +1275,13 @@ function openServiceManual(host) {
   const targets=hosts.filter(entry=>entry.profile===hostProfile.get(host)).map(entry=>entry.host);
   const fill=(fields,source)=>{ for (const target of targets) save(target,fields,source); render(); };
   const recorded=states.get(host);
-  openManual(echo.host || host,trace=>fill({...trace,echoHost:echo.host},'手动录入'),{
+  openManual(echo.host || host,trace=>fill({...trace,echoHost:echo.host},'manual'),{
     primaryHost:host,endpoint:echo.format?echo:undefined,recordOnly:!echo.host,
     networkEvidence:{
       ip:recorded?.networkRecord?recorded.ip:'',
       removable:Boolean(recorded?.networkRecord),
       save(ip) {
-        if (ip) fill({ip,networkRecord:true},'手动录入');
+        if (ip) fill({ip,networkRecord:true},'manual');
         else { for (const target of targets) states.delete(target); render(); }
       },
     },
@@ -1600,7 +1594,7 @@ function geoInfo(ip) {
     const locations=(data.located_resources || []).flatMap(resource=>resource.locations || []);
     return {
       countries:[...new Set(locations.map(entry=>entry.country).filter(code=>/^[A-Z]{2}$/.test(code)))],
-      city:[...new Set(locations.map(entry=>entry.city).filter(Boolean))].join('、'),
+      city:joinNames([...new Set(locations.map(entry=>entry.city).filter(Boolean))]),
       response,
     };
   });
@@ -1646,7 +1640,7 @@ async function networkEvidence(ip) {
       }
     } catch {}
   }
-  return {kind,evidence,cloud:matches.map(item=>item.region ? item.name+' · '+item.region : item.name).join('、'),
+  return {kind,evidence,cloud:joinNames(matches.map(item=>item.region ? item.name+' · '+item.region : item.name)),
     cloudNames:matches.map(item=>item.name),cloudRegion:matches[0]?.region || null,peeringType,
     rangesAvailable:Boolean(record),hosting,access,version:ipdbBuild?.version,
     asnClass:hosting.length && access.length?'mixed':hosting.length?'hosting':access.length?'isp':null};
@@ -1688,8 +1682,8 @@ function networkRows({kind,evidence,cloud,rangesAvailable,hosting,access,version
   return [
     [t('ipNetworkType'),t(kind)], [t('ipNetworkBasis'),t(evidence)],
     [t('ipNetworkMatchedRanges'),cloud || t(rangesAvailable ? 'ipNetworkNoMatch' : 'ipNetworkRangesUnavailable')],
-    [t('ipNetworkHostingAsns'),hosting.map(asn=>'AS'+asn).join('、')],
-    [t('ipNetworkIspAsns'),access.map(asn=>'AS'+asn).join('、')],
+    [t('ipNetworkHostingAsns'),joinNames(hosting.map(asn=>'AS'+asn))],
+    [t('ipNetworkIspAsns'),joinNames(access.map(asn=>'AS'+asn))],
     [t('ipNetworkClassSource'),version ? t('ipNetworkClassSnapshot',{version}) : t('fieldUnavailable')],
   ];
 }
@@ -1707,7 +1701,7 @@ function inlineProfile(ip) {
       .catch(()=>null);
     return {
       profile,
-      asns:asns.map(asn=>'AS'+asn).join('、'), operator:operator.join('、'),
+      asns:asns.map(asn=>'AS'+asn), operators:operator,
       prefix:routeInfo?.prefix,
       countries:location.countries,city:location.city,
       countryCode:location.countries?.length === 1 ? location.countries[0] : undefined,
@@ -1835,15 +1829,15 @@ function openDetails(ip, host, trace={}) {
   const source=element('p',t('ipDetailTraceSource',{host}));
   const route=lookupSection(t('ipRouteRegistry'),async()=>{
     const [routing,registration]=await Promise.allSettled([routingInfo(ip),registrationData(ip)]);
-    if (routing.status==='rejected' && registration.status==='rejected') throw Error('来源不可用');
+    if (routing.status==='rejected' && registration.status==='rejected') throw Error('Sources unavailable');
     const data=valueOf(routing);
     const asns=originAsns(data);
     const names=await operatorNames(asns,routing.value);
     const fromIpdb=routing.value?.source==='ipdb';
     const keys=registration.value?.fields || new Map();
     const rows=[
-      [t('ipRoutingPrefix'),data?.prefix], [t('ipOriginAsn'),asns.map(asn=>'AS'+asn).join('、')],
-      [t('ipAsnOperator'),names.join('、')], ...(fromIpdb?[[t('ipRoutingRpki'),rpkiSummary(routing.value)]]:[]), [t('ipRegistryRange'),keys.get('netrange') || keys.get('inetnum') || keys.get('inet6num')],
+      [t('ipRoutingPrefix'),data?.prefix], [t('ipOriginAsn'),joinNames(asns.map(asn=>'AS'+asn))],
+      [t('ipAsnOperator'),joinNames(names)], ...(fromIpdb?[[t('ipRoutingRpki'),rpkiSummary(routing.value)]]:[]), [t('ipRegistryRange'),keys.get('netrange') || keys.get('inetnum') || keys.get('inet6num')],
       [t('ipRegistryNetname'),keys.get('netname')], [t('ipRegistryOrg'),keys.get('organization') || keys.get('org-name')],
       [t('ipRegistryAuthority'),keys.get('source')], [t('ipRegistryCountry'),keys.get('country')], [t('ipRegistryAllocation'),keys.get('nettype') || keys.get('status')],
       ...(registration.value?.source?[[t('ipFactSource'),registration.value.source]]:[]),
@@ -1863,7 +1857,7 @@ function openDetails(ip, host, trace={}) {
   });
   const dns=lookupSection(t('ipReverseDns'),async()=>{
     const names=await reverseDns(ip);
-    return [[t('ptrHostLabel'),names.join('、') || t('ptrHostUnavailable')]];
+    return [[t('ptrHostLabel'),joinNames(names) || t('ptrHostUnavailable')]];
   });
   const details=[network,route,geo,dns];
   const actions=element('div',undefined,'detail-actions');
@@ -1878,7 +1872,7 @@ function openDetails(ip, host, trace={}) {
   const matches=[...states.entries()].filter(([, result])=>result.ip===ip).map(([name])=>name);
   body.replaceChildren(source,responseDetails([
     [t('publicIpLabel'),ip],[t('ipTypeLabel'),ip.includes(':')?'IPv6':'IPv4'],...(host ? [[t('traceRegion'),countryLabel(trace.country)],
-    [t('traceTargets'),matches.join('、')], [t('traceMethod'),trace.source?traceSource(trace.source):''],
+    [t('traceTargets'),joinNames(matches)], [t('traceMethod'),trace.source?traceSource(trace.source):''],
     [t('traceTime'),trace.time==null?'':formatTime(trace.time,{hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'})],
     [t('traceColo'),trace.colo],[t('traceHttpsDuration'),trace.elapsed===undefined?'':trace.elapsed+' ms'],
     [t('traceHttpVersion'),trace.http],[t('traceTlsVersion'),trace.tls],['Cloudflare WARP',trace.warp],[t('traceSniMode'),trace.sni]] : []),
@@ -1909,7 +1903,7 @@ async function detectBaseline() {
   await Promise.all(baselineTargets.map(async ([, ,url,version])=>{
     try {
       const ip=address(String((await json(url)).ip || ''));
-      if(!publicAddress(ip)||ip.includes(':')!==(version==='IPv6')) throw Error('地址无效');
+      if(!publicAddress(ip)||ip.includes(':')!==(version==='IPv6')) throw Error('Invalid address');
       baseline.set(version,ip);
       rememberEgress(version,ip,'ipify');
     } catch {

@@ -2,13 +2,13 @@
 // most, one through a hosting/VPN-type network and the other through an access network. Pure and DOM-free
 // (test/unit/dual-stack.test.mjs). Input: what app.js inlineProfile() returns for each address.
 
-const asnList=info=>String(info?.asns || '').split(/[、,\s]+/).filter(item=>/^AS\d+$/.test(item));
+const asnList=info=>(info?.asns || []).filter(item=>/^AS\d+$/.test(item));
 
 // Returns null without both addresses; otherwise {state:'same'|'split', lines:[{key,values}]}.
 export function dualStackFindings(v4,v6) {
   if (!v4?.ip || !v6?.ip) return null;
   const a=asnList(v4), b=asnList(v6);
-  const describe=info=>[asnList(info)[0],info.operator?.split('、')[0]].filter(Boolean).join(' ') || info.ip;
+  const describe=info=>[asnList(info)[0],info.operators?.[0]].filter(Boolean).join(' ') || info.ip;
   const sharedNetwork=a.length>0 && a.some(asn=>b.includes(asn));
   const countries=[v4.countryCode,v6.countryCode];
   const countryDiffers=countries.every(Boolean) && countries[0]!==countries[1];

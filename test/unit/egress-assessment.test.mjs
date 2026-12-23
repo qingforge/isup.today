@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {assessmentDeductions, assessmentRows, trustScore, trustGrade} from '../../public/egress-assessment.js';
+import {assessmentDeductions, assessmentRows, readEgressHistory, trustScore, trustGrade} from '../../public/egress-assessment.js';
 
 const rows = flags => Object.entries(assessmentDeductions).map(([key, points]) => [key, points, flags[key] ?? false]);
 
@@ -40,4 +40,12 @@ test('assessment compares WebRTC addresses only within the exit\'s address famil
   assert.equal(flag({rtc: ['198.51.100.2']}, 'rtc'), true);
   assert.equal(flag({country: 'DE', zones: ['DE', 'AT']}, 'timezone'), false);
   assert.equal(flag({country: 'US', zones: ['DE']}, 'timezone'), true);
+});
+
+test('history saved with the older Chinese source names is still labelled correctly', () => {
+  const row = source => ({target: 'claude.ai', ip: '203.0.113.1', time: 1, source});
+  globalThis.localStorage = {getItem: () => JSON.stringify(['手动录入', '浏览器直测', 'ipify', 'manual'].map(row))};
+  try {
+    assert.deepEqual(readEgressHistory().map(item => item.source), ['manual', 'direct', 'ipify', 'manual']);
+  } finally { delete globalThis.localStorage; }
 });

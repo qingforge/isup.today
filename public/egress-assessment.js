@@ -27,11 +27,14 @@ export function trustScore(rows, multipleExits, outsideRegion = false) {
 }
 export const trustGrade = score => score >= 85 ? 'scoreClean' : score >= 70 ? 'scoreGood' : score >= 50 ? 'scoreFair' : 'scoreRisk';
 
+// Records saved before 2026-12 name their source in Chinese.
+const olderSources = {'手动录入':'manual','浏览器直测':'direct'};
 export function readEgressHistory() {
   try {
     const rows = JSON.parse(localStorage.getItem(historyKey) || '[]');
     return Array.isArray(rows) ? rows.filter(row=>row && typeof row.target === 'string' &&
-      typeof row.ip === 'string' && Number.isFinite(row.time)).slice(0,200) : [];
+      typeof row.ip === 'string' && Number.isFinite(row.time)).slice(0,200)
+      .map(row=>Object.hasOwn(olderSources,row.source) ? {...row,source:olderSources[row.source]} : row) : [];
   } catch { return []; }
 }
 

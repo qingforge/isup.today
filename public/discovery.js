@@ -323,7 +323,7 @@ export const discovery = {
     },
     {
       "target": "<tenant-custom-domain>",
-      "kind": "模板",
+      "kind": "TEMPLATE",
       "group": "Auth0",
       "note": "directoryNoteAccount"
     },
@@ -341,7 +341,7 @@ export const discovery = {
     },
     {
       "target": "cdn.<locality>.auth0.com",
-      "kind": "模板",
+      "kind": "TEMPLATE",
       "group": "Auth0",
       "note": "directoryNoteAccount"
     },
@@ -353,13 +353,13 @@ export const discovery = {
     },
     {
       "target": "bedrock-mantle.{region}.api.aws",
-      "kind": "模板",
+      "kind": "TEMPLATE",
       "group": "Bedrock",
       "note": "directoryNoteBedrock"
     },
     {
       "target": "bedrock-runtime.{region}.amazonaws.com",
-      "kind": "模板",
+      "kind": "TEMPLATE",
       "group": "Bedrock",
       "note": "directoryNoteBedrock"
     },
@@ -371,7 +371,7 @@ export const discovery = {
     },
     {
       "target": "aws-external-anthropic.{region}.api.aws",
-      "kind": "模板",
+      "kind": "TEMPLATE",
       "group": "Claude on AWS",
       "note": "directoryNoteAwsRegion"
     },
@@ -695,7 +695,7 @@ export const discovery = {
     },
     {
       "target": "{region}-aiplatform.googleapis.com",
-      "kind": "模板",
+      "kind": "TEMPLATE",
       "group": "Google Cloud",
       "note": "directoryNoteAdministration"
     },
@@ -1025,7 +1025,7 @@ export const discovery = {
     },
     {
       "target": "{resource}.services.ai.azure.com",
-      "kind": "模板",
+      "kind": "TEMPLATE",
       "group": "Microsoft Foundry",
       "note": "directoryNoteResource"
     },
@@ -1109,13 +1109,13 @@ export const discovery = {
     },
     {
       "target": "o<number>.ingest.de.sentry.io",
-      "kind": "模板",
+      "kind": "TEMPLATE",
       "group": "Sentry",
       "note": "directoryNoteAccount"
     },
     {
       "target": "o<number>.ingest.sentry.io",
-      "kind": "模板",
+      "kind": "TEMPLATE",
       "group": "Sentry",
       "note": "directoryNoteAccount"
     },
@@ -1301,13 +1301,13 @@ export const discovery = {
     },
     {
       "target": "<custom-auth-domain>",
-      "kind": "模板",
+      "kind": "TEMPLATE",
       "group": "WorkOS",
       "note": "directoryNoteAccount"
     },
     {
       "target": "<tenant>.authkit.app",
-      "kind": "模板",
+      "kind": "TEMPLATE",
       "group": "WorkOS",
       "note": "directoryNoteAccount"
     },

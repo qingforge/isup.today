@@ -52,6 +52,15 @@
   <div class="cloud-hero">
     <div class="cloud-hero-line"><h1 id="cloudTitle" data-copy="cloudHeading">全球云服务状态</h1><div class="scan-controls"><a class="quiet-action" href="#watch" data-copy="watch"></a><a class="quiet-action" href="#maint" data-copy="maintNav"></a></div></div>
   </div>
+  <section class="reading active-box" aria-labelledby="activeHeading">
+    <div class="verdict-main">
+      <div class="reading-head"><h2 id="activeHeading" data-copy="ongoing">正在进行</h2><a id="activeEventsLink" href="#incidents?scope=active&amp;kind=incident" data-copy="allEvents">查看事件 →</a></div>
+      <p class="active-total"><strong id="activeOutages">—</strong> <span id="activeOutageLabel" data-copy-initial="activeCount">起云故障正在通报</span></p>
+      <div class="verdict-notes awaiting-cloud awaiting-services"><a id="chronicOutages" class="chronic-outages" hidden></a><a id="serviceOutages" class="chronic-outages service-outages" href="#services?problems=1" hidden></a></div>
+    </div>
+    <dl class="live-stats"><div><dt data-copy="newEvents">24 小时内新开始</dt><dd id="newOutages">—</dd></div><div><dt data-copy="vendors">涉及厂商</dt><dd id="activeVendors">—</dd></div><div><dt data-copy="regions">涉及区域</dt><dd id="activeRegions">—</dd></div></dl>
+    <div id="liveEvents"></div>
+  </section>
   <section class="reading cloud-geo">
     <div class="cloud-geo-grid">
   <section class="status-map" aria-labelledby="mapTitle">
@@ -77,15 +86,6 @@
       <section class="cloud-region-panel"><div class="reading-head"><h2 data-copy="region"></h2><small data-copy="cloudRegionHint"></small></div><div id="cloudRegionList"></div></section>
     </div>
     <details class="region-matrix"><summary><h2 id="matrixHeading" data-copy="matrix">区域 × 厂商</h2><small data-copy="cloudMatrixHint"></small></summary><div class="matrix-scroll"><table id="regionMatrix"></table></div></details>
-  </section>
-  <section class="reading active-box" aria-labelledby="activeHeading">
-    <div class="verdict-main">
-      <div class="reading-head"><h2 id="activeHeading" data-copy="ongoing">正在进行</h2><a id="activeEventsLink" href="#incidents?scope=active&amp;kind=incident" data-copy="allEvents">查看事件 →</a></div>
-      <p class="active-total"><strong id="activeOutages">—</strong> <span id="activeOutageLabel" data-copy-initial="activeCount">起云故障正在通报</span></p>
-      <div class="verdict-notes"><a id="chronicOutages" class="chronic-outages" hidden></a><a id="serviceOutages" class="chronic-outages service-outages" href="#services?problems=1" hidden></a></div>
-    </div>
-    <dl class="live-stats"><div><dt data-copy="newEvents">24 小时内新开始</dt><dd id="newOutages">—</dd></div><div><dt data-copy="vendors">涉及厂商</dt><dd id="activeVendors">—</dd></div><div><dt data-copy="regions">涉及区域</dt><dd id="activeRegions">—</dd></div></dl>
-    <div id="liveEvents"></div>
   </section>
   <div class="cloud-main">
     <section class="reading cloud-vendor-panel"><div class="reading-head"><h2 data-copy="providerStatus"></h2><small data-copy="cloudVendorTrendHint"></small></div><div id="cloudVendorCards"></div></section>
@@ -400,7 +400,7 @@
       </div>
     </div>
     <section class="reading exit-history"><div class="reading-head"><h3 data-copy="exitHistory">出口 IP 历史</h3><button type="button" id="clearServiceHistory" class="quiet-action" data-copy="clearHistory">清除</button></div><p data-copy="historyLocal">仅保存在本机浏览器。</p><div id="serviceHistory"></div></section>
-    <section class="reading service-host-groups"><div class="reading-head"><h3 data-copy="serviceHostGroups">按地区或依赖方查看主机</h3><a id="serviceEndpointDocs" class="quiet-action" target="_blank" rel="noopener noreferrer" data-copy="serviceEndpointDocs" hidden>官方端点 ↗</a></div><div id="serviceHostGroups"></div></section>
+    <section class="reading service-host-groups"><details><summary><h3 data-copy="serviceHostGroups">按地区或依赖方查看主机</h3></summary><div id="serviceHostGroups"></div></details><a id="serviceEndpointDocs" class="quiet-action" target="_blank" rel="noopener noreferrer" data-copy="serviceEndpointDocs" hidden>官方端点 ↗</a></section>
   </section>
   <div class="network-toolbar network-tabs"><div id="profiles" class="service-links" aria-label="检测服务" data-copy-aria-label="checkServicesLabel"></div><nav aria-label="出口工具" data-copy-aria-label="egressToolsLabel"><button id="hostsTab" aria-pressed="true" data-copy="checkHosts">检测主机</button><button id="rulesTab" aria-pressed="false" data-copy="checkDirectory">公开服务目录</button></nav></div>
 <div id="hostWorkspaceSlot"><div class="workspace" id="networkWorkspace"><aside class="side"><div id="configurationSlot"><section class="card config" id="detectionConfig"><h2 data-copy="checkSettings">检测设置</h2><button class="primary" id="runAll" data-copy-initial="runAllChecks">一键全部检测</button><button class="secondary" id="stop" hidden data-copy="stopAfterRequest">当前请求完成后停止</button><p id="profileHint"></p></section></div>
