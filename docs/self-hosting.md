@@ -85,19 +85,24 @@ into the deployed config, then smoke-tests `SITE_ORIGIN`.
 
 ## Outside monitoring and the backup page
 
-`.github/workflows/monitor.yml` runs `scripts/monitor.mjs` every ten minutes on a GitHub runner, so it still works when
+`.github/workflows/monitor.yml` runs `scripts/monitor.mjs` about every ten minutes on a GitHub runner, so it still works when
 Cloudflare does not. It runs in the upstream repository and in forks with `DEPLOY_ENABLED` = `true`, against
 `SITE_ORIGIN`. While the site is down or its data is stale, one issue labelled `site-monitor` stays open; watch the
-repository to be notified. GitHub can start scheduled runs late and turns them off in repositories with no activity for
-60 days.
+repository to be notified.
+
+Each run waits and then starts the next one, because GitHub starts scheduled runs hours late. This keeps one runner busy
+all the time: free in a public repository, billed by the minute in a private one. The hourly schedule only restarts the
+chain if it breaks; GitHub turns schedules off in repositories with no activity for 60 days. To stop the monitor, disable
+the workflow on the Actions page.
 
 The same run reads every official source and probes every service itself, and writes a static status page. To publish it:
 
 1. In the repository's **Settings → Pages**, set **Source** to **GitHub Actions**.
 2. Add the repository variable `BACKUP_PAGE_ENABLED` = `true`.
 
-GitHub shows the page's address in the run's summary. To use your own hostname for it, keep that name's DNS outside the
-Cloudflare zone of the site; otherwise it fails together with the site.
+GitHub shows the page's address in the run's summary. If your account's own Pages site has a custom domain, GitHub serves
+this page under that domain too. A domain whose DNS is hosted by Cloudflare, even unproxied, can fail together with the
+site; in that case give this repository a custom domain with its DNS elsewhere, in the same Pages settings.
 
 ## More frequent checks
 

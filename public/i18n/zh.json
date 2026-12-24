@@ -1932,7 +1932,7 @@
   "aboutHealthServicesMissing": "超过 10 分钟未更新：{list}",
   "aboutApi_reliability": "本站可靠性数字",
   "backupTitle": "isup.today 备用状态页",
-  "backupIntro": "这个页面不依赖 isup.today 和 Cloudflare，由 GitHub 定时生成，供主站无法访问时查看。通常每 10 分钟更新一次，GitHub 繁忙时会延迟。",
+  "backupIntro": "这个页面由 GitHub 定时生成并托管，不经过 isup.today 的服务器，供主站无法访问时查看。通常每 10 分钟更新一次，GitHub 繁忙时会延迟。",
   "backupSiteUp": "主站正常，请优先查看主站：",
   "backupSiteDown": "主站异常或数据没有更新：",
   "backupChecked": "检测时间：{time}",

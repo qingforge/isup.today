@@ -25,7 +25,7 @@
 | 🏠 **日常服务** | Apple、Microsoft 365（个人版产品）、Google Workspace、Notion、Figma、Jira、Dropbox、Canva、Salesforce、维基百科、Reddit、Spotify、Twitch、Meta 商业工具、Stripe、PayPal、Shopify、Square、Coinbase、PlayStation、Xbox、Epic Games 和 Roblox 的官方状态。Google 搜索、YouTube、X、Facebook、Instagram、WhatsApp、Telegram、TikTok、Netflix、微信、哔哩哔哩、亚马逊、淘宝、支付宝、Steam 等没有本站能读取的官方状态，只显示独立探测。 |
 | 📡 **独立探测** | 每两分钟从 Cloudflare 位于北美、欧洲和亚洲的机房同时请求全部 98 项服务的公开端点（Durable Objects，见 `worker/service-probes.mjs`）。收到 500 以下的 HTTP 响应即视为可达。多数地点连续两次失败才判定为不可达；只有一个地点失败就只写那个地点；某个地点大多数服务都失败时视为我方问题，不计入；从未探测成功的服务标为“无法探测”，不算故障。卡片写明探测地点（地区和机场代码）、返回的是实时数据还是只有入口响应，并标出官方尚未通报的故障。其中 23 项没有可读取的官方状态，只靠独立探测。 |
 | 📏 **公开可靠性** | “数据与方法”页和 `/api/reliability` 公布最近 30 天实际记录到的数字：官方通报后多久出现在本站、数据保持新鲜的时间占比、探测发现的故障中有多少官方也有通报，以及官方标为重大的事件中探测发现了多少。 |
-| 🛟 **站外监控** | GitHub Actions 每十分钟运行 `scripts/monitor.mjs`，检查网站能否访问、数据是否过期；异常期间保持一个 issue，并生成一个不依赖本站和 Cloudflare 的备用状态页。 |
+| 🛟 **站外监控** | GitHub Actions 约每十分钟运行一次 `scripts/monitor.mjs`，检查网站能否访问、数据是否过期；异常期间保持一个 issue，并生成一个不依赖本站和 Cloudflare 的备用状态页。 |
 | 🌐 **各地区可达性** | Globalping 在北美、南美、欧洲、中东与非洲、亚洲、大洋洲和中国大陆各派 2 个探针，请求 11 个全球开发者常用地址：GitHub、raw.githubusercontent.com、npm、PyPI、Docker Hub、Hugging Face、OpenAI / Anthropic / Gemini API、GitLab 和 Vercel。每小时一次，配置 Globalping token 后每 30 分钟一次。服务页以“地址 × 地区”矩阵展示，单元格可查看每个探针的城市、网络和响应；卡片会概括哪些地区无法访问；如果某地区的可达探针全部返回 HTTP 403，会标注“可能受地区限制”。 |
 | 🔗 **可能的上游关联** | 当某个服务自己的通报点名了云厂商或其区域代码（如“AWS me-central-1”“us-central1”），且该厂商在那里有进行中的事件；或者服务的问题出现在云厂商事件开始前 30 分钟到开始后 2 小时之间，服务页、卡片和首页都会显示这条关联及其依据。不对“谁托管在哪里”做任何假设，时间上的重合也会明确标注。 |
 | ⭐ **我的技术栈** | 在卡片上关注服务，然后把服务页切换到“我关注的”，就只看自己的技术栈。关注的服务如果独立探测连续失败而官方未通报，在关注列表和徽章里会显示“探测不可达”。独立探测连续两次失败、或某个地址在某个地区连续两次测量都无法访问时，会通过所有已启用的渠道提醒关注者，恢复时也会再提醒一次。 |
@@ -129,7 +129,7 @@ npm run dev                # http://localhost:8787
 - **`deploy.yml`**：每次推送到 `main` 都先运行同样的检查，全部通过后，用 `package-lock.json` 锁定的 Wrangler 版本部署，再对线上做冒烟测试（关键页面 200、未知路径 404，新版本生效期间自动重试）。
   - 🔑 仓库机密：`CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`、`CLOUDFLARE_D1_ID`、`CLOUDFLARE_KV_ID`。
   - 🗄️ D1 迁移**不会**自动执行，因为部分迁移不是幂等的。需要时手动运行 Deploy 工作流并勾选 `apply_migrations`。
-- **`monitor.yml`**：每十分钟（GitHub 可能延迟启动）从 Cloudflare 之外检查线上站点，异常期间保持一个 `site-monitor` issue。设置仓库变量 `BACKUP_PAGE_ENABLED` 后，还会把备用状态页发布到 GitHub Pages，见[自托管文档](docs/self-hosting.md#outside-monitoring-and-the-backup-page)。
+- **`monitor.yml`**：约每十分钟（每次运行结束后启动下一次）从 Cloudflare 之外检查线上站点，异常期间保持一个 `site-monitor` issue。设置仓库变量 `BACKUP_PAGE_ENABLED` 后，还会把备用状态页发布到 GitHub Pages，见[自托管文档](docs/self-hosting.md#outside-monitoring-and-the-backup-page)。
 
 ### 🧭 路由与永久链接
 

@@ -1947,7 +1947,7 @@
   "aboutHealthServicesMissing": "Not updated for over 10 minutes: {list}",
   "aboutApi_reliability": "Reliability figures of this site",
   "backupTitle": "isup.today backup status page",
-  "backupIntro": "This page does not depend on isup.today or Cloudflare. GitHub builds it on a schedule, for when the main site cannot be reached. It is usually updated every 10 minutes, later when GitHub is busy.",
+  "backupIntro": "GitHub builds and hosts this page on a schedule, without isup.today's servers, for when the main site cannot be reached. It is usually updated every 10 minutes, later when GitHub is busy.",
   "backupSiteUp": "The main site is working; it has more detail:",
   "backupSiteDown": "The main site is failing or its data is not being updated:",
   "backupChecked": "Checked: {time}",

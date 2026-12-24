@@ -2,10 +2,15 @@ name: External monitor
 
 # Checks the live site from outside Cloudflare and builds the backup status page (scripts/monitor.mjs). While the site is
 # failing, one issue labelled "site-monitor" stays open, so GitHub notifies whoever watches the repository; it is closed
-# when the site recovers. GitHub may start scheduled runs late, so this is a safety net, not a stopwatch.
+# when the site recovers.
+#
+# GitHub starts few of the runs a frequent schedule asks for (two in the first eleven hours of a ten-minute one), so each
+# run waits and starts the next one itself. The schedule only starts that chain again after it broke. Runs share one
+# concurrency group, so there is never more than one chain: a run the schedule adds waits, and is dropped (shown as
+# cancelled) when the chain's own next run arrives. To stop the monitor, disable this workflow on the Actions page.
 on:
   schedule:
-    - cron: '3-59/10 * * * *'
+    - cron: '23 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -72,3 +77,28 @@ jobs:
     steps:
       - id: deploy
         uses: actions/deploy-pages@v5
+
+  next:
+    name: Start the next check
+    needs: [check, publish]
+    # Also after a failed run, or one bad download would end the chain. Not from a branch someone is trying out.
+    if: ${{ !cancelled() && needs.check.result != 'skipped' && github.ref_name == github.event.repository.default_branch }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REF: ${{ github.ref_name }}
+          # With the check itself, about ten minutes from one check to the next; an hour while runs fail, since each
+          # failed run sends an email.
+          WAIT_SECONDS: ${{ contains(needs.*.result, 'failure') && 3300 || 530 }}
+        run: |
+          sleep "$WAIT_SECONDS"
+          for attempt in 1 2 3 4 5; do
+            gh workflow run monitor.yml --ref "$REF" && exit 0
+            sleep 30
+          done
+          exit 1
