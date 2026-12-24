@@ -1947,7 +1947,7 @@
   "aboutHealthServicesMissing": "Sin actualizar desde hace más de 10 minutos: {list}",
   "aboutApi_reliability": "Cifras de fiabilidad de este sitio",
   "backupTitle": "Página de estado de respaldo de isup.today",
-  "backupIntro": "Esta página no depende de isup.today ni de Cloudflare. GitHub la genera de forma programada para cuando no se pueda acceder al sitio principal. Suele actualizarse cada 10 minutos, o más tarde si GitHub está ocupado.",
+  "backupIntro": "GitHub genera y aloja esta página de forma programada, sin los servidores de isup.today, para cuando no se pueda acceder al sitio principal. Suele actualizarse cada 10 minutos, o más tarde si GitHub está ocupado.",
   "backupSiteUp": "El sitio principal funciona y tiene más detalles:",
   "backupSiteDown": "El sitio principal falla o sus datos no se actualizan:",
   "backupChecked": "Comprobado: {time}",

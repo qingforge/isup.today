@@ -42,6 +42,19 @@ test('the backup page has one row for every service, and never turns an unread s
   }
 });
 
+test('the monitor starts its next run itself, in one chain, and only from the default branch', () => {
+  const workflow = readFileSync(new URL('../../.github/workflows/monitor.yml', import.meta.url), 'utf8');
+  const next = workflow.slice(workflow.indexOf('\n  next:'));
+  assert.match(next, /gh workflow run monitor\.yml/);
+  assert.match(next, /actions: write/);
+  assert.match(next, /!cancelled\(\)/, 'a failed run does not end the chain');
+  assert.match(next, /github\.ref_name == github\.event\.repository\.default_branch/);
+  assert.match(workflow, /concurrency:\n {2}group: external-monitor\n {2}cancel-in-progress: false/, 'one chain at a time');
+  const [, slow, normal] = next.match(/'failure'\) && (\d+) \|\| (\d+)/).map(Number);
+  const limit = Number(next.match(/timeout-minutes: (\d+)/)[1]) * 60;
+  assert.ok(normal <= 600 && slow + 5 * 30 < limit, 'the wait fits the job\'s time limit');
+});
+
 test('the monitor workflow publishes only where the owner turned the page on', () => {
   const workflow = readFileSync(new URL('../../.github/workflows/monitor.yml', import.meta.url), 'utf8');
   assert.equal(workflow.match(/if: vars\.BACKUP_PAGE_ENABLED == 'true'/g).length, 2);
