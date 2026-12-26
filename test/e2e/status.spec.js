@@ -115,6 +115,31 @@ test('the services directory lists problems first, and the home page counts them
   await expect(page.locator('#serviceOutages')).toHaveAttribute('href', '/status/services?problems=1');
 });
 
+test('the overview asks for votes only while there is a provider to vote for', async ({page}) => {
+  const asked = [], loaded = new Set();
+  page.on('request', request => {
+    if (request.url().endsWith('/api/provider-votes')) asked.push(request.method());
+    loaded.add(new URL(request.url()).pathname);
+  });
+  await mockApis(page, {'/api/provider-votes': {json: {totals: {example: 3}, selected: [], session: false}}});
+  await page.goto('/');
+  await expect.poll(() => loaded.has('/provider-votes.js')).toBe(true);
+  await page.waitForLoadState('networkidle');
+  await expect(page.locator('.cloud-candidates')).toBeHidden();
+  const [sources, row] = await Promise.all(['.cloud-sources', '.cloud-footer-row'].map(selector => page.locator(selector).boundingBox()));
+  expect(Math.round(sources.width)).toBe(Math.round(row.width));
+  expect(asked).toEqual([]);
+  // With a provider on the list the card is back, and a vote is sent.
+  await page.route('**/provider-candidates.js', route => route.fulfill({contentType: 'text/javascript',
+    body: "export const candidates={example:{name:'Example Cloud',url:'https://example.com/'}};export const voterFormat=/^[a-f0-9]{32}$/;"}));
+  await page.reload();
+  const card = page.locator('#cloudCandidates article');
+  await expect(card).toContainText('Example Cloud');
+  await expect(card).toContainText('3 票');
+  await card.getByRole('button').click();
+  await expect.poll(() => asked).toEqual(['GET', 'POST']);
+});
+
 test('the directory filters by category, problems and search, and deep links open a service', async ({page}) => {
   await mockApis(page);
   await page.goto('/status/services');

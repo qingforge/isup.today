@@ -105,15 +105,18 @@ for (const [id,item] of Object.entries(candidates)) {
   cards.set(id,{title,button,count});
 }
 function refresh() {void loadVote('GET');}
-document.addEventListener('isup-settings',render);
-onRoute(refresh);
-window.addEventListener('online',()=>{loadedAt=0;render();refresh();});
-window.addEventListener('offline',()=>{
-  activeRequest?.controller.abort();
-  activeRequest=null;
+if (cards.size) {
+  document.addEventListener('isup-settings',render);
+  onRoute(refresh);
+  window.addEventListener('online',()=>{loadedAt=0;render();refresh();});
+  window.addEventListener('offline',()=>{
+    activeRequest?.controller.abort();
+    activeRequest=null;
+    render();
+  });
+  document.addEventListener('visibilitychange',refresh);
   render();
-});
-document.addEventListener('visibilitychange',refresh);
-render();
-refresh();
-setInterval(refresh,60000);
+  panel.closest('.cloud-candidates').hidden=false;
+  refresh();
+  setInterval(refresh,60000);
+}
