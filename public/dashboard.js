@@ -9,7 +9,7 @@ import {t, formatTime, isFollowed, timeZonePreference, toggleFollow} from './she
 import {refreshAboutHealth,renderAboutCopy,renderAboutSources} from './about.js';
 import {readStatusSnapshot,saveStatusSnapshot} from './console-state.js';
 import {openIncidentShare} from './sharing.js';
-import {calendarDays,regionalEvent} from './region-history.js';
+import {calendarDays,openSince,regionalEvent} from './region-history.js';
 import {eventTime,regionColors,renderIncidentTrend,trendData,vendorColors} from './incident-trends.js';
 import {serviceProfiles} from './service-profiles.js';
 import {vendorMark} from './logos.js';
@@ -221,9 +221,10 @@ function renderCloudRecent(entries) {
 }
 function incidentFilters(ids,entries) {
   const search=byId('incidentQuery').value.trim().toLocaleLowerCase();
-  const cutoff=Date.now()-7*86400000;
+  const now=Date.now();
+  const weekStart=calendarDays(now,timeZonePreference()==='UTC').at(-7).start;
   const anyFresh=[...sources.values()].some(source=>source.availability==='fresh');
-  const timeFilter=({provider,event},scope)=>scope==='active'?countAsActive(provider,event,anyFresh):scope==='week'?eventTime(event)>=cutoff:true;
+  const timeFilter=({provider,event},scope)=>scope==='active'?countAsActive(provider,event,anyFresh):scope==='week'?openSince(event,weekStart,now):true;
   const vendorFilter=({provider},vendor)=>!vendor || provider.id===vendor;
   const regionFilter=({event},id)=>!id || regionalEvent(event,id);
   const matching=entries.filter(({provider,event})=>(!ids.kind || ids.kind===event.kind) && (!search ||
@@ -544,11 +545,10 @@ function mapState(region) {
 function scopedEvents(entries) {
   return entries.filter(({event})=>inRegion(event,selectedRegion));
 }
+// Events of the last 7 and 30 days, counted as the region pages and the incident filter count them.
 function timedCounts(events,now) {
-  return [7,30].map(days=>events.filter(({event})=>{
-    const at=eventTime(event);
-    return at>=now-days*86400000 && at<=now;
-  }).length);
+  const days=calendarDays(now,timeZonePreference()==='UTC');
+  return [7,30].map(length=>events.filter(({event})=>openSince(event,days.at(-length).start,now)).length);
 }
 function regionFiltersHref(region,vendor,scope,kind) {
   const params=new URLSearchParams();

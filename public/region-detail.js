@@ -4,13 +4,12 @@ import {incidentPath} from './incident-path.js';
 import {formatTime,isFollowed,t,timeZonePreference,toggleFollow} from './shell.js';
 import {route,viewHref} from './routes.js';
 import {onRoute} from './navigation.js';
-import {calendarDays,eventSubregions,regionalEvent,regionalMetrics,regionIds} from './region-history.js';
+import {calendarDays,eventSubregions,openSince,regionalEvent,regionalMetrics,regionIds} from './region-history.js';
 import {vendors,watchRegions} from './watch-targets.js';
 import {vendorColors,regionColors} from './incident-trends.js';
 import {areas} from './region-classification.js';
-import {isAcute,isChronic,officialState,officialStateLabel} from './incident-tiers.js';
+import {chronicDays,isAcute,isChronic,officialState,officialStateLabel} from './incident-tiers.js';
 
-const day=86400000;
 let region;
 // A sub-region of `region` (public/registry.js subRegions) narrowing the page, or null for the whole region.
 let sub=null;
@@ -112,8 +111,10 @@ function trendTable(rows,days) {
     const statusCell=cell(state);
     const stripCell=cell(calendarStrip(days,stats.daily));
     stripCell.className='region-strip-cell';
-    const availability=cell(stats.availability===null?'—':
-      new Intl.NumberFormat(document.documentElement.lang,{style:'percent',maximumFractionDigits:2}).format(stats.availability/100),'regionEstimatedAvailability');
+    const availability=cell(stats.availability!==null?
+      new Intl.NumberFormat(document.documentElement.lang,{style:'percent',maximumFractionDigits:2}).format(stats.availability/100):
+      stats.estimable && stats.readyOn?node('small',t('regionAvailableFrom',{date:formatTime(stats.readyOn,{month:'short',day:'numeric'})})):'—','regionEstimatedAvailability');
+    if (!stats.estimable) availability.title=t('regionNoEstimate',{days:chronicDays});
     const recovery=cell(duration(stats.recovery),'regionRecovery');
     if (stats.recovered) recovery.title=t('regionRecoveredSamples',{n:stats.recovered});
     row.append(name,statusCell,stripCell,availability,recovery,cell(String(stats.count),'incidents'));
@@ -121,10 +122,10 @@ function trendTable(rows,days) {
   table.replaceChildren(head,body);
   if (selected) table.querySelector('[data-vendor="'+selected+'"]')?.focus({preventScroll:true});
 }
-function recentAndLocations(events,cutoff) {
+function recentAndLocations(events,start,now) {
   const list=$('regionRecent');
   const focused=list.contains(document.activeElement)?document.activeElement.href:null;
-  const latest=events.filter(event=>event.active || Math.max(eventDate(event),event.lastKnownEnd || 0)>=cutoff)
+  const latest=events.filter(event=>openSince(event,start,now))
     .sort((a,b)=>Number(b.active)-Number(a.active) || eventDate(b)-eventDate(a));
   const links=latest.slice(0,8).map(event=>{
     const link=node('a',null,'region-recent-row');
@@ -198,20 +199,24 @@ function render() {
     const all=mergedEvents(vendor,now);
     const events=sub ? all.filter(event=>regionalEvent(event,sub)) : all;
     // Events in the region that name no more specific place: left out of a sub-region, and said so.
-    if (sub) unplaced+=all.filter(event=>!event.global && !eventSubregions(event).length &&
-      Math.max(eventDate(event),event.lastKnownEnd || 0)>=days[0].start).length;
+    if (sub) unplaced+=all.filter(event=>!event.global && !eventSubregions(event).length && openSince(event,days[0].start,now)).length;
     const live=current.get(vendor);
     return {vendor,live,events,stats:regionalMetrics(events,archive.get(vendor),days,now)};
   });
   const events=tracked.flatMap(row=>row.events);
   const fresh=tracked.filter(row=>row.live?.availability==='fresh');
-  // Current outages and long-running incidents are counted apart, as on the overview.
-  const open=fresh.flatMap(row=>row.events).filter(event=>event.active && event.kind==='incident');
-  const longRunning=open.filter(event=>isChronic(event)).length;
-  const past=offset=>events.filter(event=>eventDate(event)>=now-offset*day && eventDate(event)<=now).length;
+  // Current outages and long-running incidents are counted apart, as on the overview, and so are their providers.
+  const open=fresh.flatMap(row=>row.events);
+  const ongoing=open.filter(event=>isAcute(event));
+  const longRunning=open.filter(event=>isChronic(event));
+  const affected=new Set(ongoing.map(event=>event.provider));
+  const lasting=new Set(longRunning.map(event=>event.provider).filter(provider=>!affected.has(provider))).size;
   const figures=[
-    [t('ongoing'),fresh.length?open.filter(event=>isAcute(event)).length:'—',longRunning?t('regionLongRunning',{n:longRunning}):''],[t('last7'),past(7)],[t('last30'),past(30)],
-    [t('regionAffectedVendors'),fresh.length?new Set(open.map(event=>event.provider)).size+'/'+fresh.length:'—'],
+    [t('ongoing'),fresh.length?ongoing.length:'—',longRunning.length?t('regionLongRunning',{n:longRunning.length}):''],
+    [t('last7'),events.filter(event=>openSince(event,days.at(-7).start,now)).length],
+    // The table's own column, so the figure is its sum.
+    [t('last30'),tracked.reduce((sum,row)=>sum+row.stats.count,0)],
+    [t('regionAffectedVendors'),fresh.length?affected.size+'/'+fresh.length:'—',lasting?t('regionLongRunningVendors',{n:lasting}):''],
   ];
   $('regionMetrics').replaceChildren(...figures.map(([name,value,note])=>{
     const section=node('div');
@@ -220,10 +225,11 @@ function render() {
     return section;
   }));
   $('regionHistoryNote').textContent=[t(state==='waiting'?'loading':state==='error'?'regionArchiveUnavailable':
-    tracked.every(row=>row.stats.availability!==null)?'regionWindowReady':'regionCoveragePending'),
+    tracked.every(row=>row.stats.covered)?'regionWindowReady':'regionCoveragePending'),
+  tracked.some(row=>!row.stats.estimable)?t('regionNoEstimate',{days:chronicDays}):'',
   unplaced?t('regionSubUnplaced',{n:unplaced,region:label(region)}):''].filter(Boolean).join(' ');
   trendTable(tracked,days);
-  recentAndLocations(events,days[0].start);
+  recentAndLocations(events,days[0].start,now);
 }
 async function refresh() {
   if (!navigator.onLine || !region || controller || document.hidden || Date.now()-lastRequest<45000) return;

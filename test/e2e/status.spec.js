@@ -295,6 +295,31 @@ test('a sub-region says how many of its region\'s incidents name no more specifi
   await expect(page.locator('#regionHistoryNote')).toContainText('1 more incident in Asia in the last 30 days names no more specific place');
 });
 
+test('a region\'s figures agree with its table, with the overview and with the incident list', async ({page}) => {
+  // Two incidents open for months and last updated long ago, one that ended this week, one that ended before it.
+  const event = (id, startedAt, endedAt) => ({id: 'aws:' + id, provider: 'aws', title: 'Issue ' + id, startedAt, endedAt, updatedAt: endedAt || startedAt,
+    active: !endedAt, kind: 'incident', dateOnly: false, regions: ['mea'], subregions: ['me'], global: false, unspecified: false, locations: ['me-central-1'], services: [], summary: ''});
+  const status = JSON.parse(readFileSync(new URL('../fixtures/status.json', import.meta.url), 'utf8'));
+  for (const provider of status.providers) provider.incidents = provider.id !== 'aws' ? [] : [event('one', '2026-03-01T00:00:00.000Z'), event('two', '2026-03-02T00:00:00.000Z'),
+    event('week', '2026-11-22T00:00:00.000Z', '2026-11-23T00:00:00.000Z'), event('month', '2026-11-10T00:00:00.000Z', '2026-11-11T00:00:00.000Z')];
+  const sampledAt = fixtureTime.getTime();
+  const archive = {region: 'mea', providers: status.providers.map(({id}) => ({id, coverageStart: Date.parse('2026-11-12T08:00:00Z'), sampledAt, events: []}))};
+  await mockApis(page, {'/api/status': {json: status}, '/api/region-history': {json: archive}});
+  await page.goto('/status/region/mea?lang=en');
+  await expect(page.locator('#regionMetrics > div')).toHaveText([/^0Ongoing/, '3Last 7 days', '4Last 30 days', /^0\/\d+Providers with ongoing incidentsPlus 1 with a long-running incident$/]);
+  const cells = page.locator('#regionTrendTable tbody tr');
+  const counts = await cells.locator('td:last-child').evaluateAll(all => all.map(cell => Number(cell.lastChild.textContent)));
+  expect(counts.reduce((sum, value) => sum + value, 0)).toBe(4);
+  // The estimate names its first possible day; a provider with incidents open for months gets none.
+  await expect(cells.filter({has: page.locator('[data-vendor=azure]')}).locator('td').nth(2)).toContainText(/from Dec 1[12]/);
+  await expect(cells.filter({has: page.locator('[data-vendor=aws]')}).locator('td').nth(2)).toContainText('—');
+  await expect(page.locator('#regionHistoryNote')).toContainText('No estimate (—) where an incident lasted more than 14 days');
+  await page.goto('/?lang=en');
+  await expect(page.locator('#cloudRegionList a[href$="/region/mea"]')).toContainText('7 days 3 · 30 days 4');
+  await page.goto('/status/incidents?region=mea&scope=week&lang=en');
+  await expect(page.locator('#incidentsTitle')).toContainText('3');
+});
+
 test('a service check page lays out each source with where it was observed, without a verdict', async ({page}) => {
   await mockApis(page);
   await page.goto('/check/claude');
@@ -367,7 +392,8 @@ test('long-running incidents are amber on the region page, the followed list and
   await expect(aws).toHaveText('2 起长期事件');
   await expect(aws).toHaveClass(/long-running/);
   await expect(page.locator('#regionMetrics > div').first()).toHaveText('0正在进行另有 2 起长期事件');
-  await expect(page.locator('#regionMetrics > div').last()).toContainText('1/');
+  // No current outage, so no affected provider either: the one with old incidents is counted apart, like the incidents.
+  await expect(page.locator('#regionMetrics > div').last()).toHaveText(/^0\/\d+有故障的厂商另有 1 家有长期事件$/);
   await page.goto('/watch');
   await expect(page.locator('#watchList .service-status')).toHaveText('2 起长期事件');
   await expect(page.locator('#watchList .service-status')).toHaveClass(/long-running/);
