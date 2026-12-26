@@ -57,6 +57,27 @@ test('the incident search reads the notices, not only their titles', async ({pag
   await expect(page.locator('#incidentsList .incident-card-excerpt')).toContainText('Bahrain');
 });
 
+test('a link to an incident stays at it when the official list arrives after the archive, until the reader scrolls', async ({page}) => {
+  // The archive has this one far down among November's incidents; the official list moves it up to the ongoing ones.
+  const card = page.locator('.incident-item[data-event-id="cloudflare:0ocqieaifg7h"]');
+  const top = () => card.evaluate(element => Math.round(element.getBoundingClientRect().top));
+  await mockApis(page, {'/api/status': {delay: 1500}});
+  await page.goto('/incidents/cloudflare/0ocqieaifg7h');
+  await expect(card.locator('details')).toHaveAttribute('open', '');
+  await expect(card).not.toHaveAttribute('data-chronic', 'true');
+  await expect(card).toHaveAttribute('data-chronic', 'true');
+  await expect.poll(top).toBeLessThan(200);
+  expect(await top()).toBeGreaterThan(0);
+  // Once the reader has moved on, a list drawn again leaves the page where it is.
+  await card.locator('summary').hover();
+  await page.mouse.wheel(0, 600);
+  await expect.poll(top).toBeLessThan(0);
+  const [position, left] = [await page.evaluate(() => scrollY), await top()];
+  await page.evaluate(() => document.dispatchEvent(new Event('isup-settings')));
+  await page.waitForTimeout(300);
+  expect([await page.evaluate(() => scrollY), await top()]).toEqual([position, left]);
+});
+
 test('long-running incidents are reported separately from acute outages', async ({page}) => {
   await mockApis(page);
   await page.goto('/');

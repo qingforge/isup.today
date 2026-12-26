@@ -390,7 +390,7 @@ function showIncidents() {
   const signature=JSON.stringify([document.documentElement.lang,timeZonePreference(),loading,direct,
     events.map(({provider,event})=>[sources.get(provider.id)?.availability,event,isFollowed('event:'+event.id)])]);
   const reveal=pendingIncident?.id===direct && events.some(({event})=>event.id===direct) ? pendingIncident : null;
-  if (signature===incidentSignature && !reveal) {
+  if (signature===incidentSignature && (!reveal || reveal.shown)) {
     const ongoing=new Map(events.filter(({event})=>event.active).map(entry=>[entry.event.id,entry]));
     for (const card of list.querySelectorAll('.incident-item')) {
       const entry=ongoing.get(card.dataset.eventId);
@@ -454,15 +454,26 @@ function showIncidents() {
     (action?card?.querySelector('[data-action="'+action+'"]'):card?.querySelector('summary'))?.focus({preventScroll:true});
   }
   if (reveal) {
-    pendingIncident=null;
-    const summary=[...list.querySelectorAll('details')].find(item=>item.dataset.event===reveal.id)?.querySelector('summary');
+    // The official lists and the archive arrive in either order, and the later one can move the incident to another
+    // group. So the list keeps ending at the incident whenever it is drawn again, until the reader does something.
     requestAnimationFrame(()=>{
-      if (!summary?.isConnected || requestedIncidentId!==reveal.id) return;
-      if (document.activeElement!==document.body && document.activeElement!==reveal.origin) return;
-      summary.focus({preventScroll:true});
+      if (pendingIncident!==reveal) return;
+      const summary=[...list.querySelectorAll('details')].find(item=>item.dataset.event===reveal.id)?.querySelector('summary');
+      if (!summary) return;
+      if (!reveal.shown) {
+        if (document.activeElement!==document.body && document.activeElement!==reveal.origin) {
+          pendingIncident=null;
+          return;
+        }
+        reveal.shown=true;
+        summary.focus({preventScroll:true});
+      }
       summary.scrollIntoView({block:'start'});
     });
   }
+}
+for (const type of ['wheel','touchstart','pointerdown','keydown']) {
+  window.addEventListener(type,()=>{ if (pendingIncident?.shown) pendingIncident=null; },{passive:true});
 }
 // These views name their pages themselves: one title per tool, service, region or report.
 const selfTitled = new Set(['mine','network','region','shared','split','tools']);
