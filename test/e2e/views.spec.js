@@ -188,6 +188,39 @@ test('global DNS lists the nodes each region resolves to, with their operator an
   await expect(nodes.first()).toContainText('JP SG');
 });
 
+test('global DNS marks places only databases name, and draws no line to one that several continents were given', async ({page}) => {
+  const probes = [['Tokyo', 'JP', 'AS', '104.16.1.1'], ['Berlin', 'DE', 'EU', '104.16.1.1'], ['Paris', 'FR', 'EU', '104.16.2.2'],
+    ['Sydney', 'AU', 'OC', '104.16.3.3'], ['Montreal', 'CA', 'NA', '104.16.3.3']];
+  const geo = {
+    '104.16.1.1': {level: 'city', cc: 'US', city: 'San Francisco', lat: 37.77, lon: -122.42, rule: 'db-agree'},
+    '104.16.2.2': {level: 'city', cc: 'DE', city: 'Frankfurt', lat: 50.11, lon: 8.68, rule: 'db-agree'},
+    '104.16.3.3': {level: 'city', cc: 'US', city: 'Ashburn', lat: 39.04, lon: -77.49, rule: 'cloud-region'},
+  };
+  await page.route('**/api/tools/probes', route => route.fulfill({json: {id: 'dns1'}}));
+  await page.route('**/api/tools/probes/dns1', route => route.fulfill({json: {
+    id: 'dns1', type: 'dns', status: 'finished', target: 'example.com', createdAt: '2026-11-26T05:00:00Z', updatedAt: '2026-11-26T05:00:02Z',
+    measurementOptions: {query: {type: 'A'}},
+    results: probes.map(([city, country, continent, ip]) => ({probe: {city, country, continent, latitude: 10, longitude: 10},
+      result: {status: 'finished', statusCode: 0, timings: {total: 20}, answers: [{type: 'A', value: ip, ttl: 300}]}})),
+  }}));
+  await page.route('**/api/ip/bulk', route => {
+    const {ips} = JSON.parse(route.request().postData());
+    route.fulfill({json: {results: Object.fromEntries(ips.map(ip => [ip, {ip, geo: geo[ip], routing: null}]))}});
+  });
+  await page.goto('/#tools/gdns');
+  await page.fill('#toolTarget', 'example.com');
+  await page.click('#measureSubmit');
+  const place = ip => page.locator('.probe-nodes li').filter({hasText: ip}).locator('.probe-hop-place');
+  await expect(place('104.16.1.1')).toHaveText('San Francisco · US数据库推测', {timeout: 15000});
+  await expect(place('104.16.2.2')).toHaveText('Frankfurt · DE数据库推测');
+  await expect(place('104.16.3.3')).toHaveText('Ashburn · US');
+  await expect(page.locator('.probe-nodes .tool-result-note')).toContainText('地图不画连线');
+  // One line from Paris to Frankfurt and two to the cloud region; none to the address Tokyo and Berlin share.
+  await expect(page.locator('.probe-map .probe-route-line')).toHaveCount(3);
+  expect(await page.locator('.probe-map .probe-target').evaluateAll(list => list.map(dot => dot.dataset.ip).sort()))
+    .toEqual(['104.16.2.2', '104.16.3.3']);
+});
+
 const webProbes = [['Los Angeles', 'US', 34.05, -118.24, 'LAX', [2, 2, 6, 20, 4]], ['Tokyo', 'JP', 35.7, 139.7, 'NRT', [8, 104, 106, 110, 14]],
   ['Johannesburg', 'ZA', -26.2, 28, 'JNB', null]];
 const webMeasurement = method => ({id: 'w1', type: 'http', status: 'finished', target: 'example.com',

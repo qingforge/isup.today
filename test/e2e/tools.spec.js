@@ -314,8 +314,8 @@ test('is it just me: a region without an answer gets a TCP check and a route fro
     {probe: where('DE', 'Frankfurt', 'EU'), result: {status: 'failed', statusCode: null, timings: {}}},
     {probe: where('CN', 'Shanghai', 'AS'), result: {status: 'finished', statusCode: 403, timings: {total: 300}}},
   ]} : input.kind === 'port' ? {type: 'ping', target: 'example.com', measurementOptions: {protocol: 'TCP', port: 443}, results: [
-    {probe: where('DE', 'Frankfurt', 'EU'), result: {status: 'finished', stats: {rcv: 0, total: 3}, timings: []}}]}
-    : {type: 'mtr', target: 'example.com', results: [{probe: where('DE', 'Frankfurt', 'EU'), result: {status: 'finished', resolvedAddress: '192.0.2.10', hops: []}}]});
+    {probe: where('DE', 'Berlin', 'EU'), result: {status: 'finished', stats: {rcv: 0, total: 3}, timings: []}}]}
+    : {type: 'mtr', target: 'example.com', results: [{probe: where('DE', 'Munich', 'EU'), result: {status: 'finished', resolvedAddress: '192.0.2.10', hops: []}}]});
   await page.goto('/tools/reach?target=https://example.com/');
   await expect(page.locator('#toolTarget')).toHaveValue('https://example.com/');
   // A link fills the form but never spends probe credits by itself.
@@ -328,7 +328,9 @@ test('is it just me: a region without an answer gets a TCP check and a route fro
   await expect(summary).toContainText('HTTP 403');
   await expect(page.locator('.reach-rows')).toContainText('192.0.2.10');
   await expect(page.locator('#measureStatus')).toContainText('查询完成');
-  await expect(page.locator('.reach-follow > h3')).toHaveText(['从 Frankfurt · 德国 连接 TCP 443 端口', '从 Frankfurt · 德国 的路由']);
+  // Asked for by country, each was run by another probe there; the headings name the ones that ran them.
+  await expect(page.locator('.reach-follow > h3')).toHaveText(['从 Berlin · 德国 连接 TCP 443 端口', '从 Munich · 德国 的路由']);
+  await expect(page.locator('.reach-follow').first()).toContainText('Frankfurt · 德国 的探针没有收到 HTTP 应答');
   expect(created.map(({kind, scope}) => [kind, scope ?? ''])).toEqual([['ghttp', 'world'], ['port', 'DE'], ['trace', 'DE']]);
   expect(created[1].port).toBe(443);
 });

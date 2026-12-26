@@ -117,10 +117,13 @@ function render(state,final) {
 
   for (const item of state.follow || []) {
     const section=node('section',null,'reach-section reach-follow');
-    const place=item.from?placeName(item.from,countryName):'';
+    // It is asked for by country, so another probe there may have run it: the heading names the one that did.
+    const probe=probeList(item.data)[0]?.probe;
+    const place=!item.from?'':probe?placeName(probe,countryName):countryName(item.from.country);
     section.append(node('h3',item.kind==='port'?t('reachFollowPort',{port:state.port,place}):
       place?t('reachFollowTrace',{place}):t('reachFollowTraceNear')));
-    section.append(node('p',t(item.kind==='port'?'reachFollowPortWhy':place?'reachFollowTraceWhy':'reachFollowTraceNearWhy'),'tool-result-note'));
+    section.append(node('p',item.kind==='port'?t('reachFollowPortWhy',{from:placeName(item.from,countryName)}):
+      t(place?'reachFollowTraceWhy':'reachFollowTraceNearWhy'),'tool-result-note'));
     if (item.running) section.append(node('p',t('probeWaiting'),'tool-result-note'));
     else if (item.error) section.append(node('p',item.error,'tool-result-note'));
     else {

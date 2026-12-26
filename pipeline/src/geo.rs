@@ -381,6 +381,30 @@ fn same_name(a: &str, b: &str) -> bool {
     !a.is_empty() && a.eq_ignore_ascii_case(b)
 }
 
+/// Networks for which the city databases repeat the operator's head office: that city says who owns a range, not where it
+/// answers. Add one only after measuring it. AS15169, December 2026: both databases put 57 of 88 sampled ranges in
+/// Mountain View, and of the 11 such addresses that answered a ping none was there (three were in Singapore, three in
+/// western Europe, one on the US east coast, and four answered within 2 ms on three continents at once).
+const HEAD_OFFICES: [(u32, &str, &str); 1] = [(15169, "US", "Mountain View")];
+
+/// (country, city) of the head office the databases repeat for this network.
+pub fn head_office(asn: u32) -> Option<(&'static str, &'static str)> {
+    HEAD_OFFICES.iter().find(|o| o.0 == asn).map(|o| (o.1, o.2))
+}
+
+/// Leaves out the claims that only repeat the head office. A source without a city that names the head office's country
+/// goes with them: measured against the same addresses, its answer was as wrong. Whatever is left decides as usual, down to
+/// the registry's country.
+pub fn without_head_office<'a>(points: [Option<&'a Point>; 5], office: (&str, &str)) -> [Option<&'a Point>; 5] {
+    let [feed, dbip, i2l, ipinfo, province] = points;
+    // DB-IP can add a district: "San Francisco (South of Market)".
+    let repeats = |p: &Point| p.cc == office.0 && same_name(p.city.split(" (").next().unwrap_or(""), office.1);
+    if ![dbip, i2l].into_iter().flatten().any(repeats) {
+        return points;
+    }
+    [feed, dbip.filter(|p| !repeats(p)), i2l.filter(|p| !repeats(p)), ipinfo.filter(|p| p.cc != office.0), province]
+}
+
 /// Country votes: each database 2, registry 1. A country wins with at least 2 points (one database) and at least
 /// twice the runner-up, so a single database outvotes the registry's legal address but two databases that disagree
 /// produce no winner.
@@ -631,6 +655,30 @@ mod tests {
         gd.lat = None;
         let v = fuse([None, Some(&cn), Some(&p("CN", "", "", 0.0, 0.0)), None, Some(&gd)], Some("CN"), false, None).unwrap();
         assert_eq!((v["rule"].as_str(), v["region"].as_str()), (Some("cn-netname"), Some("Guangdong")));
+    }
+
+    #[test]
+    fn a_head_office_is_not_a_place() {
+        let office = head_office(15169).unwrap();
+        assert!(head_office(13335).is_none());
+        let a = p("US", "California", "Mountain View", 37.42, -122.08);
+        let b = p("US", "California", "Mountain View (Shoreline)", 37.40, -122.07);
+        let us = p("US", "", "", 0.0, 0.0);
+        let be = p("BE", "", "", 0.0, 0.0);
+        let decide = |points| fuse(without_head_office(points, office), Some("US"), false, None).unwrap();
+        // Three sources that all repeat it leave only where the range is registered.
+        let v = decide([None, Some(&a), Some(&b), Some(&us), None]);
+        assert_eq!((v["rule"].as_str(), v["cc"].as_str(), v["city"].is_null()), (Some("registry"), Some("US"), true));
+        // Another country is evidence of its own.
+        let v = decide([None, Some(&a), Some(&b), Some(&be), None]);
+        assert_eq!((v["rule"].as_str(), v["cc"].as_str(), v["city"].is_null()), (Some("country-vote"), Some("BE"), true));
+        // So is another city, and an operator's own feed.
+        let london = p("GB", "England", "London", 51.51, -0.13);
+        let v = decide([None, Some(&london), Some(&london), Some(&us), None]);
+        assert_eq!((v["rule"].as_str(), v["city"].as_str()), (Some("db-agree"), Some("London")));
+        let mut feed = p("US", "US-CA", "Mountain View", 0.0, 0.0);
+        feed.feed = Some("google".into());
+        assert_eq!(decide([Some(&feed), Some(&a), Some(&b), None, None])["rule"], "geofeed");
     }
 
     #[test]

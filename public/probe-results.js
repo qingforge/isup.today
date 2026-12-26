@@ -232,9 +232,14 @@ function edgeOf(headers) {
 }
 // The TCP handshake is one round trip, reported in whole milliseconds.
 const connectRtt=result=>result.timings?.tcp>0?result.timings.tcp+1:null;
+// A place only IP databases name. They are right for most networks, but give an address that answers from many places at
+// once a single city, often its owner's.
+const databaseRules=new Set(['db-agree','db-region','db-single','country-vote']);
+const estimated=record=>databaseRules.has(record?.geo?.rule);
 // A line from each probe to where the address it reached sits. The database places anycast addresses as anycast,
-// so only unicast addresses get lines.
-function linkProbes(figure,pairs) {
+// so only unicast addresses get lines. `shared` holds the addresses that probes on several continents were given, when
+// nothing measured the distance to them: one server or many, a database's city cannot tell, so it gets no line.
+function linkProbes(figure,pairs,shared=new Set()) {
   const addresses=[...new Set(pairs.map(({ip})=>ip).filter(ip=>ip && publicAddress(ip)))];
   if (!addresses.length) return;
   void lookupHops(addresses).then(records=>{
@@ -244,7 +249,7 @@ function linkProbes(figure,pairs) {
     // One probe too close for the database's place is enough: the address is not there, or not only there.
     const wrong=new Set(pairs.filter(({probe,ip,rtt})=>rttRulesOut(probe,located.get(ip)?.geo,rtt)).map(({ip})=>ip));
     for (const {probe,ip} of pairs) {
-      if (wrong.has(ip)) continue;
+      if (wrong.has(ip) || (shared.has(ip) && estimated(located.get(ip)))) continue;
       const geo=located.get(ip)?.geo;
       if (!geo || geo.level==='anycast' || !Number.isFinite(geo.lat) || !Number.isFinite(geo.lon) || !Number.isFinite(probe?.latitude)) continue;
       const [x1,y1]=project(probe.longitude,probe.latitude), [x2,y2]=project(geo.lon,geo.lat);
@@ -252,7 +257,7 @@ function linkProbes(figure,pairs) {
       if (!svg.querySelector(`circle.probe-target[data-ip="${CSS.escape(ip)}"]`)) {
         const dot=svgNode('circle',{cx:x2,cy:y2,r:3.2,class:'probe-target','data-ip':ip});
         const title=svgNode('title',{});
-        title.textContent=ip+' · '+hopPlace(located.get(ip));
+        title.textContent=[ip,hopPlace(located.get(ip)),estimated(located.get(ip))?t('probePlaceEstimate'):''].filter(Boolean).join(' · ');
         dot.append(title);
         svg.insertBefore(dot,svg.querySelector('g'));
       }
@@ -330,8 +335,10 @@ function dns(results) {
       ms(result.timings?.total),state];
   });
   const figure=map(results,result=>dnsReplied(result)?result.timings?.total:null);
-  linkProbes(figure,answers.map(({probe,records})=>({probe,ip:records[0]?.value?.trim()})));
-  return [heading,coverage,figure,resolvedNodes(answers),
+  const nodes=addressProbes(answers);
+  linkProbes(figure,answers.map(({probe,records})=>({probe,ip:records[0]?.value?.trim()})),
+    new Set([...nodes].filter(([,probes])=>new Set(probes.map(probe=>probe?.continent).filter(Boolean)).size>1).map(([ip])=>ip)));
+  return [heading,coverage,figure,resolvedNodes(nodes),
     table(['probeLocation','probeResolver','probeDnsAddresses','probeDnsTtl','probeLatency','probeResponse'],rows,'probe-dns-table'),
     node('p',t('probeDnsCaveat'),'tool-result-note')];
 }
@@ -442,9 +449,8 @@ function finishRouteMap(root,probe,hops,found) {
     (ruledOut?' '+t('probeRouteRuledOut',{n:ruledOut}):'');
 }
 
-// Which nodes the name resolves to around the world: each answered address with its operator and place, and the
-// probes that got it. For a CDN this is the edge each region is sent to.
-function resolvedNodes(answers) {
+// The probes that were given each address.
+function addressProbes(answers) {
   const byAddress=new Map();
   for (const {probe,result,records} of answers) {
     if (!dnsReplied(result)) continue;
@@ -453,10 +459,17 @@ function resolvedNodes(answers) {
       byAddress.get(ip).push(probe);
     }
   }
+  return byAddress;
+}
+// Which nodes the name resolves to around the world: each answered address with its operator and place, and the
+// probes that got it. For a CDN this is the edge each region is sent to.
+function resolvedNodes(byAddress) {
   if (!byAddress.size) return null;
   const section=node('section',null,'probe-nodes');
   section.append(node('h3',t('probeResolvedNodes',{n:byAddress.size})));
   const list=node('ul',null,'probe-node-list');
+  const note=node('p',t('probeNodesNote'),'tool-result-note');
+  note.hidden=true;
   const most=Math.max(...[...byAddress.values()].map(probes=>probes.length));
   for (const [ip,probes] of [...byAddress].sort((a,b)=>b[1].length-a[1].length)) {
     const item=node('li');
@@ -471,10 +484,13 @@ function resolvedNodes(answers) {
     if (!publicAddress(ip)) { owner.textContent=t('probePrivateHop'); where.textContent=''; continue; }
     void lookupHops([ip]).then(([record])=>{
       owner.textContent=hopOwner(record,{}) || '—';
-      where.textContent=hopPlace(record) || '';
+      where.textContent=hopPlace(record);
+      if (!where.textContent || !estimated(record)) return;
+      where.append(node('small',t('probePlaceEstimate')));
+      note.hidden=false;
     });
   }
-  section.append(list);
+  section.append(list,note);
   return section;
 }
 

@@ -1414,6 +1414,7 @@ main [id] { scroll-margin-top:112px; }
 .probe-asn-distribution li { grid-template-columns:100px minmax(0,1.4fr) minmax(60px,1fr) 110px; }
 .probe-node-list code { font:600 var(--text-sm) var(--mono); }
 .probe-node-list small { color:var(--muted); white-space:nowrap; text-align:end; overflow:hidden; text-overflow:ellipsis; }
+.probe-node-list .probe-hop-place small { display:block; white-space:normal; text-align:start; }
 .probe-node-bar { height:6px; border-radius:6px; background:linear-gradient(90deg,var(--accent) var(--share,0%),var(--soft) var(--share,0%)); }
 @media (max-width:760px) {
   .probe-node-list li,.probe-asn-distribution li { grid-template-columns:minmax(0,1fr) auto; }

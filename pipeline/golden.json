@@ -25,5 +25,7 @@
   {"ip": "104.16.0.1", "expect": {"geo.level": "anycast"}},
   {"ip": "8.8.8.8", "expect": {"geo.level": "anycast"}},
   {"ip": "2620:fe::fe", "expect": {"geo.level": "anycast", "geo.rule": "documented-anycast"}},
+  {"ip": "75.2.60.5", "expect": {"geo.level": "anycast"}},
+  {"ip": "34.120.54.55", "expect": {"geo.level": "anycast"}},
   {"ip": "193.0.6.139", "expect": {"geo.cc": "NL"}}
 ]
