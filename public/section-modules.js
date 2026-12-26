@@ -4,5 +4,5 @@ export const sectionModules = {
   'provider-votes.js': ['provider-candidates.js', 'provider-votes.js'],
   'region-detail.js': ['region-detail.js'],
   'speed.js': ['speed-measure.js', 'speed.js'],
-  'toolbox.js': ['address-tools.js', 'bulk-ip.js', 'certificate.js', 'cidr.js', 'http-results.js', 'ip-facts.js', 'ip-lists.js', 'ip-lookup.js', 'ip-ownership.js', 'ipdb-client.js', 'labels.js', 'network-profile.js', 'network-verdict.js', 'probe-results.js', 'reach-check.js', 'reach-tool.js', 'registry-results.js', 'rtt-distance.js', 'scan-results.js', 'toolbox.js'],
+  'toolbox.js': ['address-tools.js', 'bulk-ip.js', 'cidr.js', 'http-results.js', 'ip-facts.js', 'ip-lists.js', 'ip-lookup.js', 'ip-ownership.js', 'ipdb-client.js', 'labels.js', 'network-profile.js', 'network-verdict.js', 'probe-results.js', 'reach-check.js', 'reach-tool.js', 'registry-results.js', 'rtt-distance.js', 'scan-results.js', 'toolbox.js'],
 };

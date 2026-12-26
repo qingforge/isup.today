@@ -560,7 +560,7 @@
   "homeServiceIssues": "Además, {n} servicios informan de problemas →",
   "homeServicesTitle": "Servicios",
   "directoryTitle": "Estado de los servicios",
-  "reachNote": "Globalping envía dos sondas desde Norteamérica, Sudamérica, Europa, Oriente Medio y África, Asia, Oceanía y China continental para solicitar estos hosts (cada 30 a 60 minutos): una respuesta HTTPS por debajo de 500 cuenta como accesible, mientras que los reinicios, tiempos agotados y fallos de TLS suelen indicar una caída o un filtrado en esa red. Pasa el cursor por una celda para ver la ciudad, la red y la respuesta de cada sonda.",
+  "reachNote": "Globalping envía dos sondas desde Norteamérica, Sudamérica, Europa, Oriente Medio y África, Asia, Oceanía y China continental para solicitar estos hosts (cada 30 a 60 minutos): una respuesta HTTPS por debajo de 500 cuenta como accesible, mientras que los reinicios, tiempos agotados y fallos de TLS suelen indicar una caída o un filtrado en esa red. Selecciona una celda para ver la ciudad, la red y la respuesta de cada sonda.",
   "reachRate": "{pct}% accesible en las últimas {runs} ejecuciones",
   "reachAverage": "{ms} ms de media",
   "reachProbes": "{n} de {total} sondas llegaron",

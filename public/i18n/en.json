@@ -560,7 +560,7 @@
   "homeServiceIssues": "Plus {n} services reporting problems →",
   "homeServicesTitle": "Services",
   "directoryTitle": "Service status",
-  "reachNote": "Globalping sends two probes from each of North America, South America, Europe, the Middle East & Africa, Asia, Oceania and mainland China to request these hosts (every 30 to 60 minutes): an HTTPS answer below 500 counts as reachable, while resets, timeouts and TLS failures usually mean an outage or filtering on that network. Hover a cell for each probe's city, network and answer.",
+  "reachNote": "Globalping sends two probes from each of North America, South America, Europe, the Middle East & Africa, Asia, Oceania and mainland China to request these hosts (every 30 to 60 minutes): an HTTPS answer below 500 counts as reachable, while resets, timeouts and TLS failures usually mean an outage or filtering on that network. Select a cell for each probe's city, network and answer.",
   "reachRate": "{pct}% reachable over the last {runs} runs",
   "reachAverage": "{ms} ms on average",
   "reachProbes": "{n} of {total} probes reached it",

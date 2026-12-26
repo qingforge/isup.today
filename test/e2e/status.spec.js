@@ -164,12 +164,54 @@ test('reachability by region shows a host-by-region matrix', async ({page}) => {
   await expect(table.locator('tbody tr')).toHaveCount(11);
   const docker = table.locator('tbody tr').filter({hasText: 'registry-1.docker.io'});
   await expect(docker.locator('td[data-state=blocked]')).toHaveCount(1);
-  await expect(docker.locator('td').last()).toHaveAttribute('aria-label', '中国大陆: 无法访问');
+  await expect(docker.locator('td button').last()).toHaveAttribute('aria-label', 'registry-1.docker.io · 中国大陆: 无法访问');
   await expect(docker.locator('td[data-state=reachable]')).toHaveCount(6);
   await expect(table.locator('tbody tr').filter({hasText: 'pypi.org'}).locator('td[data-state=waiting]')).toHaveCount(7);
   // Links to the section this replaced still land on it.
   await page.goto('/#services?group=china');
   await expect(page.locator('#service-group-reach')).toBeInViewport();
+});
+
+test('a reachability cell lists the city, network and answer of each of its probes', async ({page}) => {
+  const json = JSON.parse(readFileSync(new URL('../fixtures/ai-status.json', import.meta.url), 'utf8'));
+  const cell = json.reach.find(entry => entry.host === 'registry-1.docker.io').regions.cn;
+  cell.results = [
+    {region: 'cn', city: 'Chengdu', country: 'CN', network: 'Hangzhou Alibaba Advertising', ok: false, status: null, ms: 15000, error: 'read ECONNRESET'},
+    {region: 'cn', city: 'Guangzhou', country: 'CN', network: 'Shenzhen Tencent', ok: false, status: 200, ms: 90, certificate: 'ERR_TLS_CERT_ALTNAME_INVALID'},
+  ];
+  const views = [];
+  page.on('request', request => { if (request.url().includes('/api/ai-status')) views.push(new URL(request.url()).search); });
+  await mockApis(page, {'/api/ai-status': {json}});
+  await page.goto('/status/services?group=reach&lang=en');
+  const button = page.locator('#service-group-reach [data-cell="docker:cn"]');
+  const detail = page.locator('#reachDetail');
+  await expect(button).toHaveAttribute('aria-expanded', 'false');
+  expect(views).toEqual(['?view=summary']);
+  await button.click();
+  // The probes come with the full payload, loaded now rather than with the next refresh.
+  await expect(detail.locator('li')).toHaveText([/^Chengdu · China Hangzhou Alibaba Advertising\s*read ECONNRESET$/,
+    /^Guangzhou · China Shenzhen Tencent\s*HTTP 200 · Certificate: issued for another name · 90 ms$/]);
+  await expect(detail).toContainText('Mainland China → registry-1.docker.io');
+  await expect(detail).toBeInViewport();
+  expect(views).toEqual(['?view=summary', '']);
+  // The next refresh rebuilds the table around the reader.
+  await page.clock.runFor(61000);
+  await expect.poll(() => views.length).toBe(3);
+  await expect(button).toBeFocused();
+  await expect(detail).toBeInViewport();
+  await page.locator('#service-group-reach [data-cell="github:na"]').click();
+  await expect(detail).toContainText('North America → github.com');
+  await page.keyboard.press('Enter');
+  await expect(detail).toHaveCount(0);
+});
+
+test('a reachability cell says so when the details of its probes cannot be loaded', async ({page}) => {
+  await mockApis(page);
+  await page.route(url => url.pathname === '/api/ai-status' && !url.search, route => route.fulfill({status: 503, json: {}}));
+  await page.goto('/status/services?group=reach&lang=en');
+  await page.locator('#service-group-reach [data-cell="docker:cn"]').click();
+  await expect(page.locator('#reachDetail')).toContainText('0 of 2 probes reached it');
+  await expect(page.locator('#reachDetail p')).toHaveText('Details are temporarily unavailable. Try again.');
 });
 
 test('the status menu and search cover every service group and service', async ({page}) => {

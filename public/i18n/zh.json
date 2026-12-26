@@ -555,7 +555,7 @@
   "homeServiceIssues": "另有 {n} 项服务报告问题 →",
   "homeServicesTitle": "服务",
   "directoryTitle": "服务状态",
-  "reachNote": "Globalping 在北美、南美、欧洲、中东与非洲、亚洲、大洋洲和中国大陆各派 2 个探针请求这些地址（每 30 至 60 分钟一次）：收到 500 以下的 HTTPS 响应即为可达；连接重置、超时或 TLS 失败通常意味着故障或该地网络在过滤。悬停单元格可查看每个探针的城市、网络和响应。",
+  "reachNote": "Globalping 在北美、南美、欧洲、中东与非洲、亚洲、大洋洲和中国大陆各派 2 个探针请求这些地址（每 30 至 60 分钟一次）：收到 500 以下的 HTTPS 响应即为可达；连接重置、超时或 TLS 失败通常意味着故障或该地网络在过滤。点击单元格可查看每个探针的城市、网络和响应。",
   "reachRate": "近 {runs} 次 {pct}% 可达",
   "reachAverage": "平均 {ms} ms",
   "reachProbes": "{total} 个探针中 {n} 个可达",

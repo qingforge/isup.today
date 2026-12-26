@@ -46,7 +46,9 @@ export function probeOutcome(entry) {
   return {
     region:probeRegion(probe),city:text(probe.city,40),country:text(probe.country,2),network:text(probe.network,60),ok,status,
     ms:Number.isFinite(result.timings?.total) ? Math.round(result.timings.total) : null,
-    ...(ok ? {} : {error:certificate || text(result.rawOutput) || (result.status === 'failed' ? 'failed' : 'no answer')}),
+    ...(certificate ? {certificate} : {}),
+    // An answer's raw output is its own headers, not a reason.
+    ...(ok || status !== null ? {} : {error:text(result.rawOutput) || (result.status === 'failed' ? 'failed' : 'no answer')}),
   };
 }
 
