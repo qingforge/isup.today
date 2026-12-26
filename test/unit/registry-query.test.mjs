@@ -69,9 +69,10 @@ test('an unregistered name is not passed off as a part of its registry\'s suffix
   assert.equal((await whois('not-registered.bw', {'not-registered.bw': record('not-registered.bw', {notices: []})})).status, 404);
 });
 
-test('registries missing from IANA\'s list are asked, and a suffix without one is said to have none', async () => {
+test('registries IANA does not list, or lists by http only, are asked over https; a suffix without one is said to have none', async () => {
   const bases = {'google.de': 'https://rdap.denic.de/', 'github.io': 'https://rdap.identitydigital.services/rdap/',
-    'google.com.co': 'https://rdap.registry.co/com.co/', 't.co': 'https://rdap.registry.co/co/', 'google.us': 'https://rdap.nic.us/'};
+    'google.com.co': 'https://rdap.registry.co/com.co/', 't.co': 'https://rdap.registry.co/co/', 'google.us': 'https://rdap.nic.us/',
+    'google.kg': 'https://rdap.cctld.kg/', 'google.mg': 'https://rdap.nic.mg/'};
   for (const [name, base] of Object.entries(bases)) {
     const {status, asked} = await whois(name, {[name]: record(name)});
     assert.equal(status, 200, name);

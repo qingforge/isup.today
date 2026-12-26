@@ -14,8 +14,9 @@ const unlisted = [
   ...'af aw ch ci ga ki kn kz li mr mz sb so sy td us'.split(' ').map(suffix=>['https://rdap.nic.'+suffix+'/',suffix]),
 ].map(([url,suffixes])=>[suffixes.split(' '),[url]]);
 const dnsServices = new Map([...unlisted,...bootstrap.services].flatMap(([suffixes,urls])=>{
-  const base=urls.find(url=>url.startsWith('https://'));
-  return base?suffixes.map(suffix=>[suffix.toLowerCase(),base.endsWith('/')?base:base+'/']):[];
+  // IANA names two registries (.kg, .mg) by http only. Both answer on https, and no name is asked for in the clear.
+  const base=urls.find(url=>url.startsWith('https://')) || urls[0].replace(/^http:/,'https:');
+  return suffixes.map(suffix=>[suffix.toLowerCase(),base.endsWith('/')?base:base+'/']);
 }));
 // Second-level labels that country registries keep for themselves (co.uk, com.au): an unregistered name below one is not
 // a part of it. The same label can be an ordinary domain elsewhere (web.de), so the page offers it as a link instead.
