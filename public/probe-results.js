@@ -4,6 +4,7 @@ import maps from './map-paths.js';
 import {address,publicAddress} from './ip-address.js';
 import {ipdbRecord} from './ipdb-client.js';
 import {rttRulesOut} from './rtt-distance.js';
+import {certificateError,certificateReason} from './certificate.js';
 
 const svgNS='http://www.w3.org/2000/svg';
 const entries=value=>Array.isArray(value)?value:[];
@@ -149,13 +150,18 @@ function ping(results) {
   }))];
 }
 
+// Why a browser would refuse the certificate this probe was given; '' when it passed.
+const certificateNote=result=>{
+  const code=certificateError(result.tls);
+  return code?t('certLabel',{reason:t(certificateReason(code))}):'';
+};
 // Global HTTP: one bar per region, split into the request phases, on one shared time axis.
 const webPhases=[['dns','DNS'],['tcp','TCP'],['tls','TLS'],['firstByte','httpFirstByte'],['download','httpDownload']];
 const webTotal=result=>number(result.timings?.total);
 function webTimes(results) {
   const sorted=[...results].sort((a,b)=>(webTotal(a.result)??Infinity)-(webTotal(b.result)??Infinity));
   const answered=sorted.filter(({result})=>Number.isInteger(result.statusCode));
-  const ok=answered.filter(({result})=>result.statusCode<400);
+  const ok=answered.filter(({result})=>result.statusCode<400 && !certificateError(result.tls));
   const fastest=answered[0], slowest=answered.at(-1);
   const longest=Math.max(1,...sorted.map(({result})=>webTotal(result) ?? 0));
   const legend=node('p',null,'probe-web-legend');
@@ -172,7 +178,9 @@ function webTimes(results) {
     const code=Number.isInteger(result.statusCode)?String(result.statusCode):t('probeWebFailed');
     const state=node('span',code,'probe-web-code');
     if (!Number.isInteger(result.statusCode)) state.title=t('httpNoResponse');
-    state.dataset.state=!Number.isInteger(result.statusCode)?'none':result.statusCode<300?'ok':result.statusCode<400?'redirect':'error';
+    const refused=certificateNote(result);
+    if (refused) where.append(node('small',refused,'probe-web-certificate'));
+    state.dataset.state=!Number.isInteger(result.statusCode)?'none':refused?'error':result.statusCode<300?'ok':result.statusCode<400?'redirect':'error';
     const bar=node('span',null,'probe-web-bar');
     bar.setAttribute('aria-hidden','true');
     let offset=0;
@@ -269,7 +277,8 @@ function edges(results) {
     cellBox.append(node_);
     if (source) cellBox.append(source);
     return [place(probe),cellBox,result.resolvedAddress || '—',
-      Number.isInteger(result.statusCode)?String(result.statusCode):t('httpNoResponse'),ms(webTotal(result))];
+      Number.isInteger(result.statusCode)?[result.statusCode,certificateNote(result)].filter(Boolean).join(' · '):t('httpNoResponse'),
+      ms(webTotal(result))];
   });
   return [heading,figure,table(['probeLocation','cdnEdge','probeAddress','cdnStatus','probeLatency'],body),
     node('p',t('cdnNote'),'tool-result-note')];

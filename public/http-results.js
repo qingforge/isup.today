@@ -1,6 +1,7 @@
 import {element as node} from './dom.js';
 import {formatTime,t} from './shell.js';
 import {httpTarget} from './http-target.js';
+import {certificateError,certificateReason} from './certificate.js';
 
 const phases=[['dns','DNS'],['tcp','TCP'],['tls','TLS'],['firstByte','httpFirstByte'],['download','httpDownload']];
 export const httpStepLimit=4;
@@ -133,7 +134,11 @@ export function httpResults(steps,reason) {
   const protocol=result.httpVersion;
   const alt=header(result,'alt-svc');
   const advertised=typeof alt==='string' && /(?:^|[, ]+)h3(?:-\w+)?=/.test(alt)?t('httpAdvertises3'):'';
-  title.append(node('h3',observed.url),node('span',status(result),'service-status '+(code>=200 && code<300?'operational':code>=400?'degraded':'unknown')));
+  // The probe goes on past a certificate that fails verification; a browser does not, so the status alone would mislead.
+  const refused=certificateError(result.tls);
+  title.append(node('h3',observed.url),node('span',status(result),'service-status '+
+    (refused?'unknown':code>=200 && code<300?'operational':code>=400?'degraded':'unknown')));
+  if (refused) title.append(node('span',t('certLabel',{reason:t(certificateReason(refused))}),'service-status degraded'));
   if (protocol || advertised) title.append(node('span',[protocol,advertised].filter(Boolean).join(' · '),'service-status unknown'));
   if (result.tls?.protocol) title.append(node('span',result.tls.protocol,'service-status unknown'));
   content.append(title);

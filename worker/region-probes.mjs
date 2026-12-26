@@ -1,12 +1,14 @@
 // Reachability from every region: Globalping probes in each of the site's regions, plus mainland China, request the
 // hosts in reachTargets (worker/index.mjs schedules it), and the results go to D1 (table region_probes).
 //
-// A probe counts a host as reachable when its HTTPS request finished with a status below 500; resets, timeouts and
-// TLS failures are the usual signs of an outage or of filtering on that network. A host is unreachable from a region
+// A probe counts a host as reachable when its HTTPS request finished with a status below 500 and a certificate that
+// verifies; resets, timeouts and TLS failures are the usual signs of an outage or of filtering on that network, and
+// another site's certificate is what a falsified DNS answer looks like. A host is unreachable from a region
 // when none of that region's probes reached it. Each measurement asks for two probes per region, 14 in all, so a run
 // over 11 hosts costs 154 Globalping credits: hourly within the 250 an anonymous caller gets per hour, every 30
 // minutes with OBSERVE_TOKEN. Subrequests: one D1 read, one POST per host, at most two polls per host, one batch.
 import {reachRegions,reachTargets} from '../public/service-catalog.js';
+import {certificateError} from '../public/certificate.js';
 
 const api = 'https://api.globalping.io/v1/measurements';
 const historyLength = 48;
@@ -39,11 +41,12 @@ export function probeRegion(probe = {}) {
 export function probeOutcome(entry) {
   const {probe = {},result = {}} = entry || {};
   const status = Number.isInteger(result.statusCode) ? result.statusCode : null;
-  const ok = result.status === 'finished' && status !== null && status < 500;
+  const certificate = certificateError(result.tls);
+  const ok = result.status === 'finished' && status !== null && status < 500 && !certificate;
   return {
     region:probeRegion(probe),city:text(probe.city,40),country:text(probe.country,2),network:text(probe.network,60),ok,status,
     ms:Number.isFinite(result.timings?.total) ? Math.round(result.timings.total) : null,
-    ...(ok ? {} : {error:text(result.rawOutput) || (result.status === 'failed' ? 'failed' : 'no answer')}),
+    ...(ok ? {} : {error:certificate || text(result.rawOutput) || (result.status === 'failed' ? 'failed' : 'no answer')}),
   };
 }
 

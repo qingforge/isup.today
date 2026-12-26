@@ -1,4 +1,4 @@
-const shellCache = 'isup-shell-7385b10c1162';
+const shellCache = 'isup-shell-f037494c4927';
 const statusCache = 'isup-public-status-v1';
 const statusPath = '/api/status';
 const shell = [
@@ -14,7 +14,7 @@ const shell = [
   '/incident-trends.js',
   '/provider-candidates.js', '/provider-votes.js',
   '/speed.js', '/speed-measure.js', '/device-info.js', '/probes.js', '/dns-compare.js', '/port-groups.js', '/scan-results.js',
-  '/incident-path.js', '/incident-tiers.js', '/status-tone.js', '/egress-pools.js', '/network-profile.js', '/network-verdict.js', '/toolbox.js', '/address-tools.js', '/cidr.js', '/bulk-ip.js', '/reach-tool.js', '/reach-check.js', '/dual-stack.js', '/site-view.js', '/service-regions.js', '/cloud-latency.js', '/cloud-endpoints.js', '/probe-results.js', '/http-results.js', '/http-target.js', '/query-target.js', '/registry-results.js', '/ip-ownership.js','/ip-facts.js', '/ip-address.js', '/ip-lists.js', '/egress-assessment.js', '/discovery.js', '/logos.js',
+  '/incident-path.js', '/incident-tiers.js', '/status-tone.js', '/egress-pools.js', '/network-profile.js', '/network-verdict.js', '/toolbox.js', '/address-tools.js', '/cidr.js', '/bulk-ip.js', '/reach-tool.js', '/reach-check.js', '/certificate.js', '/dual-stack.js', '/site-view.js', '/service-regions.js', '/cloud-latency.js', '/cloud-endpoints.js', '/probe-results.js', '/http-results.js', '/http-target.js', '/query-target.js', '/registry-results.js', '/ip-ownership.js','/ip-facts.js', '/ip-address.js', '/ip-lists.js', '/egress-assessment.js', '/discovery.js', '/logos.js',
   '/data/apple-relay.json', '/data/region-heuristics.json',
   '/media/app-192.png', '/media/app-512.png', '/media/activity.svg', '/media/alibaba.svg',
   '/media/aws.svg', '/media/azure.svg', '/media/claude.svg', '/media/cloud.svg',

@@ -1416,6 +1416,7 @@ main [id] { scroll-margin-top:112px; }
 .probe-web-rows { list-style:none; margin:0 0 10px; padding:0; }
 .probe-web-rows li { display:grid; grid-template-columns:minmax(120px,190px) 58px minmax(80px,1fr) 70px; align-items:center; gap:4px 12px; padding:7px 0; border-bottom:1px solid var(--line); font-size:var(--text-sm); }
 .probe-web-place small { display:block; color:var(--muted); font-size:var(--text-xs); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.probe-web-place .probe-web-certificate { color:var(--red); white-space:normal; }
 .probe-web-code { font:650 var(--text-sm) var(--mono); }
 .probe-web-code[data-state=ok] { color:var(--green); }
 .probe-web-code[data-state=redirect] { color:var(--accent); }

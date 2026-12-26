@@ -348,6 +348,38 @@ test('is it just me: when every probe answers and the browser does too, nothing 
   expect(created).toHaveLength(1);
 });
 
+test('an expired certificate is named as the site\'s fault, and never shown as a good answer', async ({page}) => {
+  await page.route('https://expired.example/', route => route.abort('failed'));
+  await page.route(/cloudflare-dns\.com/, route => route.fulfill({json: {Status: 0, Answer: [{name: 'expired.example.', type: 1, TTL: 60, data: '192.0.2.10'}]}}));
+  // Globalping goes on past a certificate it cannot verify, so the status alone looks fine.
+  const result = {status: 'finished', statusCode: 200, statusCodeName: 'OK', timings: {total: 80}, headers: {},
+    tls: {authorized: false, error: 'CERT_HAS_EXPIRED', expiresAt: '2015-04-12T23:59:59.000Z'}};
+  const created = await mockProbes(page, ({kind}) => ({type: 'http', target: 'expired.example', results: [
+    {probe: where('US', 'Ashburn', 'NA'), result}, ...(kind === 'http' ? [] : [{probe: where('DE', 'Frankfurt', 'EU'), result}])]}));
+  await page.goto('/tools/reach#target=https://expired.example/');
+  await page.click('#measureSubmit');
+  const summary = page.locator('.reach-summary');
+  await expect(summary.locator('p')).toHaveText([
+    '连到 expired.example 的探针（2 个中的 2 个）都不信任它的证书：已过期。浏览器通常也会拒绝打开这样的页面，所以问题出在网站。',
+    '这足以解释你的浏览器为什么没有收到应答；没有迹象表明是你的网络问题。']);
+  await expect(summary).toHaveAttribute('data-tone', 'bad');
+  await expect(page.locator('#measureStatus')).toContainText('查询完成');
+  await expect(page.locator('.reach-follow')).toHaveCount(0);
+  expect(created).toHaveLength(1);
+
+  await page.goto('/tools/ghttp#target=https://expired.example/');
+  await page.click('#measureSubmit');
+  await expect(page.locator('.probe-web-certificate')).toHaveText(['证书：已过期', '证书：已过期']);
+  await expect(page.locator('.probe-web-code').first()).toHaveAttribute('data-state', 'error');
+  await expect(page.locator('.probe-stats dd').first()).toHaveText('0 / 2');
+
+  await page.goto('/tools/http#target=https://expired.example/');
+  await page.click('#measureSubmit');
+  const badges = page.locator('.http-result-title .service-status');
+  await expect(badges.filter({hasText: '200 OK'})).toHaveClass(/unknown/);
+  await expect(badges.filter({hasText: '证书：已过期'})).toHaveClass(/degraded/);
+});
+
 test('a pasted URL is looked up by its host, and an unusable target says why on the page', async ({page}) => {
   const asked = [];
   await page.route(/cloudflare-dns\.com/, route => {

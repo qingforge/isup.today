@@ -74,6 +74,10 @@ test('probes are placed in the site regions, with mainland China on its own', ()
   assert.equal(probeRegion({}), null);
   const outcome = probeOutcome(answer('eu', {status: 'finished', statusCode: 502}));
   assert.deepEqual([outcome.region, outcome.ok, outcome.status], ['eu', false, 502]);
+  // An answer behind a certificate that fails verification reaches no browser or package manager.
+  const refused = probeOutcome(answer('cn', {...ok, tls: {authorized: false, error: 'ERR_TLS_CERT_ALTNAME_INVALID'}}));
+  assert.deepEqual([refused.ok, refused.status, refused.error], [false, 200, 'ERR_TLS_CERT_ALTNAME_INVALID']);
+  assert.equal(probeOutcome(answer('cn', {...ok, tls: {authorized: true}})).ok, true);
 });
 
 test('a run measures every host in every region and summarises each region', async () => {
