@@ -35,6 +35,96 @@ test('a DNS link runs the lookup in the browser', async ({page}) => {
   await expect(page.locator('#measureResult ul')).not.toContainText('c2lnbmF0dXJl');
 });
 
+test('a DNS lookup of an address asks for its PTR record', async ({page}) => {
+  const asked = [];
+  const names = {'1.1.1.1.in-addr.arpa': 'one.one.one.one.',
+    '1.1.1.1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.7.4.0.0.7.4.6.0.6.2.ip6.arpa': 'six.one.one.one.'};
+  await page.route(/cloudflare-dns\.com/, route => {
+    const query = new URL(route.request().url()).searchParams;
+    asked.push(query.get('type') + ' ' + query.get('name'));
+    const name = names[query.get('name')];
+    route.fulfill({json: name ? {Status: 0, Answer: [{name: query.get('name'), type: 12, TTL: 300, data: name}]} : {Status: 3}});
+  });
+  const result = page.locator('#measureResult');
+  await page.goto('/#tools/dns?target=1.1.1.1');
+  await expect(result).toContainText('one.one.one.one.');
+  await expect(result).toContainText('1.1.1.1.in-addr.arpa');
+  await page.fill('#toolTarget', '2606:4700:4700::1111');
+  await page.click('#measureSubmit');
+  await expect(result).toContainText('six.one.one.one.');
+  await page.fill('#toolTarget', '9.9.9.7');
+  await page.click('#measureSubmit');
+  await expect(result).toContainText('没有 PTR 记录');
+  expect(asked).toEqual([...Object.keys(names), '7.9.9.9.in-addr.arpa'].map(name => 'PTR ' + name));
+  // A public resolver cannot know a private address, so it is not asked.
+  await page.fill('#toolTarget', '192.168.1.1');
+  await page.click('#measureSubmit');
+  await expect(page.locator('#measureStatus')).toContainText('内网或保留地址');
+  expect(asked.length).toBe(3);
+});
+
+test('WHOIS shows the registered domain for a name below it, and where to look for a registry without RDAP', async ({page}) => {
+  const answers = {
+    'www.github.com': {status: 200, json: {asked: 'www.github.com', source: 'https://rdap.verisign.com', target: 'https://rdap.verisign.com/com/v1/domain/github.com',
+      record: {objectClassName: 'domain', ldhName: 'GITHUB.COM', status: ['active'], nameservers: [{ldhName: 'DNS1.P08.NSONE.NET.'}]}}},
+    'www.web.de': {status: 404, json: {error: 'registryNotFound', parent: 'web.de'}},
+    'example.jp': {status: 404, json: {error: 'registryUnsupported'}},
+  };
+  await page.route('**/api/tools/rdap?*', route => route.fulfill(answers[new URL(route.request().url()).searchParams.get('target')]));
+  const status = page.locator('#measureStatus'), result = page.locator('#measureResult');
+  await page.goto('/#tools/whois?target=www.github.com');
+  await expect(result.locator('h3')).toHaveText('github.com');
+  await expect(result).toContainText('注册局没有 www.github.com 的单独记录');
+  await expect(page.locator('#toolShare')).toBeVisible();
+  await expect(result.locator('.registry-rows')).toContainText('dns1.p08.nsone.net');
+  await expect(result.locator('.registry-rows')).not.toContainText('nsone.net.');
+  await expect(result.locator('.registry-rows > div').first()).toContainText('注册局未提供');
+  await page.fill('#toolTarget', 'www.web.de');
+  await page.click('#measureSubmit');
+  await expect(status).toContainText('登记来源未返回此域名');
+  await expect(result.locator('a')).toHaveAttribute('href', '/tools/whois#target=web.de');
+  // Without a source the page does not say that the domain is free, and there is no result to share.
+  await page.fill('#toolTarget', 'example.jp');
+  await page.click('#measureSubmit');
+  await expect(status).toContainText('.jp 的注册局没有提供');
+  await expect(result.locator('a').first()).toHaveAttribute('href', 'https://www.iana.org/domains/root/db/jp.html');
+  await expect(result.locator('a').last()).toHaveAttribute('href', '/tools/dns#target=example.jp');
+  await expect(page.locator('#toolShare')).toBeHidden();
+});
+
+test('ASN distribution places a selection of the prefixes itself when RIPEstat cannot', async ({page}) => {
+  let resolution;
+  const batches = [];
+  const prefixes = (count, name) => Array.from({length: count}, (_, i) => name(i));
+  await page.route('**/api/asn/*', route => route.fulfill({status: 404, json: {}}));
+  await page.route(/stat\.ripe\.net\/data\/as-overview\//, route => route.fulfill({json: {status: 'ok', data: {holder: 'BIG-NET'}}}));
+  await page.route(/stat\.ripe\.net\/data\/maxmind-geo-lite-announced-by-as\//, route => {
+    resolution = new URL(route.request().url()).searchParams.get('resolution');
+    route.fulfill({status: 500, json: {status: 'error'}});
+  });
+  await page.route(/stat\.ripe\.net\/data\/ris-prefixes\//, route => route.fulfill({json: {status: 'ok', data: {prefixes: {
+    v4: {originating: prefixes(180, i => `8.${i}.0.0/16`)}, v6: {originating: prefixes(20, i => `2606:${(i + 16).toString(16)}::/32`)}}}}}));
+  await page.route('**/api/ip/bulk', route => {
+    const {ips} = route.request().postDataJSON();
+    batches.push(ips);
+    const place = ip => ip.includes(':') ? {level: 'country', cc: 'US', city: null, lat: null, lon: null} : Number(ip.split('.')[1]) < 120
+      ? {level: 'anycast', anycast: true} : {level: 'city', cc: 'DE', city: 'Falkenstein', lat: 50.48, lon: 12.37};
+    route.fulfill({json: {build: {version: 'v1'}, results: Object.fromEntries(ips.map(ip => [ip, {ip, geo: place(ip)}]))}});
+  });
+  await page.goto('/#tools/asn?target=AS64500');
+  const result = page.locator('#measureResult');
+  await expect(result).toContainText('200 个前缀中均匀选取并定位了 50 个', {timeout: 15000});
+  // 180 of the 200 are IPv4 and two thirds of those anycast: an even selection keeps the proportions.
+  await expect(result).toContainText('30 个是 Anycast');
+  await expect(result).toContainText('5 个只能确定国家或地区');
+  await expect(result.locator('.asn-city-list li')).toHaveText([/没有单一位置.*30 个前缀/, /Falkenstein.*15 个前缀/]);
+  await expect(result.locator('circle.asn-bubble')).toHaveCount(1);
+  await expect(result.locator('.probe-stats')).toContainText('180');
+  expect(resolution).toBe('city');
+  expect(batches.flat().length).toBe(50);
+  expect(batches.every(ips => ips.length <= 10)).toBe(true);
+});
+
 test('an ASN lookup keeps the known facts and says the city view failed', async ({page}) => {
   await page.route('**/api/asn/13335', route => route.fulfill({json: {asn: 13335, name: 'CLOUDFLARENET', prefixes: {v4: 2735, v6: 3000}, upstreams: []}}));
   await page.route(/stat\.ripe\.net/, async route => { await new Promise(resolve => setTimeout(resolve, 1500)); await route.fulfill({status: 500, json: {}}); });

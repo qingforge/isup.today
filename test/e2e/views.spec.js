@@ -278,15 +278,23 @@ test('ASN distribution maps an operator\'s announced prefixes by place', async (
     {resource: '104.16.0.0/13', locations: [{country: 'US', city: 'San Francisco', latitude: 37.77, longitude: -122.4, covered_percentage: 80},
       {country: 'DE', city: 'Frankfurt', latitude: 50.1, longitude: 8.7, covered_percentage: 20}]},
     {resource: '2606:4700::/32', locations: [{country: 'US', city: 'San Francisco', latitude: 37.77, longitude: -122.4, covered_percentage: 100}]},
+    // One city, two coordinates; and a second city of the same name.
+    {resource: '5.101.96.0/20', locations: [{country: 'US', city: 'Portland', latitude: 45.52, longitude: -122.68, covered_percentage: 50},
+      {country: 'US', city: 'Portland', latitude: 45.48, longitude: -122.61, covered_percentage: 25},
+      {country: 'US', city: 'Portland', latitude: 43.66, longitude: -70.26, covered_percentage: 25}]},
     // GeoLite leaves some prefixes unplaced.
     {resource: '1.0.0.0/24', locations: [{country: '?', city: '', latitude: 0, longitude: 0, covered_percentage: 0.02}]}]}}}));
   await page.route(/stat\.ripe\.net\/data\/as-overview/, route => route.fulfill({json: {status: 'ok', data: {holder: 'CLOUDFLARENET - Cloudflare, Inc.'}}}));
   await page.goto('/#tools/asn?target=13335');
   const map = page.locator('.asn-map');
   await expect(map).toBeVisible({timeout: 15000});
-  await expect(map.locator('circle.asn-bubble')).toHaveCount(2);
+  await expect(map.locator('circle.asn-bubble')).toHaveCount(4);
   await expect(page.locator('.tool-workbench')).toContainText('CLOUDFLARENET');
   await expect(page.locator('.asn-city-list li').first()).toContainText('San Francisco');
+  const portland = page.locator('.asn-city-list li', {hasText: 'Portland'});
+  await expect(portland).toHaveCount(2);
+  await expect(portland.first()).toContainText('1 个前缀');
+  await expect(portland.first().locator('code')).toHaveText('5.101.96.0/20');
 });
 
 test('DNS lookup draws the CNAME chain to the addresses', async ({page}) => {

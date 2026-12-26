@@ -2,9 +2,25 @@ import {address,ipBits,ipFromBits} from '../public/ip-address.js';
 import bootstrap from './rdap-dns.json' with {type:'json'};
 import {fromCache,toCache} from './edge-cache.mjs';
 
-const dnsServices = new Map(bootstrap.services.flatMap(([suffixes,urls])=>suffixes.map(suffix=>[suffix.toLowerCase(),
-  urls.filter(url=>url.startsWith('https://')).map(url=>url.endsWith('/')?url:url+'/'),
-])));
+// Registries that answer RDAP although IANA's list does not name them. Each was asked in December 2026: a registered name
+// came back as its own record, an unregistered one as 404 (.bw: as an empty record). IANA's entry wins once there is one.
+const unlisted = [
+  ['https://rdap.identitydigital.services/rdap/','ac ag bz gi io lc me mn sh vc'],
+  ...['com','edu','gov','mil','net','nom','org'].map(label=>['https://rdap.registry.co/'+label+'.co/',label+'.co']),
+  ['https://rdap.registry.co/co/','co'],['https://rdap.denic.de/','de'],['https://rdap.rnids.rs/','rs xn--90a3ac'],
+  ['https://rdap.mynic.my/rdap/','my'],['https://rdap.nic.ve/rdap/','ve'],['https://rdap.nic.net.bw/','bw'],
+  ['https://rdap.registry.qa/','qa'],['https://rdap.coccaregistry.org/','tl'],['https://rdap.dnrs.vu/','vu'],
+  ['https://rdap.website.ws/','ws'],
+  ...'af aw ch ci ga ki kn kz li mr mz sb so sy td us'.split(' ').map(suffix=>['https://rdap.nic.'+suffix+'/',suffix]),
+].map(([url,suffixes])=>[suffixes.split(' '),[url]]);
+const dnsServices = new Map([...unlisted,...bootstrap.services].flatMap(([suffixes,urls])=>{
+  const base=urls.find(url=>url.startsWith('https://'));
+  return base?suffixes.map(suffix=>[suffix.toLowerCase(),base.endsWith('/')?base:base+'/']):[];
+}));
+// Second-level labels that country registries keep for themselves (co.uk, com.au): an unregistered name below one is not
+// a part of it. The same label can be an ordinary domain elsewhere (web.de), so the page offers it as a link instead.
+const registryLabels = new Set(('ac asso biz co com coop edu firm go gob gouv gov id info int ltd me med mil mobi name ne net nhs '+
+  'nom or org plc police pro sch web').split(' '));
 const MAX_AS = 4294967295;
 const object = value=>value && typeof value==='object';
 const list = value=>Array.isArray(value)?value:[];
@@ -36,43 +52,49 @@ function domainName(input) {
   } catch { /* Unparseable domain. */ }
   return '';
 }
-function failure(status,error) { return Response.json({error},{status}); }
+function failure(status,error,more) { return Response.json({error,...more},{status}); }
 
+// The registry's record for a domain or, when only a domain above it is registered (www.github.com), the record of that
+// one, with `asked` naming the domain that has none. One request a name, at most three: the domain itself, then the two
+// names just above the suffix, longest first.
 async function registryRecord(domain,signal) {
   const parts=domain.split('.');
-  let bases;
-  for (let index=0;index<parts.length && !bases?.length;index++) bases=dnsServices.get(parts.slice(index).join('.'));
-  if (!bases?.length) return {error:'registryUnsupported',status:404};
-  const approved=bases.map(base=>new URL('domain/'+domain,base).href);
-  const headers={Accept:'application/rdap+json, application/json'};
-  let target=approved[0];
-  try {
-    const guide=await fetch('https://rdap.org/domain/'+domain,{headers,redirect:'manual',signal:AbortSignal.any([signal,AbortSignal.timeout(3200)])});
-    const location=guide.headers.get('Location');
-    await guide.body?.cancel();
-    if (guide.status>=300 && guide.status<400 && approved.includes(location)) target=location;
-  } catch { /* Fall back to the IANA-listed registry. */ }
-  for (const candidate of new Set([target,...approved])) {
+  const suffixAt=parts.findIndex((_,index)=>index && dnsServices.has(parts.slice(index).join('.')));
+  if (suffixAt<0) return {error:'registryUnsupported',status:404};
+  const suffix=parts.slice(suffixAt);
+  const base=dnsServices.get(suffix.join('.'));
+  const shared=suffixAt>1 && suffix.length===1 && suffix[0].length===2 && registryLabels.has(parts[suffixAt-1]);
+  const starts=[...new Set([0,suffixAt-2,...(shared?[]:[suffixAt-1])])].filter(index=>index>=0);
+  let missing=false;
+  for (const start of starts) {
+    const name=parts.slice(start).join('.');
+    const target=new URL('domain/'+name,base).href;
+    let record;
     try {
-      const response=await fetch(candidate,{headers,redirect:'manual',signal:AbortSignal.any([signal,AbortSignal.timeout(8000)])});
-      if (response.status===404 || response.status===429) {
-        await response.body?.cancel();
-        return response.status===404?{error:'registryNotFound',status:404}:{error:'registryLimit',status:429};
-      }
-      if (!response.ok || Number(response.headers.get('Content-Length'))>262144) {
-        await response.body?.cancel();
-        continue;
-      }
+      const response=await fetch(target,{headers:{Accept:'application/rdap+json, application/json'},redirect:'manual',
+        signal:AbortSignal.any([signal,AbortSignal.timeout(8000)])});
+      const readable=response.ok && !(Number(response.headers.get('Content-Length'))>262144);
+      if (!readable) await response.body?.cancel();
+      if (response.status===429) return {error:'registryLimit',status:429};
+      // Some registries refuse a name below the registered one as malformed (400) instead of saying that it is missing.
+      missing=response.status===404;
+      if (missing || response.status===400) continue;
+      if (!readable) break;
       const raw=await response.text();
-      const record=raw.length<=262144?JSON.parse(raw):null;
-      if (object(record) && record.objectClassName==='domain' && domainName(String(record.ldhName || ''))===domain) {
-        return {record,source:new URL(candidate).origin,target:candidate};
-      }
+      record=raw.length<=262144?JSON.parse(raw):null;
     } catch {
-      if (signal.aborted) break;
+      missing=false;
+      break;
     }
+    const found=object(record) && record.objectClassName==='domain' ? domainName(String(record.ldhName || '')) : '';
+    // registro.br answers for the registered domain right away.
+    if (found!==name && !(found && name.endsWith('.'+found) && found.split('.').length>suffix.length)) break;
+    // A name nobody may register can come back as a shell of a record (.bw): nothing is registered there.
+    missing=![record.status,record.entities,record.nameservers,record.events].some(value=>list(value).length);
+    if (!missing) return {record,source:new URL(base).origin,target,...(found===domain?{}:{asked:domain})};
   }
-  return {error:'registryUnavailable',status:502};
+  if (!missing) return {error:'registryUnavailable',status:502};
+  return {error:'registryNotFound',status:404,more:shared?{parent:parts.slice(suffixAt-1).join('.')}:undefined};
 }
 async function ripe(endpoint,params,signal) {
   const url='https://stat.ripe.net/data/'+endpoint+'/data.json?'+new URLSearchParams(params);
@@ -277,7 +299,7 @@ export async function registryQuery(request,kind) {
           return record;
         });
       } catch (error) {
-        if (error.registry) return failure(error.registry.status,error.registry.error);
+        if (error.registry) return failure(error.registry.status,error.registry.error,error.registry.more);
         throw error;
       }
       return Response.json(result,{headers:{'Cache-Control':'public, max-age=300','X-Content-Type-Options':'nosniff'}});

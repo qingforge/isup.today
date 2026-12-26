@@ -1,6 +1,6 @@
 import {route,viewHref} from './routes.js';
 import {navigate,onRoute,setAddress} from './navigation.js';
-import {address,publicAddress} from './ip-address.js';
+import {address,ptrName,publicAddress} from './ip-address.js';
 import {formatTime,t} from './shell.js';
 import {asnDistributionResult,asnTarget,lookupAsnDistribution,lookupRegistry,registryResult} from './registry-results.js';
 import {probeReplied,probeResults} from './probe-results.js';
@@ -167,7 +167,7 @@ function selectTool() {
   $('probeSourceHelp').textContent=t($('probeSourceHelp').dataset.copy);
   $('toolPort').disabled = $('portOption').hidden = mode !== 'port';
   $('toolTarget').maxLength=webModes.has(mode)?1024:254;
-  $('toolTarget').placeholder=webModes.has(mode)?'https://isup.today/':mode==='bgp'?'1.1.1.1 / 1.1.1.0/24 / AS13335':mode==='asn'?'AS13335':'isup.today';
+  $('toolTarget').placeholder=webModes.has(mode)?'https://isup.today/':mode==='bgp'?'1.1.1.1 / 1.1.1.0/24 / AS13335':mode==='asn'?'AS14061':mode==='dns'?'isup.today / 1.1.1.1':'isup.today';
   if (mode==='port') $('toolPort').value=params.get('port') || '443';
   for (const link of document.querySelectorAll('.tool-menu a')) {
     if (link.getAttribute('href') === viewHref('tools/'+mode)) link.setAttribute('aria-current', 'page');
@@ -235,13 +235,16 @@ function dnsChain(name,queries,selection) {
   return section;
 }
 async function lookupDns(name,signal,report) {
-  const selection=$('recordType').value;
+  // An address has its records under its reverse name; the one asked for without choosing a type is its PTR record.
+  const ip=address(name);
+  const asked=ip?ptrName(ip):name;
+  const selection=ip && $('recordType').value==='common'?'PTR':$('recordType').value;
   const types=selection==='common'?commonRecords:[selection];
   const start=performance.now();
   const queries=await Promise.all(types.map(async type=>{
     const started=performance.now();
     try {
-      const query=new URLSearchParams({name,type,do:'true'});
+      const query=new URLSearchParams({name:asked,type,do:'true'});
       const response=await fetch('https://cloudflare-dns.com/dns-query?'+query,{
         signal,credentials:'omit',referrerPolicy:'no-referrer',headers:{Accept:'application/dns-json'},
       });
@@ -282,7 +285,8 @@ async function lookupDns(name,signal,report) {
         list.append(row);
       }
       box.append(list);
-    } else if (data?.Status===0) box.append(cell('p',t('dnsLookupEmpty')));
+    } else if (ip && type==='PTR' && [0,3].includes(data?.Status)) box.append(cell('p',t('dnsNoPtr')));
+    else if (data?.Status===0) box.append(cell('p',t('dnsLookupEmpty')));
     grid.append(box);
   }
   const raw=document.createElement('details');
@@ -290,7 +294,9 @@ async function lookupDns(name,signal,report) {
   raw.append(cell('summary',t('dnsLookupRaw')),cell('pre',JSON.stringify(Object.fromEntries(queries.map(({type,data,failure})=>
     [type,data ?? {error:failure}])),null,2)));
   report.metrics.elapsed=Math.round(performance.now()-start);
-  return [name+' · '+t('probeElapsed',{n:(report.metrics.elapsed/1000).toFixed(1)}),dnsChain(name,queries,selection),grid,raw].filter(Boolean);
+  const reverse=ip && cell('p',t('dnsReverseName',{name:asked}));
+  if (reverse) reverse.className='tool-result-note';
+  return [name+' · '+t('probeElapsed',{n:(report.metrics.elapsed/1000).toFixed(1)}),reverse,dnsChain(asked,queries,selection),grid,raw].filter(Boolean);
 }
 async function probeRequest(url,signal,options) {
   const response=await fetch(url,{signal,...options});
@@ -493,15 +499,16 @@ async function submitMeasure(event,fromLink=false) {
       return;
     }
   }
-  const privateTarget=privateTargetMessage(raw);
-  if (privateTarget && (remote || mode==='bgp')) {
+  const ip=mode==='dns' && address(raw.replace(/^\[|\]$/g,''));
+  const privateTarget=ip?!publicAddress(ip) && t('dnsPrivateAddress',{host:ip}):(remote || mode==='bgp') && privateTargetMessage(raw);
+  if (privateTarget) {
     field.setCustomValidity(privateTarget);
     field.reportValidity();
     $('measureStatus').textContent=raw+' · '+privateTarget;
     return;
   }
   const target = webModes.has(mode) ? httpTarget(raw)?.href : mode==='bgp' ? raw : mode==='asn' ? asnTarget(raw) :
-    normalizedTarget(raw,['dns','gdns'].includes(mode));
+    ip || normalizedTarget(raw,['dns','gdns'].includes(mode));
   const params=new URLSearchParams({target:target || ''});
   if ((registry || remote || mode==='dns' || mode==='asn') && target && !fromLink) {
     if (remote && mode!=='scan' && mode!=='reach' && $('probeRegion').value) params.set('scope',$('probeRegion').value);
@@ -578,6 +585,7 @@ async function submitMeasure(event,fromLink=false) {
       // A partial result stays; its note that the rest is on the way becomes one that the rest is missing.
       for (const note of $('measureResult').querySelectorAll('[data-pending]')) note.textContent=t(note.dataset.pending);
       $('measureStatus').textContent = target + ' · ' + (userCancelled ? t('probeCancelled') : controller.signal.aborted ? t('registryTimeout') : error.message);
+      if (error.elsewhere) $('measureResult').replaceChildren(error.elsewhere);
     }
   } finally {
     clearTimeout(timer);

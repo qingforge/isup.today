@@ -617,6 +617,8 @@ kbd { background:var(--soft); border-radius:4px; color:var(--muted); padding:0 4
 .registry-rows > div { display:grid; grid-template-columns:minmax(76px,1fr) minmax(0,4fr); gap:10px; padding:5px 0; }
 .registry-rows dt,.tool-workbench p.tool-result-note { color:var(--muted); font-size:var(--text-sm); }
 .registry-rows dd { margin:0; white-space:pre-line; overflow-wrap:anywhere; }
+.registry-links { display:flex; flex-wrap:wrap; gap:6px 16px; }
+.tool-result-note { overflow-wrap:anywhere; }
 .registry-details { margin:9px 0; }
 .registry-details pre { max-height:25rem; overflow:auto; border-radius:8px; background:var(--soft); padding:12px; overflow-wrap:anywhere; }
 #ipLookup { display:flex; align-items:center; gap:8px; padding:6px; background:var(--soft); border:1px solid var(--line); border-radius:13px; }
