@@ -184,7 +184,10 @@ async function refreshIncidentArchive() {
     showIncidents();
     showCloudTrend();
   } catch { /* Current public feeds remain usable. */ }
-  finally { archiveRequest=false; }
+  finally {
+    archiveRequest=false;
+    requestAnimationFrame(releaseIncident);
+  }
 }
 function showCloudTrend() {
   const entries=eventEntries();
@@ -454,8 +457,6 @@ function showIncidents() {
     (action?card?.querySelector('[data-action="'+action+'"]'):card?.querySelector('summary'))?.focus({preventScroll:true});
   }
   if (reveal) {
-    // The official lists and the archive arrive in either order, and the later one can move the incident to another
-    // group. So the list keeps ending at the incident whenever it is drawn again, until the reader does something.
     requestAnimationFrame(()=>{
       if (pendingIncident!==reveal) return;
       const summary=[...list.querySelectorAll('details')].find(item=>item.dataset.event===reveal.id)?.querySelector('summary');
@@ -469,8 +470,15 @@ function showIncidents() {
         summary.focus({preventScroll:true});
       }
       summary.scrollIntoView({block:'start'});
+      releaseIncident();
     });
   }
+}
+// The official lists and the archive arrive in either order, and the later one can move the incident a link names to
+// another group. So the page returns to it each time the list is drawn, until both are in (or given up on) or the reader
+// does something.
+function releaseIncident() {
+  if (pendingIncident?.shown && !loading && !archiveRequest) pendingIncident=null;
 }
 for (const type of ['wheel','touchstart','pointerdown','keydown']) {
   window.addEventListener(type,()=>{ if (pendingIncident?.shown) pendingIncident=null; },{passive:true});

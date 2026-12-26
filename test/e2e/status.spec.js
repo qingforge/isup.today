@@ -57,25 +57,45 @@ test('the incident search reads the notices, not only their titles', async ({pag
   await expect(page.locator('#incidentsList .incident-card-excerpt')).toContainText('Bahrain');
 });
 
-test('a link to an incident stays at it when the official list arrives after the archive, until the reader scrolls', async ({page}) => {
+test.describe('a link to an incident whose official list arrives after the archive', () => {
   // The archive has this one far down among November's incidents; the official list moves it up to the ongoing ones.
-  const card = page.locator('.incident-item[data-event-id="cloudflare:0ocqieaifg7h"]');
-  const top = () => card.evaluate(element => Math.round(element.getBoundingClientRect().top));
-  await mockApis(page, {'/api/status': {delay: 1500}});
-  await page.goto('/incidents/cloudflare/0ocqieaifg7h');
-  await expect(card.locator('details')).toHaveAttribute('open', '');
-  await expect(card).not.toHaveAttribute('data-chronic', 'true');
-  await expect(card).toHaveAttribute('data-chronic', 'true');
-  await expect.poll(top).toBeLessThan(200);
-  expect(await top()).toBeGreaterThan(0);
-  // Once the reader has moved on, a list drawn again leaves the page where it is.
-  await card.locator('summary').hover();
-  await page.mouse.wheel(0, 600);
-  await expect.poll(top).toBeLessThan(0);
-  const [position, left] = [await page.evaluate(() => scrollY), await top()];
-  await page.evaluate(() => document.dispatchEvent(new Event('isup-settings')));
-  await page.waitForTimeout(300);
-  expect([await page.evaluate(() => scrollY), await top()]).toEqual([position, left]);
+  const open = async page => {
+    await mockApis(page, {'/api/status': {delay: 2500}});
+    await page.goto('/incidents/cloudflare/0ocqieaifg7h');
+    const card = page.locator('.incident-item[data-event-id="cloudflare:0ocqieaifg7h"]');
+    await expect(card.locator('details')).toHaveAttribute('open', '');
+    await expect(card).not.toHaveAttribute('data-chronic', 'true');
+    return {card, top: () => card.evaluate(element => Math.round(element.getBoundingClientRect().top))};
+  };
+
+  test('stays at the incident, and leaves the page alone once both are in', async ({page}) => {
+    const {card, top} = await open(page);
+    await expect(card).toHaveAttribute('data-chronic', 'true');
+    await expect.poll(top).toBeLessThan(200);
+    expect(await top()).toBeGreaterThan(0);
+    // A scrollbar, or a tap on the phone's status bar, scrolls without an event that says it was the reader.
+    await page.evaluate(() => window.scrollBy(0, 600));
+    const position = await page.evaluate(() => scrollY);
+    const before = await card.elementHandle();
+    await page.evaluate(() => {
+      document.documentElement.lang = 'en';
+      document.dispatchEvent(new Event('isup-settings'));
+    });
+    await expect.poll(() => before.evaluate(element => element.isConnected)).toBe(false);
+    await page.waitForTimeout(200);
+    expect(await page.evaluate(() => scrollY)).toBe(position);
+  });
+
+  test('does not pull back a reader who has scrolled on meanwhile', async ({page}) => {
+    const {card, top} = await open(page);
+    await expect.poll(top).toBeLessThan(200);
+    await card.locator('summary').hover();
+    await page.mouse.wheel(0, 600);
+    await expect.poll(top).toBeLessThan(0);
+    await expect(card).toHaveAttribute('data-chronic', 'true');
+    await page.waitForTimeout(200);
+    expect(await top()).toBeLessThan(0);
+  });
 });
 
 test('long-running incidents are reported separately from acute outages', async ({page}) => {
