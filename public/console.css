@@ -446,6 +446,8 @@ kbd { background:var(--soft); border-radius:4px; color:var(--muted); padding:0 4
 }
 .maint-source { display:flex; flex-wrap:wrap; gap:7px 10px; font-size:var(--text-sm); color:var(--muted); margin:0 0 12px; }
 .maint-source [data-source=stale],.maint-stale { color:var(--amber); }
+.maint-coverage { margin:-4px 0 12px; color:var(--muted); font-size:var(--text-sm); }
+.maint-coverage:empty { display:none; }
 .maint-calendar { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:8px; }
 .maint-day { min-height:190px; padding:10px; border-radius:16px; }
 .maint-day[data-today], .maint-day:has([aria-current]) { border-color:color-mix(in srgb,var(--accent) 55%,var(--line)); }
@@ -465,6 +467,8 @@ kbd { background:var(--soft); border-radius:4px; color:var(--muted); padding:0 4
 .maint-row details summary { color:var(--accent); cursor:pointer; }
 .maint-row details p { white-space:pre-line; }
 .maint-relative { white-space:nowrap; }
+.maint-later { border-top:1px solid var(--line); }
+.maint-later > summary { padding:12px 0; color:var(--accent); font-size:var(--text-md); font-weight:600; cursor:pointer; }
 .maintenance-region { margin-top:14px; padding-top:10px; border-top:1px solid var(--line); }
 #cloudMaintenance h2 { margin:0; }
 @media (max-width:1080px) { .maint-calendar { grid-template-columns:repeat(4,minmax(0,1fr)); } }

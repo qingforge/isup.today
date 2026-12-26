@@ -3,9 +3,8 @@ import {route,viewHref} from './routes.js';
 import {onRoute} from './navigation.js';
 import {regionalEvent,regionIds} from './region-history.js';
 import {t,formatTime,timeZonePreference} from './shell.js';
-import {cloudName,regionName,subRegionParent} from './registry.js';
-// Providers that publish maintenance windows (worker/maintenance.mjs).
-const maintenanceProviders=new Set(['cloudflare','alibaba']);
+import {cloudIds,cloudName,regionName,subRegionParent} from './registry.js';
+import {joinNames} from './labels.js';
 
 const dayMs = 86400000;
 const regions = {na:'northAmerica',sa:'southAmerica',eu:'europe',mea:'mea',asia:'asia',oc:'oceania',global:'worldwide',unspecified:'noLocation'};
@@ -13,7 +12,6 @@ let sources=new Map();
 let focusRequested;
 let request;
 let lastRequest = 0;
-
 
 function daysFrom(now) {
   const timeZone = timeZonePreference();
@@ -41,7 +39,11 @@ const knownRegion = region=>regionIds.includes(region) || Boolean(subRegionParen
 function matchingRegion(event,region) {
   return !knownRegion(region) || regionalEvent(event,region);
 }
+// A notice can name dozens of places; past eight its row counts the rest, and the whole list is inside the notice.
+const placeLimit=8;
+const manyPlaces=event=>!event.global && event.locations.length>placeLimit;
 function scope(event) {
+  if (manyPlaces(event)) return [...event.locations.slice(0,placeLimit-2),'+'+(event.locations.length-placeLimit+2)].join(' · ');
   return event.global ? t('worldwide') : event.locations.join(' · ') ||
     event.regions.map(region=>t(regions[region])).join(' · ') || t('noLocation');
 }
@@ -144,11 +146,14 @@ function fullRow(event,now) {
   official.target = '_blank';
   official.rel = 'noopener noreferrer';
   content.append(meta,title,time);
-  if (event.summary) {
+  const notice = [event.summary,manyPlaces(event) && event.locations.join(' · ')].filter(Boolean).map(text=>{
+    const paragraph = node('p',text);
+    paragraph.lang = 'en';
+    return paragraph;
+  });
+  if (notice.length) {
     const details = node('details');
-    const impact = node('p',event.summary);
-    impact.lang = 'en';
-    details.append(node('summary',t('maintImpact')),impact,official);
+    details.append(node('summary',t('maintImpact')),...notice,official);
     content.append(details);
   } else content.append(official);
   item.append(content,node('small',eventStatus(event,now),'maint-relative'));
@@ -184,6 +189,12 @@ function sourceBadges() {
     return label;
   }));
 }
+// What the page cannot show: the cloud providers whose maintenance this site does not read (worker/maintenance.mjs).
+function coverage() {
+  const missing=cloudIds.filter(id=>!sources.has(id)).map(vendorName);
+  $('maintCoverage').textContent=sources.size && missing.length ?
+    t('maintCoverage',{n:sources.size,total:cloudIds.length,list:joinNames(missing)}) : '';
+}
 function render() {
   const now = Date.now();
   const calendar = daysFrom(now);
@@ -192,9 +203,10 @@ function render() {
   const day = params.get('day');
   const selectedDay = calendar.days.some(entry=>entry.id===day)?day:null;
   const events=[...sources.values()].flatMap(source=>source.events.map(event=>({...event,availability:source.availability,provider:source.id})));
+  // Every window still to come or under way; the ones that start after the calendar's seven days cover none of them.
   const upcoming=events.filter(event=>event.status==='in_progress' || event.status==='verifying' || Date.parse(event.scheduledUntil)>now)
     .sort((a,b)=>a.scheduledFor.localeCompare(b.scheduledFor))
-    .map(event=>({event,days:coveredDates(event,calendar)})).filter(entry=>entry.days.length);
+    .map(event=>({event,days:coveredDates(event,calendar)}));
   const planned=upcoming.filter(({event})=>event.status==='scheduled' && Date.parse(event.scheduledFor)>now);
   const matching = upcoming.filter(({event})=>matchingRegion(event,region));
   $('regionMaintenance').hidden = page!=='region' || !knownRegion(region);
@@ -206,11 +218,14 @@ function render() {
   }
   if (page !== 'maint') return;
   sourceBadges();
+  coverage();
+  const soon=matching.filter(item=>item.days.length);
+  const later=selectedDay?[]:matching.filter(item=>!item.days.length);
   const calendarGrid=$('maintCalendar');
   const calendarFocus=calendarGrid.contains(document.activeElement)?document.activeElement.getAttribute('href'):null;
-  longWindows('maintLongWindows',matching.filter(longWindow),region);
+  longWindows('maintLongWindows',soon.filter(longWindow),region);
   calendarGrid.replaceChildren(...calendar.days.map(entry=>calendarTile(
-    entry,matching.filter(item=>!longWindow(item) && item.days.includes(entry.id)),selectedDay,calendar,region)));
+    entry,soon.filter(item=>!longWindow(item) && item.days.includes(entry.id)),selectedDay,calendar,region)));
   if (calendarFocus) [...calendarGrid.querySelectorAll('a')].find(link=>link.getAttribute('href')===calendarFocus)?.focus({preventScroll:true});
   const selected = calendar.days.find(entry=>entry.id===selectedDay);
   const filters = [subRegionParent(region)?regionName(region,document.documentElement.lang):Object.hasOwn(regions,region)?t(regions[region]):'',selected?.date].filter(Boolean);
@@ -218,18 +233,29 @@ function render() {
   $('maintSort').hidden = Boolean(filters.length);
   $('maintClearDay').hidden = !filters.length;
   $('maintClearDay').href = viewHref('maint');
-  const visible = matching.filter(item=>!selectedDay || item.days.includes(selectedDay));
-  const list = $('maintList');
-  const opened = new Set([...list.querySelectorAll('.maint-row:has(details[open])')].map(item=>item.id));
+  const visible = soon.filter(item=>!selectedDay || item.days.includes(selectedDay));
+  const opened = new Set([...document.querySelectorAll('.maint-row:has(details[open])')].map(item=>item.id));
   const focusedElement=document.activeElement;
   const focused=focusedElement.closest('.maint-row')?.id;
   const focusTarget=focusedElement.matches('summary, a') ? focusedElement.localName : null;
-  const rows = visible.map(({event})=>fullRow(event,now));
-  for (const row of rows) {
+  const rowsOf = entries=>entries.map(({event})=>{
+    const row = fullRow(event,now);
     const details = row.querySelector('details');
     if (details && opened.has(row.id)) details.open = true;
+    return row;
+  });
+  const empty = later.length ? 'maintNoneSoon' : emptyKey();
+  $('maintList').replaceChildren(...(visible.length ? rowsOf(visible) : [node('p',t(empty),'maint-empty')]));
+  const laterBox = $('maintLater');
+  laterBox.hidden = !later.length;
+  $('maintLaterTitle').textContent = t('maintLater',{n:later.length});
+  $('maintLaterList').replaceChildren(...rowsOf(later));
+  // With nothing sooner the later windows are the answer, so they start open; after that the visitor decides.
+  const view = [region,selectedDay].join();
+  if (sources.size && laterBox.dataset.view!==view) {
+    laterBox.dataset.view = view;
+    laterBox.open = !soon.length;
   }
-  list.replaceChildren(...(rows.length ? rows : [node('p',t(emptyKey()),'maint-empty')]));
   if (focused) {
     const row=$(focused);
     (focusTarget?row?.querySelector(focusTarget):row)?.focus({preventScroll:true});
@@ -248,6 +274,8 @@ function focusEvent() {
   const row=$('maintenance-'+focusRequested);
   if (!row) return;
   focusRequested=null;
+  const later=row.closest('#maintLater');
+  if (later) later.open=true;
   const details=row.querySelector('details');
   if (details) details.open=true;
   row.focus({preventScroll:true});
@@ -266,7 +294,7 @@ async function refresh() {
     const data=await response.json();
     if (!Array.isArray(data.sources) || !data.sources.length) throw Error('Invalid response');
     if (request!==controller || !navigator.onLine) return;
-    sources=new Map(data.sources.filter(source=>maintenanceProviders.has(source.id) && Array.isArray(source.events))
+    sources=new Map(data.sources.filter(source=>cloudIds.includes(source.id) && Array.isArray(source.events))
       .map(source=>[source.id,source]));
   } catch {
     if (request===controller) retainSources();

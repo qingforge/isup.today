@@ -1,9 +1,6 @@
 import {regionalEvent,regionIds} from '../public/region-history.js';
-import {subRegionIds} from '../public/registry.js';
+import {cloudIds,cloudName,subRegionIds} from '../public/registry.js';
 
-const day=86400000;
-const encoder=new TextEncoder();
-const providerNames={cloudflare:'Cloudflare',alibaba:'Alibaba Cloud'};
 const headers={'Cache-Control':'public, max-age=60','X-Content-Type-Options':'nosniff','Content-Type':'text/calendar; charset=utf-8'};
 const errorHeaders={'Cache-Control':'no-store','Content-Type':'text/plain; charset=utf-8'};
 
@@ -14,21 +11,21 @@ function quoted(value) {
 function calendarTime(value) {
   return new Date(value).toISOString().replace(/[-:]|\.\d{3}/g,'');
 }
+// Lines hold at most 75 bytes; a longer one goes on after a line break and a space. The bytes are counted from the code
+// points: encoding every character by itself took 30 ms for a month of windows, and a request has 10 ms of CPU.
 function fold(line) {
-  if (encoder.encode(line).length<=75) return line;
-  const parts=[];
-  let current='', bytes=0;
+  let folded='', bytes=0;
   for (const char of line) {
-    const size=encoder.encode(char).length;
+    const code=char.codePointAt(0);
+    const size=code<0x80?1:code<0x800?2:code<0x10000?3:4;
     if (bytes+size>75) {
-      parts.push(current);
-      current=' ';
+      folded+='\r\n ';
       bytes=1;
     }
-    current+=char;
+    folded+=char;
     bytes+=size;
   }
-  return [...parts,current].join('\r\n');
+  return folded;
 }
 
 export function calendarRegion(searchParams) {
@@ -39,12 +36,12 @@ export function calendarRegion(searchParams) {
 
 function calendarEntries(sources,region,now) {
   return sources.flatMap(source=>{
-    const provider=Object.hasOwn(providerNames,source.id)?providerNames[source.id]:null;
-    if (!provider || source.availability==='unavailable' || !Array.isArray(source.events)) return [];
+    if (!cloudIds.includes(source.id) || source.availability==='unavailable' || !Array.isArray(source.events)) return [];
+    const provider=cloudName(source.id);
     return source.events.flatMap(event=>{
       const start=Date.parse(event.scheduledFor);
       const end=Date.parse(event.scheduledUntil);
-      if (!Number.isFinite(start) || !Number.isFinite(end) || end<=start || end<=now || start>=now+7*day ||
+      if (!Number.isFinite(start) || !Number.isFinite(end) || end<=start || end<=now ||
           region && !regionalEvent(event,region) || !/^[a-z0-9-]{6,56}$/i.test(event.id || '')) return [];
       let url;
       try {
