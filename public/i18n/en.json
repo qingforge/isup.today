@@ -402,6 +402,7 @@
   "allVendors": "All providers",
   "viewAllEvents": "View worldwide incidents",
   "eventCount": "{n} official reports",
+  "eventCount_one": "{n} official report",
   "rules": "Rule export",
   "ruleExportEyebrow": "Service checks · Rule export",
   "ruleExportHeading": "Export routing rules",

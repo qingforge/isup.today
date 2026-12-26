@@ -402,6 +402,7 @@
   "allVendors": "Todos los proveedores",
   "viewAllEvents": "Ver incidentes de todo el mundo",
   "eventCount": "{n} informes oficiales",
+  "eventCount_one": "{n} informe oficial",
   "rules": "Exportar reglas",
   "ruleExportEyebrow": "Comprobaciones · Exportar reglas",
   "ruleExportHeading": "Exportar reglas de enrutamiento",
