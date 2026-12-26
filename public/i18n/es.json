@@ -1565,6 +1565,8 @@
   "notFoundBody": "Puede que el enlace esté desactualizado o mal escrito.",
   "notFoundHome": "Volver al estado de la nube",
   "speedUploadSuspect": "La subida es mucho mayor que la descarga, lo que suele indicar que un proxy o un software de seguridad confirmó los datos antes de que llegaran al servidor de prueba. Esta lectura de subida no se guarda en el historial.",
+  "speedCutShortDownload": "Las descargas más grandes fallaron, así que esta lectura de bajada procede de una corta. Una conexión rápida puede ser en realidad más rápida.",
+  "speedCutShortUpload": "Las subidas más grandes fallaron, así que esta lectura de subida procede de una corta. Una conexión rápida puede ser en realidad más rápida.",
   "chronicCount": "Además, {n} incidentes prolongados (abiertos más de {days} días) →",
   "chronicCount_one": "Además, 1 incidente prolongado (abierto más de {days} días) →",
   "incidentLongRunning": "Prolongado",

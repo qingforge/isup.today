@@ -1554,6 +1554,8 @@
   "notFoundBody": "链接可能已失效或输入有误。",
   "notFoundHome": "返回云状态总览",
   "speedUploadSuspect": "上传读数明显高于下载，可能是代理或安全软件在数据到达测速节点前就确认了上传。该上传结果不计入历史。",
+  "speedCutShortDownload": "较大的下载传输失败，此下载读数来自一次短传输；如果网速较快，实际速度可能更高。",
+  "speedCutShortUpload": "较大的上传传输失败，此上传读数来自一次短传输；如果网速较快，实际速度可能更高。",
   "chronicCount": "另有 {n} 起长期事件（持续超过 {days} 天）→",
   "incidentLongRunning": "长期事件",
   "longRunningOnly": "{n} 起长期事件",

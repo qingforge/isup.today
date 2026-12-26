@@ -1565,6 +1565,8 @@
   "notFoundBody": "The link may be outdated or mistyped.",
   "notFoundHome": "Back to cloud status",
   "speedUploadSuspect": "Upload is far higher than download, which usually means a proxy or security software acknowledged the data before it reached the test server. This upload reading is not saved to history.",
+  "speedCutShortDownload": "The larger download transfers failed, so this download reading comes from a short one. A fast connection may really be faster.",
+  "speedCutShortUpload": "The larger upload transfers failed, so this upload reading comes from a short one. A fast connection may really be faster.",
   "chronicCount": "Plus {n} long-running incidents (open more than {days} days) →",
   "chronicCount_one": "Plus 1 long-running incident (open more than {days} days) →",
   "incidentLongRunning": "Long-running",

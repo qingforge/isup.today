@@ -138,6 +138,9 @@ function render() {
     return group;
   }));
   $('speedWarning').hidden=!current.uploadSuspect;
+  // A phase whose larger transfers failed rests on a short one, which reads low on a fast connection.
+  $('speedCutShort').replaceChildren(...(controller?[]:current.cutShort || []).map(phase=>
+    node('p',t(phase==='download'?'speedCutShortDownload':'speedCutShortUpload'),'speed-warning')));
   renderLoaded();
   $('startSpeed').disabled=Boolean(controller);
   $('startSpeed').textContent=t(controller?'speedRunning':current.phase==='idle'?'speedRun':'speedRepeat');
@@ -163,7 +166,8 @@ async function start() {
       },
     });
     const number=metrics.filter(([field])=>Number.isFinite(result[field])).length;
-    current={...result,phase:number===metrics.length?'complete':number?'partial':'failed',progress:number?1:0};
+    const complete=number===metrics.length && !result.cutShort.length;
+    current={...result,phase:complete?'complete':number?'partial':'failed',progress:number?1:0};
     if (number) {
       const reading={time:Date.now(),...Object.fromEntries([...metrics,...loadedMetrics].map(([field])=>[field,result[field]]))};
       if (result.exit) reading.exit=result.exit;

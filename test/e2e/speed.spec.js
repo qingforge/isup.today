@@ -31,6 +31,37 @@ test('the speed test measures latency under load and keeps each reading\'s exit'
   await expect(byExit.nth(1)).toContainText('AS9009 · NL · 45.88.97.9');
 });
 
+test('a speed test whose larger transfers were refused is partial, and says the reading may be low', async ({page}) => {
+  test.slow();
+  await mockApis(page);
+  // Stubbed in the page, so that a transfer's body takes time after its headers, as a real one does. The server's
+  // refusals have no CORS headers: a page only sees a failed request.
+  await page.addInitScript(() => {
+    const send = window.fetch.bind(window);
+    const pause = () => new Promise(resolve => setTimeout(resolve, 40));
+    window.askedMib = [];
+    window.fetch = async (input, init) => {
+      const url = new URL(input?.url ?? input, location.href);
+      if (url.hostname !== 'speed.cloudflare.com') return send(input, init);
+      await pause();
+      if (url.pathname === '/__up') return new Response('', {headers: {'cf-meta-upload-bytes': String(init.body.length)}});
+      const bytes = Number(url.searchParams.get('bytes'));
+      if (bytes) window.askedMib.push(bytes / 1024 / 1024);
+      if (bytes > 4 * 1024 * 1024) throw TypeError('Failed to fetch');
+      return new Response(new ReadableStream({async start(controller) {
+        if (bytes) { await pause(); controller.enqueue(new Uint8Array(bytes)); }
+        controller.close();
+      }}));
+    };
+  });
+  await page.goto('/me/speed');
+  await page.click('#startSpeed');
+  await expect(page.locator('#speedState')).toHaveText('仅有部分结果', {timeout: 60000});
+  await expect(page.locator('#speedCutShort')).toHaveText('较大的下载传输失败，此下载读数来自一次短传输；如果网速较快，实际速度可能更高。');
+  await expect(page.locator('#speedMetrics [data-metric=download] dd')).toHaveText(/^[\d.,]+$/);
+  expect(await page.evaluate(() => window.askedMib)).toEqual([0.25, 1, 4, 8, 32]);
+});
+
 test('cloud latency asks each regional endpoint four times, ranks the answers and marks a silent one', async ({page}) => {
   await mockApis(page);
   const counts = new Map();

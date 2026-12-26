@@ -3,7 +3,7 @@ import {address} from './ip-address.js';
 const origin = 'https://speed.cloudflare.com';
 const mib = 1024*1024;
 const sizes = {
-  download:[mib/4,mib,4*mib,12*mib,32*mib],
+  download:[mib/4,mib,4*mib,8*mib,32*mib],
   upload:[mib/4,mib,4*mib,12*mib,24*mib],
 };
 export const phases = ['latency','download','upload'];
@@ -156,8 +156,12 @@ function loadedLatency(signal) {
   };
 }
 
+// Each phase sends larger and larger transfers until one lasts a second. The test server refuses some sizes outright
+// (downloads of about 12 to 16 MB, while larger ones pass), and a page cannot tell a refusal from a broken connection, so
+// a failed size is skipped for the next one; two failures in a row, or a transfer that stalled, end the phase. A phase
+// that ends on a failure is listed in `cutShort`: its reading comes from a transfer too short to show a fast link's speed.
 export async function runSpeedMeasurement(signal,{onUpdate,onSample}) {
-  const result = {download:null,upload:null,latency:null,jitter:null,loadedDownload:null,loadedUpload:null,edge:null,exit:null};
+  const result = {download:null,upload:null,latency:null,jitter:null,loadedDownload:null,loadedUpload:null,edge:null,exit:null,cutShort:[]};
   for (const [index,phase] of phases.entries()) {
     signal.throwIfAborted();
     onUpdate({...result,phase,progress:index/3});
@@ -187,20 +191,24 @@ export async function runSpeedMeasurement(signal,{onUpdate,onSample}) {
       continue;
     }
     const stopLoaded=loadedLatency(signal);
+    let failures=0;
     for (const [attempt,bytes] of sizes[phase].entries()) {
       try {
         const sample=phase==='download' ? await download(bytes,signal) : await upload(bytes,signal);
         signal.throwIfAborted();
+        failures=0;
         if (sample.value!=null) result[phase]=sample.value;
         if (sample.samples?.length) onSample(sample.samples);
         result.edge=sample.edge || result.edge;
         onUpdate({...result,phase,progress:(index+(attempt+1)/sizes[phase].length)/3});
         if (sample.elapsed>=1000) break;
-      } catch {
+      } catch (error) {
         signal.throwIfAborted();
-        break;
+        failures++;
+        if (failures>1 || error?.name==='TimeoutError') break;
       }
     }
+    if (failures && result[phase]!=null) result.cutShort=[...result.cutShort,phase];
     result[phase==='download'?'loadedDownload':'loadedUpload']=stopLoaded();
   }
   signal.throwIfAborted();
