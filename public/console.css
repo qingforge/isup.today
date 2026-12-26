@@ -373,6 +373,7 @@ kbd { background:var(--soft); border-radius:4px; color:var(--muted); padding:0 4
   .dir-main { grid-template-columns:minmax(0,1fr) auto auto; grid-template-areas:"name official follow" "probe reach reach"; row-gap:4px; }
   .dir-toggle { grid-area:name; }
   .dir-official { grid-area:official; }
+  .dir-official .status-late,.watch-row .status-late { flex-direction:column; align-items:flex-end; }
   .dir-probe { grid-area:probe; }
   .dir-reach { grid-area:reach; text-align:end; }
   .dir-follow { grid-area:follow; }
@@ -406,9 +407,12 @@ kbd { background:var(--soft); border-radius:4px; color:var(--muted); padding:0 4
 @media (max-width:640px) { .diagnosis-row { grid-template-columns:1fr; } }
 #serviceOfficial .ai-external { margin-inline-start:auto; }
 .connection-card .detail-metrics { margin-top:8px; }
+/* The last state of a feed that is late: its badge, and the time it was read beside or below it. */
+.status-late { display:inline-flex; flex-wrap:wrap; align-items:center; gap:0 6px; min-width:0; }
+.status-late small { color:var(--muted); font-size:var(--text-xs); }
 .ai-card { display:flex; flex-direction:column; min-width:0; overflow-wrap:anywhere; }
 .ai-card-header { display:flex; flex-wrap:wrap; align-items:center; gap:9px; margin-bottom:14px; }
-.ai-card-header .service-status { margin-inline-start:auto; }
+.ai-card-header > .service-status,.ai-card-header > .status-late { margin-inline-start:auto; }
 .ai-card .service-status { white-space:normal; }
 /* A component's state stays on one line; a long component name wraps instead. */
 .ai-card .ai-component .service-status { white-space:nowrap; flex:none; }
@@ -427,7 +431,7 @@ kbd { background:var(--soft); border-radius:4px; color:var(--muted); padding:0 4
 @media (max-width:640px) {
   .ai-card { padding:12px; }
   .ai-card-header { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:start; gap:6px; }
-  .ai-card-header .service-status { grid-column:1/-1; justify-self:start; margin:0; }
+  .ai-card-header > .service-status,.ai-card-header > .status-late { grid-column:1/-1; justify-self:start; margin:0; }
   .ai-card .ai-component { display:grid; gap:4px; }
   .ai-follow { margin-inline-start:0; }
 }

@@ -3,12 +3,12 @@ import {cloudName,listSeparator,localName} from './registry.js';
 import {route,viewHref} from './routes.js';
 import {onRoute,setAddress} from './navigation.js';
 import {incidentPath} from './incident-path.js';
-import {t,formatTime,isFollowed,toggleFollow} from './shell.js';
+import {asOf,t,formatTime,isFollowed,toggleFollow} from './shell.js';
 import {serviceProfiles} from './service-profiles.js';
 import {vendorMark} from './logos.js';
 import {probeOnlyCatalog,reachRegions,reachTargets,serviceCatalog,serviceCategories,serviceHref,serviceNames as names} from './service-catalog.js';
 import {diagnosisRows,reachOverview} from './service-diagnosis.js';
-import {serviceStateCode,stateTone} from './status-tone.js';
+import {serviceStateCode,toneOf} from './status-tone.js';
 
 const healthy = new Set(['none','noReports']);
 const stateKeys = {none:'aiOperational',minor:'aiMinor',major:'aiMajor',critical:'aiCritical',maintenance:'aiMaintenance',reported:'watchState_reported',longRunning:'watchState_longRunning',noReports:'watchState_noReports',
@@ -35,18 +35,17 @@ function providerText(tag,text,className) {
   }
   return element;
 }
-const officialTone = source=>!['stale','unavailable'].includes(source?.availability) && stateTone[serviceStateCode[source?.state]] || 'unknown';
+const officialTone = source=>source?.availability === 'unavailable' ? 'unknown' : toneOf(serviceStateCode[source?.state],source?.availability === 'stale');
 // One status scale everywhere: Operational, Degraded, Partial outage, Major outage, Maintenance. Sources that publish
 // only incidents, or no severity, say just that ("No incidents reported", "Incident reported"): they never claimed the
-// service works, or how bad an incident is.
-function badge(source) {
-  const key = !source ? (request ? 'loading' : 'unavailable') :
-    source.availability === 'stale' ? 'stale' : source.availability === 'unavailable' ? 'unavailable' : stateKeys[source.state] || 'scoreUnknown';
+// service works, or how bad an incident is. A late source keeps its last state, with the time unless it is said nearby.
+function badge(source,{time=true}={}) {
+  const key = !source ? (request ? 'loading' : 'unavailable') : source.availability === 'unavailable' ? 'unavailable' : stateKeys[source.state] || 'scoreUnknown';
   const tone = officialTone(source);
   const element = node('span',t(key,{n:source?.openCount || 1}),'service-status '+tone);
   if (source?.state === 'noReports') element.title = t('aiNoReportsHint');
   if (source?.state === 'reported') element.title = t('aiReportedHint');
-  return element;
+  return asOf(element,time && source?.availability === 'stale' ? source.fetchedAt : null);
 }
 function official(source) {
   const link = node('a',new URL(source.url).hostname+' ↗','ai-external');
@@ -209,7 +208,7 @@ function buildCards(ids,heading='h2') {
       const name=localized?localName({zh:bilingual[1],en:bilingual[2]},document.documentElement.lang):component.name;
       const label=providerText('span',name);
       if (localized) label.title=component.name;
-      row.append(label,badge({availability:source.availability,state:component.status}));
+      row.append(label,badge({availability:source.availability,state:component.status},{time:false}));
       return row;
     }
     if (source?.components?.length) {
@@ -570,7 +569,7 @@ function diagnosisReading(row) {
   const add = (...items)=>reading.append(...items.filter(Boolean));
   if (row.id==='official') {
     if (row.state==='none') add(noData());
-    else add(badge(row.status),row.stale ? node('small',t('stale'),'diagnosis-detail') : null,observedAt(row.time));
+    else add(badge(row.status,{time:false}),row.stale ? node('small',t('stale'),'diagnosis-detail') : null,observedAt(row.time));
   } else if (row.id==='edge') {
     if (row.state==='none') add(noData());
     else add(probeBadge(row.probe),node('small',probeSentence(row.probe),'diagnosis-detail'),observedAt(row.time));

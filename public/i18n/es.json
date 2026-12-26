@@ -349,6 +349,8 @@
   "loading": "Cargando los informes de los proveedores…",
   "updated": "Actualizado",
   "stale": "Desactualizado",
+  "statusAsOf": "última lectura: {time}",
+  "statusAsOfHint": "Aún no hay una lectura más reciente de esta página oficial; este es el último estado que dio.",
   "unavailable": "No se pudo leer el estado",
   "matrix": "Regiones × proveedores",
   "providerStatus": "Estado de los proveedores",

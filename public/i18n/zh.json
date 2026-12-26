@@ -348,6 +348,8 @@
   "loading": "正在读取厂商来源…",
   "updated": "已更新",
   "stale": "已过期",
+  "statusAsOf": "截至 {time}",
+  "statusAsOfHint": "目前没有该官方页面更新的读取结果，这里显示的是它最后给出的状态。",
   "unavailable": "状态源无法读取",
   "matrix": "区域 × 厂商",
   "providerStatus": "厂商状态",

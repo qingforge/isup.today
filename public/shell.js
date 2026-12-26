@@ -1,3 +1,4 @@
+import {element} from './dom.js';
 import {route,viewHref} from './routes.js';
 import {onRoute} from './navigation.js';
 import {serviceProfiles} from './service-profiles.js';
@@ -66,6 +67,17 @@ export function formatTime(value, options) {
   return new Intl.DateTimeFormat(document.documentElement.lang, {
     ...options, timeZone:timeZonePreference(),
   }).format(new Date(value));
+}
+// A state from a feed that is late (public/status-tone.js): the badge, then when it was read. The time is today's unless
+// a date says otherwise.
+export function asOf(badge,time) {
+  if (!time) return badge;
+  const day=value=>formatTime(value,{dateStyle:'short'});
+  const when=formatTime(time,day(time)===day(Date.now()) ? {timeStyle:'short'} : {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+  const late=element('span',null,'status-late');
+  late.title=t('statusAsOfHint');
+  late.append(badge,' ',element('small',t('statusAsOf',{time:when})));
+  return late;
 }
 
 const services = Object.entries(serviceProfiles).map(([id, profile]) =>

@@ -349,6 +349,8 @@
   "loading": "Loading provider reports…",
   "updated": "Fresh",
   "stale": "Stale",
+  "statusAsOf": "as of {time}",
+  "statusAsOfHint": "No newer reading of this official page yet, so this is the last state it gave.",
   "unavailable": "Can't read status page",
   "matrix": "Regions × providers",
   "providerStatus": "Provider status",

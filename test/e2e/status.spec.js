@@ -217,6 +217,31 @@ test('possible upstream links fold into one line and show on the home page', asy
   await expect(page.locator('#cloudServiceList .upstream-home')).toHaveText('可能的上游关联：AWS ← MongoDB Atlas, Oracle Cloud (OCI)');
 });
 
+test('a broken service stays broken while its status feed is late, and says when that was read', async ({page}) => {
+  const json = JSON.parse(readFileSync(new URL('../fixtures/ai-status.json', import.meta.url), 'utf8'));
+  const readAt = new Date(fixtureTime.getTime() - 40 * 60000).toISOString();
+  Object.assign(json.services.find(service => service.id === 'openai'), {state: 'critical', availability: 'stale', fetchedAt: readAt});
+  Object.assign(json.services.find(service => service.id === 'github'), {state: 'none', availability: 'stale', fetchedAt: readAt});
+  await mockApis(page, {'/api/ai-status': {json}});
+  await page.addInitScript(() => localStorage.setItem('isup-watch', '["ai:openai","ai:github"]'));
+  await page.goto('/status/services');
+  const broken = page.locator('#service-row-openai .dir-official');
+  await expect(broken.locator('.service-status')).toHaveText('严重故障');
+  await expect(broken.locator('.service-status')).toHaveClass(/degraded/);
+  await expect(broken).toContainText(/截至 .*\d\d:\d\d/);
+  await expect(page.locator('.dir-row').first()).toHaveAttribute('id', 'service-row-openai');
+  // An old "operational" is shown with its time too, but no longer in green.
+  await page.fill('#directorySearch', 'github');
+  const quiet = page.locator('#service-row-github .dir-official');
+  await expect(quiet.locator('.service-status')).toHaveClass(/unknown/);
+  await expect(quiet).toContainText(/正常.*截至/);
+  await page.goto('/');
+  await expect(page.locator('#cloudServiceList a', {hasText: 'OpenAI'})).toContainText(/严重故障.*截至/);
+  await page.goto('/watch');
+  await expect(page.locator('#watchList li', {hasText: 'OpenAI'}).locator('.service-status')).toHaveClass(/degraded/);
+  await expect(page.locator('#watchList li', {hasText: 'OpenAI'})).toContainText('截至');
+});
+
 test('the list loads the status summary and fetches details only when a service is opened', async ({page}) => {
   const requests = [];
   page.on('request', request => { if (request.url().includes('/api/ai-status')) requests.push(new URL(request.url()).search); });

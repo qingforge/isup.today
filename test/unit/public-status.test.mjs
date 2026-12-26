@@ -47,6 +47,26 @@ test('every state a followed target or badge can have has words and one colour',
   assert.equal(colourOf(await badgeOf('critical')), '#ac303a');
 });
 
+test('a badge whose feed is late keeps the problem last reported, with the time; an old "normal" goes grey', async () => {
+  const readAt = hoursAgo => new Date(Date.now() - hoursAgo * 3600000).toISOString();
+  const badgeOf = async (state, fetchedAt = readAt(0.5), lang = 'en') => (await statusBadge(new URL('https://isup.today/badge/a/mistral.svg?lang=' + lang), quiet,
+    async id => ({id, availability: 'stale', fetchedAt, state}))).text();
+  const broken = await badgeOf('critical');
+  assert.match(broken, /aria-label="Mistral AI · [^"]+ · as of [^"]*\d\d:\d\d UTC"/);
+  assert.equal(colourOf(broken), '#ac303a');
+  assert.equal(colourOf(await badgeOf('none')), '#41495c');
+  assert.match(await badgeOf('none'), /· Normal · as of/);
+  // Another day's reading says which day, in the badge's language.
+  assert.match(await badgeOf('minor', '2026-11-05T10:32:00Z'), /as of Nov 5, 10:32 UTC/);
+  assert.match(await badgeOf('minor', '2026-11-05T10:32:00Z', 'zh'), /截至 11月5日 10:32 UTC/);
+  // The same for one cloud provider.
+  const cloud = async incidents => (await statusBadge(new URL('https://isup.today/badge/v/aws.svg?lang=en'),
+    async id => ({id, availability: 'stale', fetchedAt: readAt(0.5), incidents}), quiet)).text();
+  assert.match(await cloud([incident('now', 0.1)]), /· 1 ongoing · as of /);
+  assert.equal(colourOf(await cloud([incident('now', 0.1)])), '#ac303a');
+  assert.equal(colourOf(await cloud([])), '#41495c');
+});
+
 test('the maintenance calendar can be narrowed to a sub-region', async () => {
   const {calendarRegion, maintenanceCalendar} = await import('../../worker/maintenance-calendar.mjs');
   assert.equal(calendarRegion(new URLSearchParams('region=cn')), 'cn');
