@@ -4,6 +4,7 @@ import {onRoute} from './navigation.js';
 import {serviceProfiles} from './service-profiles.js';
 import {areas} from './region-classification.js';
 import {queryTools} from './query-target.js';
+import {askedAbout,relevance} from './search-match.js';
 import {probeOnlyCatalog,serviceCatalog,serviceCategories,serviceHref} from './service-catalog.js';
 import {translate} from './translate.js';
 import {baseLanguage,cloudName,cloudProviders,defaultLanguage,languageIds,languageOf,languages,localName,pickLanguage,providerColor,regionName,siteRegionIds,subRegionParent,subRegions} from './registry.js';
@@ -126,13 +127,14 @@ const hosts = ['hostList','/check/hosts'];
 // Words people type for these pages, in every interface language.
 const exitWords = '我的ip 我的 ip 本机ip 本机 ip 查ip 查 ip 公网ip my ip myip what is my ip mi ip cuál es mi ip vpn 代理 梯子 proxy';
 const leakWords = 'vpn 代理 泄漏 dns leak webrtc leak proxy fuga';
+const reachWords = 'is it down is it up is my site up down for everyone or just me site down website down not loading 打不开 挂了 崩了 宕机 网站打不开 网站挂了 访问不了 está caído está caída no funciona no carga';
 const mine = [['exit','/me',null,null,null,null,exitWords],['speed','/me/speed'],['cloudLatency','/me/cloud'],['leaks','/me/leak',null,null,null,null,leakWords],['device','/me/device'],['directory','/me/dir']];
 const tools = [
   ['navQuery',[['ip','/tools/ip'],['dns','/tools/dns'],['gdns','/tools/gdns'],['whois','/tools/whois'],['bgp','/tools/bgp'],['asnTool','/tools/asn'],
     ['cidrTool','/tools/cidr'],['bulkTool','/tools/bulk']]],
   ['navProbes',[['gping','/tools/gping'],['trace','/tools/trace'],['mtr','/tools/mtr'],['gtrace','/tools/gtrace']]],
   ['navPorts',[['port','/tools/port'],['scan','/tools/scan']]],
-  ['navWeb',[['reachTool','/tools/reach'],['http','/tools/http'],['ghttp','/tools/ghttp'],['cdn','/tools/cdn']]],
+  ['navWeb',[['reachTool','/tools/reach',null,null,null,null,reachWords],['http','/tools/http'],['ghttp','/tools/ghttp'],['cdn','/tools/cdn']]],
 ];
 const categories = ['assistant','api','cloud','dev'].map(category=>
   ['serviceCategory'+category[0].toUpperCase()+category.slice(1),services.filter(item=>item[3]===category)]);
@@ -170,11 +172,15 @@ function anchor([key, href, , , color]) {
   }
   return link;
 }
+// How well a menu entry matches, in every language loaded; 0 when it does not (search-match.js).
 function matches(item, query, group) {
-  const [name,url,description,,,,hosts] = item;
-  return [typeof url === 'string' ? url.split('/').at(-1) : '', description, hosts, ...[...dictionaries.values()].flatMap(words=>[
-    typeof name === 'function' ? name() : words[name] || name, words[description], words[group],
-  ])].some(value=>value?.toLowerCase().includes(query));
+  const [name,url,description,,,,words] = item;
+  const all = [...dictionaries.values()];
+  return relevance(query,{
+    names: typeof name === 'function' ? [name()] : all.map(copy=>copy[name] || name),
+    words: [typeof url === 'string' ? url.split('/').at(-1) : '', words],
+    about: all.flatMap(copy=>[copy[description], copy[group]]),
+  });
 }
 function section() {
   const [page, sub] = route().parts;
@@ -188,7 +194,7 @@ let shownMenu;
 function renderMega() {
   const nav = $('megaMenu').querySelector('nav');
   const search = $('serviceMenuSearch');
-  const query = shownMenu==='checks' ? search.value.trim().toLowerCase() : '';
+  const query = shownMenu==='checks' ? search.value.trim() : '';
   const blocks = [];
   for (const [group,items] of megaMenus[shownMenu]) {
     const matchesQuery = items.filter(item=>!query || matches(item,query,group));
@@ -334,20 +340,28 @@ function selectCommand(scroll = false) {
   $('paletteQuery').setAttribute('aria-activedescendant',selected.id);
   if (scroll) selected.scrollIntoView({block:'nearest'});
 }
-function renderSearch() {
-  const query = $('paletteQuery').value.trim();
-  const direct = queryTools(query);
-  const groups = direct.length ? [['navQuery',direct.map(([id,params])=>[toolLabels[id] || id,viewHref('tools/'+id,params),null,null,null,query])],...commands] : commands;
-  searchItems = [];
-  const sections = [];
-  for (const [group, items] of groups) {
+// The entries that match, the best first, in groups led by the one with the best entry.
+function searchGroups(query) {
+  return commands.map(([group,items])=>{
     // A typed place or region code ("Tokyo", "ap-south-1") finds its region and sub-region.
     const place = group==='region' && query.length>=3 ? areas([query]) : null;
     const placeLinks = new Set(place ? [...place.regions.map(id=>viewHref('region/'+id)),
       ...place.subregions.map(id=>viewHref('region/'+subRegionParent(id)+'/'+id))] : []);
-    const options = items.filter(item=>!query || item[5] || matches(item,query.toLowerCase(),group) ||
-      placeLinks.has(item[1]));
-    if (!options.length) continue;
+    const ranked = items.map(item=>[item, !query ? 1 : placeLinks.has(item[1]) ? 4 : matches(item,query,group)])
+      .filter(([,rank])=>rank).sort((a,b)=>b[1]-a[1]);
+    return {group,options:ranked.map(([item])=>item),best:ranked[0]?.[1]};
+  }).filter(({options})=>options.length).sort((a,b)=>b.best-a.best);
+}
+function renderSearch() {
+  const query = $('paletteQuery').value.trim();
+  const direct = queryTools(query);
+  let groups = searchGroups(query);
+  const subject = groups.length || direct.length ? '' : askedAbout(query);
+  if (subject) groups = searchGroups(subject);
+  if (direct.length) groups.unshift({group:'navQuery',options:direct.map(([id,params])=>[toolLabels[id] || id,viewHref('tools/'+id,params),null,null,null,query])});
+  searchItems = [];
+  const sections = [];
+  for (const {group,options} of groups) {
     const section = document.createElement('div');
     section.setAttribute('role','group');
     section.setAttribute('aria-label',t(group));

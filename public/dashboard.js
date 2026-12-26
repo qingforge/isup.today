@@ -228,7 +228,7 @@ function incidentFilters(ids,entries) {
   const vendorFilter=({provider},vendor)=>!vendor || provider.id===vendor;
   const regionFilter=({event},id)=>!id || regionalEvent(event,id);
   const matching=entries.filter(({provider,event})=>(!ids.kind || ids.kind===event.kind) && (!search ||
-    [provider.name,...Object.values(provider.names || {}),providerName(provider),provider.id,event.title,...event.locations,...event.services]
+    [provider.name,...Object.values(provider.names || {}),providerName(provider),provider.id,event.title,event.summary,...event.locations,...event.services]
       .join(' ').toLocaleLowerCase().includes(search)));
   const press=(container,key,value,label,count,color)=>{
     const button=node('button',null,'incident-filter-choice');

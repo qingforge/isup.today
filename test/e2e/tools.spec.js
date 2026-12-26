@@ -407,6 +407,24 @@ test('search offers the tools for an ASN and for a prefix', async ({page}) => {
   await expect(page.locator('#paletteResults .palette-option').first()).toHaveAttribute('href', '/tools/bgp#target=1.1.1.0%2F24');
 });
 
+test('search puts the best match first, and finds a service in a question about it', async ({page}) => {
+  await mockApis(page);
+  await page.goto('/');
+  await expect(page.locator('#subNav a').first()).toBeVisible();
+  await page.keyboard.press('Control+k');
+  const first = page.locator('#paletteResults .palette-option').first();
+  // "Payments & shopping" is no match for ping, and support.xbox.com a poor one for port.
+  for (const [query, href] of [['ping', '/tools/gping'], ['ip', '/tools/ip'], ['port', '/tools/port'], ['is it down', '/tools/reach'],
+    ['打不开', '/tools/reach'], ['is github down?', '/status/services?provider=github'], ['github 挂了吗', '/status/services?provider=github']]) {
+    await page.fill('#paletteQuery', query);
+    await expect(first, query).toHaveAttribute('href', href);
+  }
+  await page.fill('#paletteQuery', 'ping');
+  await expect(page.locator('#paletteResults .palette-option')).toHaveCount(1);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/tools\/gping$/);
+});
+
 test('search finds the visitor\'s own address and leak check by the words people type', async ({page}) => {
   await mockApis(page);
   await page.goto('/');

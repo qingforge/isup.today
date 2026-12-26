@@ -46,6 +46,17 @@ test('keyboard focus stays inside an open modal', async ({page}) => {
   }
 });
 
+test('the incident search reads the notices, not only their titles', async ({page}) => {
+  await mockApis(page);
+  await page.goto('/status/incidents');
+  await expect(page.locator('#incidentsList details').first()).toBeVisible();
+  // AWS titles this notice "Region Availability" and lists me-south-1; only its text says Bahrain.
+  await page.fill('#incidentQuery', 'bahrain');
+  await expect(page.locator('#incidentsList details')).toHaveCount(1);
+  await expect(page.locator('#incidentsList details')).toContainText('me-south-1');
+  await expect(page.locator('#incidentsList .incident-card-excerpt')).toContainText('Bahrain');
+});
+
 test('long-running incidents are reported separately from acute outages', async ({page}) => {
   await mockApis(page);
   await page.goto('/');
