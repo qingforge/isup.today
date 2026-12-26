@@ -1,5 +1,6 @@
 import {address,ipBits,ipFromBits} from '../public/ip-address.js';
 import bootstrap from './rdap-dns.json' with {type:'json'};
+import {fromCache,toCache} from './edge-cache.mjs';
 
 const dnsServices = new Map(bootstrap.services.flatMap(([suffixes,urls])=>suffixes.map(suffix=>[suffix.toLowerCase(),
   urls.filter(url=>url.startsWith('https://')).map(url=>url.endsWith('/')?url:url+'/'),
@@ -188,6 +189,9 @@ function describeAs(asn,overview,neighbors,rpki,counts) {
 const accessHolderPattern=/\b(?:AT&T|ATT-INTERNET|COMCAST|CHARTER|SPECTRUM|VERIZON|COX|FRONTIER|T-MOBILE|TMOBILE|CHINANET|CHINATELECOM|CHINA\s*TELECOM|CHINA\s*UNICOM|UNICOM|CHINA\s*MOBILE|CMNET|NTT|KDDI|SOFTBANK|TELSTRA|OPTUS|DEUTSCHE\s*TELEKOM|VODAFONE|ORANGE|TELEFONICA|ROGERS|BELL\s*CANADA|TELUS|SHAW|HINET|CHUNGHWA|PCCW|HKT|SINGTEL|STARHUB|SK\s*BROADBAND|KT\s*CORP|LG\s*UPLUS|ISP|TELECOM|TELEKOM|BROADBAND|CABLE|MOBILE|WIRELESS|FIBER|FIBRE)\b/i;
 const hostingHolderPattern=/\b(?:CLOUD|HOSTING|HOST|SERVER|DATACENTER|DATA\s*CENTER|VPS|COLO|COLOCATION|DIGITALOCEAN|LINODE|VULTR|HETZNER|OVH|AMAZON|AWS|GOOGLE|MICROSOFT|AZURE|CLOUDFLARE|FASTLY|ORACLE|ALIBABA|TENCENT|HUAWEI|CDN|PROXY|VPN|MULLVAD|LEASEWEB|CHOOPA|M247|DATACAMP|CLOUVIDER|XTOM|ZSCALER|CONTABO|IONOS|SCALEWAY|KAMATERA|HOSTPAPA|AKARI)\b/i;
 
+// How long a network's type is kept: a day once known, half an hour while no source could tell.
+const asnSeconds=86400;
+const asnMissSeconds=1800;
 export async function asnInfo(request) {
   if (request.method!=='GET') return new Response(null,{status:405,headers:{Allow:'GET'}});
   const raw=(new URL(request.url).searchParams.get('asn') || '').trim().replace(/^AS/i,'');
@@ -196,7 +200,7 @@ export async function asnInfo(request) {
   const cacheKey=new Request(new URL('/api/tools/asn-cache/v2/'+raw,request.url));
   try {
     const hit=await cache?.match(cacheKey);
-    if (hit) return hit;
+    if (hit) return fromCache(hit,asnMissSeconds);
   } catch {}
   const signal=AbortSignal.any([request.signal,AbortSignal.timeout(6500)]);
   let payload=null;
@@ -230,9 +234,9 @@ export async function asnInfo(request) {
     } catch {}
   }
   if (!payload) payload={asn:Number(raw),source:'none',name:'',infoType:''};
-  const ttl=payload.infoType?86400:1800;
+  const ttl=payload.infoType?asnSeconds:asnMissSeconds;
   const response=Response.json(payload,{headers:{'Cache-Control':'public, max-age='+ttl,'X-Content-Type-Options':'nosniff'}});
-  try { await cache?.put(cacheKey,response.clone()); } catch {}
+  try { await cache?.put(cacheKey,toCache(response.clone(),ttl)); } catch {}
   return response;
 }
 

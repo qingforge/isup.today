@@ -1,11 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {edgeCached} from '../../worker/edge-cache.mjs';
+import {siteHealth} from '../../worker/site-health.mjs';
+import {asnInfo} from '../../worker/registry.mjs';
 
+// Like Cloudflare's cache, a copy comes back with the zone's Browser Cache TTL when its own lifetime was shorter.
+const zoneBrowserTtl = 14400;
 function memoryCache() {
   const entries = new Map();
   return {
-    async match(request) { const hit = entries.get(request.url); return hit ? new Response(hit.body, {headers: hit.headers}) : undefined; },
+    async match(request) {
+      const hit = entries.get(request.url);
+      if (!hit) return undefined;
+      const headers = new Headers(hit.headers);
+      headers.set('Cache-Control', headers.get('Cache-Control').replace(/max-age=(\d+)/, (_, age) => 'max-age=' + Math.max(age, zoneBrowserTtl)));
+      return new Response(hit.body, {headers});
+    },
     async put(request, response) { entries.set(request.url, {body: await response.text(), headers: response.headers}); },
   };
 }
@@ -24,7 +34,9 @@ test('a hot API is computed once per ttl and then served from the data centre ca
     assert.equal(first.headers.get('X-Isup-Cache'), 'miss');
     const second = await call('https://isup.today/api/ai-status');
     assert.deepEqual([await second.json(), second.headers.get('X-Isup-Cache'), second.headers.get('X-Isup-Cached-At')], [{n: 1}, 'hit', null]);
-    assert.equal(second.headers.get('Cache-Control'), 'max-age=30');
+    assert.equal(first.headers.get('Cache-Control'), 'public, max-age=30');
+    assert.equal(second.headers.get('Cache-Control'), 'public, max-age=30', 'a browser keeps a cached copy no longer than a fresh one');
+    assert.equal(second.headers.get('X-Isup-Cache-Control'), null);
     // A parameter the answer depends on is a different response; any other parameter is not.
     await call('https://isup.today/api/region-history?region=eu');
     assert.equal(computed, 2);
@@ -40,6 +52,26 @@ test('a hot API is computed once per ttl and then served from the data centre ca
     assert.equal(failing, 2);
   } finally {
     globalThis.caches = originalCaches;
+  }
+});
+
+test('site health and network names keep their own browser lifetime when they come from the cache', async () => {
+  const saved = {caches: globalThis.caches, fetch: globalThis.fetch};
+  globalThis.caches = {default: memoryCache()};
+  globalThis.fetch = async () => Response.json({}); // Neither source knows the network: the answer is kept for half an hour.
+  try {
+    const waits = [];
+    const health = () => siteHealth(new Request('https://isup.today/api/health'), {}, {waitUntil: promise => waits.push(promise)}, async () => new Response('', {status: 503}));
+    const network = () => asnInfo(new Request('https://isup.today/api/tools/asn?asn=64496'));
+    for (const [name, call, lifetime] of [['health', health, 'public, max-age=30'], ['asn', network, 'public, max-age=1800']]) {
+      const fresh = await call();
+      await Promise.all(waits);
+      const cached = await call();
+      assert.deepEqual(await cached.json(), await fresh.json(), name);
+      assert.deepEqual([fresh.headers.get('Cache-Control'), cached.headers.get('Cache-Control')], [lifetime, lifetime], name);
+    }
+  } finally {
+    Object.assign(globalThis, saved);
   }
 });
 
