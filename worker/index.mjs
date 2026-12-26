@@ -29,6 +29,7 @@ import {recordAlertEvents,recordAlertSource} from './alert-events.mjs';
 import {probeAlertSource,regionAlertSource} from './probe-alerts.mjs';
 import {alertSubscription,telegramUpdate} from './alert-subscriptions.mjs';
 import {consumeAlerts,enqueueAlerts} from './alert-delivery.mjs';
+import {incidentIdFromPath} from '../public/incident-path.js';
 import {regionIds} from '../public/region-history.js';
 import {subRegionIds} from '../public/registry.js';
 import {apiNotFound,pageResponse,robots,sitemap} from './pages.mjs';
@@ -298,7 +299,8 @@ export default {
       if (url.pathname.startsWith('/api/')) return apiNotFound();
       if (url.pathname==='/robots.txt') return robots(siteOrigin(env));
       if (url.pathname==='/sitemap.xml') return sitemap(siteOrigin(env),{observe:observationsEnabled(env)});
-      if (/\.[a-z0-9]+$/i.test(url.pathname)) return env.ASSETS.fetch(request);
+      // A dotted path is a file, unless it is an incident whose official id has dots (Oracle: "ocid1.oraclecloudincident.…").
+      if (/\.[a-z0-9]+$/i.test(url.pathname) && !incidentIdFromPath(url.pathname)) return env.ASSETS.fetch(request);
       // An incident page takes its title from the stored snapshots: one D1 query, whichever provider it is.
       const {cloud}=incidentReaders(globalThis.caches?.default,url.origin,{db:env.OBSERVATIONS});
       return pageResponse(request,env,{loadCloud:id=>Object.hasOwn(adapters,id)?cloud(id):null});

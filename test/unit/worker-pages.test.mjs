@@ -2,6 +2,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../../worker/index.mjs';
+import {incidentPath} from '../../public/incident-path.js';
 
 // The parts of HTMLRewriter the page shell needs: element handlers for <title>; everything else is left alone.
 class TitleRewriter {
@@ -52,6 +53,20 @@ test('an incident page takes its title from the stored snapshot of any provider,
     const response = await visit('/incidents/' + vendor + '/x1', {OBSERVATIONS: db});
     assert.match(await response.text(), new RegExp('Elevated errors in ' + vendor));
     assert.equal(db.counter.n, 1);
+  }
+});
+
+test('an incident whose official id has dots opens as a page; a missing file is still a missing file', async () => {
+  const now = Date.now();
+  const id = 'oracle:ocid1.oraclecloudincident.oc1.phx.amaaaaaavwew44aa6l2t3sna';
+  const db = database([{id: 'oracle', fetched_at: now, attempted_at: now, error: null,
+    payload: JSON.stringify({incidents: [{id, provider: 'oracle', title: 'Compute launch failures', regions: []}]})}]);
+  const response = await visit(incidentPath(id), {OBSERVATIONS: db});
+  assert.equal(response.status, 200);
+  assert.match(await response.text(), /Compute launch failures/);
+  for (const path of ['/missing.png', '/incidents/missing.png', '/status/incidents.txt']) {
+    const missing = await visit(path, {OBSERVATIONS: db});
+    assert.deepEqual([missing.status, await missing.text()], [404, ''], path);
   }
 });
 
