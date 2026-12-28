@@ -150,18 +150,55 @@ test('IBM feed keeps only incidents and treats unresolved ones as ongoing for th
   assert.equal(events[0].summary, 'Impact');
 });
 
-test('Hetzner feed separates planned work, outages and standing notices', () => {
-  const now = Date.parse('2026-11-29T12:00:00Z');
-  const entry = (id, title, body) => `<entry><id>https://status.hetzner.com/${id}/0</id><updated>2026-11-28T00:00:00+00:00</updated>` +
-    `<link href="https://status.hetzner.com/incident/${id}" /><title>${title}</title><category term="Object Storage"/>` +
-    `<content type="xhtml"><div>${body}<p>Details</p></div></content></entry>`;
-  const events = hetznerEvents('<feed>' +
-    entry('a', 'Increased latency', '<p>Start: 2026-11-25T16:04:12+00:00</p>') +
-    entry('b', 'Maintenance work', '<p>Start: 2026-12-02T11:00:00+00:00</p><p>Ends on: 2026-12-02T23:00:00+00:00</p>') +
-    entry('c', 'Phishing warning', '<p>Start: 2024-07-05T06:00:00+00:00</p>') +
-    '</feed>', now);
-  assert.deepEqual(events.map(event => [event.kind, event.active, event.status]),
-    [['incident', true, 'ongoing'], ['maintenance', true, 'scheduled'], ['incident', false, 'resolved']]);
-  assert.equal(events[0].summary, 'Details');
+// The shape of status.hetzner.com's own page data, with notices it published in December 2026.
+const hetznerPage = (...notices) => {
+  const lists = {topNotification: [], informationList: [], maintenanceList: [], incidentHistory: []};
+  for (const [list, incidentType, incidentState, startTime, titleEn, more = {}] of notices) {
+    lists[list].push({uuid: titleEn.replace(/\W+/g, '-').toLowerCase(), system: '/systems/91', descriptionEn: 'First text.', createdAt: startTime, updatedAt: startTime,
+      endTime: null, endTimeFixed: false, incidentUpdates: [], incidentType, incidentState, startTime, titleEn, ...more});
+  }
+  return '<html><script id="__NEXT_DATA__" type="application/json">' +
+    JSON.stringify({props: {pageProps: {systems: [{'@id': '/systems/91', titleEn: 'Object Storage'}], incidents: lists}}}) + '</script></html>';
+};
+const hetznerInformation = [
+  ['informationList', 'other', 'planned', '2026-12-18T12:47:39+00:00', 'The creation of new buckets will be temporarily unavailable from 4 January 2027'],
+  ['informationList', 'other', 'scheduled', '2026-12-23T23:00:00+00:00', 'Limited Support Hours During the Holiday Season', {endTime: '2027-01-06T22:59:00+00:00', endTimeFixed: true}],
+  ['informationList', 'other', 'identified', '2024-07-05T06:00:00+00:00', 'Phishing emails stealing logins and credit card data'],
+];
+
+test('Hetzner notices are what its status page types them as: information is never an incident', () => {
+  const now = Date.parse('2026-12-26T12:00:00Z');
+  const events = hetznerEvents(hetznerPage(...hetznerInformation,
+    ['topNotification', 'outage', 'monitoring', '2026-12-26T02:16:29+00:00', 'Object Storage in location fsn1 partially degraded', {createdAt: '2026-12-26T03:36:29+00:00',
+      incidentUpdates: [{visible: true, updatedAt: '2026-12-26T03:50:20+00:00', descriptionEn: 'We have fixed the error.  We are monitoring the systems closely.'},
+        {visible: false, updatedAt: '2026-12-26T09:00:00+00:00', descriptionEn: 'Internal note'}]}],
+    ['maintenanceList', 'maintenance', 'scheduled', '2026-12-29T12:00:00+00:00', 'Maintenance work on Object Storage in HEL1', {endTime: '2026-12-29T15:00:00+00:00', endTimeFixed: true}],
+    ['incidentHistory', 'maintenance', 'in_progress', '2026-12-21T13:30:00+00:00', 'Urgent maintenance work on mirror', {endTime: '2026-12-21T14:44:00+00:00', endTimeFixed: true}],
+    ['incidentHistory', 'warning', 'resolved', '2026-08-05T07:29:00+00:00', 'Outage of DENIC services']), now);
+  assert.deepEqual(events.map(event => [event.title.split(' ')[0], event.kind, event.active]),
+    [['Object', 'incident', true], ['Maintenance', 'maintenance', true], ['Urgent', 'maintenance', false], ['Outage', 'incident', false]]);
+  assert.deepEqual([events[0].startedAt, events[0].postedAt, events[0].updatedAt], ['2026-12-26T02:16:29.000Z', '2026-12-26T03:36:29.000Z', '2026-12-26T03:50:20.000Z']);
+  assert.equal(events[0].summary, 'We have fixed the error. We are monitoring the systems closely.');
   assert.deepEqual(events[0].services, ['Object Storage']);
+  assert.match(events[0].url, /^https:\/\/status\.hetzner\.com\/incident\/object-storage/);
+  // The id must not change with an update: it would count one incident twice.
+  assert.match(events[0].id, /fsn1-partially-degraded\/0$/);
+  assert.throws(() => hetznerEvents('<html>Down for maintenance</html>'), /Unexpected Hetzner/);
+});
+
+test('Hetzner is fine while only information is published, and an old fault is long-running, with one request', async () => {
+  const ago = days => new Date(Date.now() - days * 86400000).toJSON();
+  let requests = 0;
+  const read = async (...notices) => (await aiSources.hetzner.readAll(async address => {
+    requests++;
+    assert.equal(address, 'https://status.hetzner.com/');
+    return new Response(hetznerPage(...notices));
+  })).status;
+  assert.deepEqual(await read(...hetznerInformation), {state: 'noReports', description: '', headline: '', components: []});
+  assert.equal(requests, 1);
+  const old = ['topNotification', 'outage', 'in_progress', ago(31), 'Fault of vSwitch coupling'];
+  const chronic = await read(...hetznerInformation, old);
+  assert.deepEqual([chronic.state, chronic.headline, chronic.openCount], ['longRunning', 'Fault of vSwitch coupling', 1]);
+  const acute = await read(old, ['topNotification', 'outage', 'investigating', ago(0.1), 'Object Storage down']);
+  assert.deepEqual([acute.state, acute.headline], ['reported', 'Object Storage down']);
 });

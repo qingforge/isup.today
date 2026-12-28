@@ -39,6 +39,37 @@ test('all answers HTTP 403 are a likely regional refusal, not an outage', () => 
   assert.equal(result.lines[1].values.places, 'Shanghai · CN');
 });
 
+const badCertificate = (country, city, error, continent = 'EU') => {
+  const entry = probe(country, city, 200, continent);
+  return {...entry, result: {...entry.result, tls: {authorized: false, error}}};
+};
+
+test('a certificate that fails verification is the site\'s fault, never "only you"', () => {
+  const host = 'expired.example';
+  const probes = [badCertificate('US', 'Ashburn', 'CERT_HAS_EXPIRED', 'NA'), badCertificate('DE', 'Frankfurt', 'CERT_HAS_EXPIRED')];
+  assert.equal(probeOutcome(probes[0]).state, 'certificate', 'the HTTP 200 behind it is not an answer a browser would show');
+  const failed = reachFindings({host, browser: {state: 'failed'}, probes});
+  assert.equal(failed.tone, 'bad');
+  assert.deepEqual(failed.lines, [{key: 'reachCertAll', values: {host, n: 2, total: 2, reason: 'certExpired'}}, {key: 'reachCertBrowser', values: {host}}]);
+  assert.deepEqual(failed.counts, {total: 2, answered: 0, none: 0, serverErrors: 0, refused: 0, certificates: 2});
+  // A route from near the visitor would say nothing about a certificate.
+  assert.deepEqual(followUps({browser: {state: 'failed'}, probes, port: 443}), []);
+  // A browser with an exception for the site, or one that completed the chain itself, may still open it.
+  assert.deepEqual(reachFindings({host, browser: {state: 'answered'}, probes}).lines.map(line => line.key), ['reachCertAll', 'reachBrowserAnswered']);
+  // A probe without an answer does not change what the others found.
+  const silent = reachFindings({host, browser: {state: 'failed'}, probes: [...probes, probe('BR', 'São Paulo', null, 'SA')]});
+  assert.deepEqual(silent.lines.map(line => line.key), ['reachCertAll', 'reachCertBrowser', 'reachSomeNone']);
+  assert.deepEqual([silent.lines[0].values.n, silent.lines[0].values.total], [2, 3]);
+});
+
+test('a certificate that fails in some places only is told with those places', () => {
+  const probes = [probe('US', 'Ashburn', 200, 'NA'), badCertificate('CN', 'Shanghai', 'ERR_TLS_CERT_ALTNAME_INVALID', 'AS')];
+  const result = reachFindings({host: 'h', browser: {state: 'failed'}, probes, reasonName: key => '<' + key + '>'});
+  assert.equal(result.tone, 'caution');
+  assert.deepEqual(result.lines, [{key: 'reachCertSome', values: {places: 'Shanghai · CN', reason: '<certOtherName>'}}, {key: 'reachBrowserFailed', values: {host: 'h'}}]);
+  assert.deepEqual(followUps({browser: {state: 'failed'}, probes, port: 443}), []);
+});
+
 test('nobody got an answer, or only the browser did', () => {
   const silent = [probe('US', 'Ashburn', null, 'NA'), probe('DE', 'Frankfurt', null)];
   assert.equal(reachFindings({host: 'h', browser: {state: 'timeout'}, probes: silent}).lines[0].key, 'reachNobody');

@@ -2,9 +2,9 @@ import {byId,element as node} from './dom.js';
 import {route,viewHref} from './routes.js';
 import {onRoute,setAddress} from './navigation.js';
 import {baseLanguage,cloudName,defaultLanguage} from './registry.js';
-import {followedKeys,isFollowed,t,toggleFollow} from './shell.js';
+import {asOf,followedKeys,isFollowed,t,toggleFollow} from './shell.js';
 import {feedFilterLimit,feedTokenLimit,targetForKey,watchBadgeStyles,watchServices,watchState,watchTargets} from './watch-targets.js';
-import {stateTone} from './status-tone.js';
+import {toneOf} from './status-tone.js';
 import {mountWatchAlerts} from './watch-alerts.js';
 
 const badgeTarget=byId('badgeTarget');
@@ -36,10 +36,10 @@ function targetName(target) {
 function followedTargets() {return followedKeys().map(targetForKey).filter(Boolean);}
 
 function targetStatus(target) {
-  const {code,count}=watchState(target,cloud,ai);
+  const state=watchState(target,cloud,ai);
   const pending=target.ai?!ai.length:!cloud.length;
-  return node('span',t(pending?'getting':'watchState_'+code,{n:count}),
-    'service-status '+(pending?'unknown':stateTone[code]));
+  if (pending) return node('span',t('getting'),'service-status unknown');
+  return asOf(node('span',t('watchState_'+state.code,{n:state.count}),'service-status '+toneOf(state.code,Boolean(state.asOf))),state.asOf);
 }
 
 function renderCloudList(targets) {

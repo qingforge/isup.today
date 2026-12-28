@@ -9,7 +9,7 @@ import {t, formatTime, isFollowed, timeZonePreference, toggleFollow} from './she
 import {refreshAboutHealth,renderAboutCopy,renderAboutSources} from './about.js';
 import {readStatusSnapshot,saveStatusSnapshot} from './console-state.js';
 import {openIncidentShare} from './sharing.js';
-import {calendarDays,regionalEvent} from './region-history.js';
+import {calendarDays,openSince,regionalEvent} from './region-history.js';
 import {eventTime,regionColors,renderIncidentTrend,trendData,vendorColors} from './incident-trends.js';
 import {serviceProfiles} from './service-profiles.js';
 import {vendorMark} from './logos.js';
@@ -184,7 +184,10 @@ async function refreshIncidentArchive() {
     showIncidents();
     showCloudTrend();
   } catch { /* Current public feeds remain usable. */ }
-  finally { archiveRequest=false; }
+  finally {
+    archiveRequest=false;
+    requestAnimationFrame(releaseIncident);
+  }
 }
 function showCloudTrend() {
   const entries=eventEntries();
@@ -221,13 +224,14 @@ function renderCloudRecent(entries) {
 }
 function incidentFilters(ids,entries) {
   const search=byId('incidentQuery').value.trim().toLocaleLowerCase();
-  const cutoff=Date.now()-7*86400000;
+  const now=Date.now();
+  const weekStart=calendarDays(now,timeZonePreference()==='UTC').at(-7).start;
   const anyFresh=[...sources.values()].some(source=>source.availability==='fresh');
-  const timeFilter=({provider,event},scope)=>scope==='active'?countAsActive(provider,event,anyFresh):scope==='week'?eventTime(event)>=cutoff:true;
+  const timeFilter=({provider,event},scope)=>scope==='active'?countAsActive(provider,event,anyFresh):scope==='week'?openSince(event,weekStart,now):true;
   const vendorFilter=({provider},vendor)=>!vendor || provider.id===vendor;
   const regionFilter=({event},id)=>!id || regionalEvent(event,id);
   const matching=entries.filter(({provider,event})=>(!ids.kind || ids.kind===event.kind) && (!search ||
-    [provider.name,...Object.values(provider.names || {}),providerName(provider),provider.id,event.title,...event.locations,...event.services]
+    [provider.name,...Object.values(provider.names || {}),providerName(provider),provider.id,event.title,event.summary,...event.locations,...event.services]
       .join(' ').toLocaleLowerCase().includes(search)));
   const press=(container,key,value,label,count,color)=>{
     const button=node('button',null,'incident-filter-choice');
@@ -389,7 +393,7 @@ function showIncidents() {
   const signature=JSON.stringify([document.documentElement.lang,timeZonePreference(),loading,direct,
     events.map(({provider,event})=>[sources.get(provider.id)?.availability,event,isFollowed('event:'+event.id)])]);
   const reveal=pendingIncident?.id===direct && events.some(({event})=>event.id===direct) ? pendingIncident : null;
-  if (signature===incidentSignature && !reveal) {
+  if (signature===incidentSignature && (!reveal || reveal.shown)) {
     const ongoing=new Map(events.filter(({event})=>event.active).map(entry=>[entry.event.id,entry]));
     for (const card of list.querySelectorAll('.incident-item')) {
       const entry=ongoing.get(card.dataset.eventId);
@@ -453,15 +457,31 @@ function showIncidents() {
     (action?card?.querySelector('[data-action="'+action+'"]'):card?.querySelector('summary'))?.focus({preventScroll:true});
   }
   if (reveal) {
-    pendingIncident=null;
-    const summary=[...list.querySelectorAll('details')].find(item=>item.dataset.event===reveal.id)?.querySelector('summary');
     requestAnimationFrame(()=>{
-      if (!summary?.isConnected || requestedIncidentId!==reveal.id) return;
-      if (document.activeElement!==document.body && document.activeElement!==reveal.origin) return;
-      summary.focus({preventScroll:true});
+      if (pendingIncident!==reveal) return;
+      const summary=[...list.querySelectorAll('details')].find(item=>item.dataset.event===reveal.id)?.querySelector('summary');
+      if (!summary) return;
+      if (!reveal.shown) {
+        if (document.activeElement!==document.body && document.activeElement!==reveal.origin) {
+          pendingIncident=null;
+          return;
+        }
+        reveal.shown=true;
+        summary.focus({preventScroll:true});
+      }
       summary.scrollIntoView({block:'start'});
+      releaseIncident();
     });
   }
+}
+// The official lists and the archive arrive in either order, and the later one can move the incident a link names to
+// another group. So the page returns to it each time the list is drawn, until both are in (or given up on) or the reader
+// does something.
+function releaseIncident() {
+  if (pendingIncident?.shown && !loading && !archiveRequest) pendingIncident=null;
+}
+for (const type of ['wheel','touchstart','pointerdown','keydown']) {
+  window.addEventListener(type,()=>{ if (pendingIncident?.shown) pendingIncident=null; },{passive:true});
 }
 // These views name their pages themselves: one title per tool, service, region or report.
 const selfTitled = new Set(['mine','network','region','shared','split','tools']);
@@ -544,11 +564,10 @@ function mapState(region) {
 function scopedEvents(entries) {
   return entries.filter(({event})=>inRegion(event,selectedRegion));
 }
+// Events of the last 7 and 30 days, counted as the region pages and the incident filter count them.
 function timedCounts(events,now) {
-  return [7,30].map(days=>events.filter(({event})=>{
-    const at=eventTime(event);
-    return at>=now-days*86400000 && at<=now;
-  }).length);
+  const days=calendarDays(now,timeZonePreference()==='UTC');
+  return [7,30].map(length=>events.filter(({event})=>openSince(event,days.at(-length).start,now)).length);
 }
 function regionFiltersHref(region,vendor,scope,kind) {
   const params=new URLSearchParams();

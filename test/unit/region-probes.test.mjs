@@ -74,6 +74,13 @@ test('probes are placed in the site regions, with mainland China on its own', ()
   assert.equal(probeRegion({}), null);
   const outcome = probeOutcome(answer('eu', {status: 'finished', statusCode: 502}));
   assert.deepEqual([outcome.region, outcome.ok, outcome.status], ['eu', false, 502]);
+  // An answer behind a certificate that fails verification reaches no browser or package manager.
+  const refused = probeOutcome(answer('cn', {...ok, tls: {authorized: false, error: 'ERR_TLS_CERT_ALTNAME_INVALID'}}));
+  assert.deepEqual([refused.ok, refused.status, refused.certificate], [false, 200, 'ERR_TLS_CERT_ALTNAME_INVALID']);
+  // Only a probe without an answer has a reason of its own; an answer's raw output is its headers.
+  assert.equal(probeOutcome(answer('eu', {status: 'finished', statusCode: 502, rawOutput: 'HTTP/1.1 502 Bad Gateway'})).error, undefined);
+  assert.equal(probeOutcome(answer('cn', {status: 'failed', rawOutput: 'read ECONNRESET'})).error, 'read ECONNRESET');
+  assert.equal(probeOutcome(answer('cn', {...ok, tls: {authorized: true}})).ok, true);
 });
 
 test('a run measures every host in every region and summarises each region', async () => {
@@ -132,4 +139,17 @@ test('a followed service whose probes fail reads as unreachable, unless official
   assert.equal(watchState(target, [], [fresh]).code, 'unreachable');
   assert.equal(watchState(target, [], [{...fresh, state: 'major'}]).code, 'major');
   assert.equal(watchState(target, [], [{...fresh, probe: {state: 'suspect'}}]).code, 'normal');
+});
+
+test('a late feed keeps the last known state and its time, except for a region, which needs every current feed', () => {
+  const fetchedAt = '2026-12-26T10:32:00.000Z';
+  const late = {id: 'npm', availability: 'stale', fetchedAt, state: 'major'};
+  assert.deepEqual(watchState(targetForKey('ai:npm'), [], [late]), {code: 'major', asOf: fetchedAt});
+  assert.deepEqual(watchState(targetForKey('ai:npm'), [], [{...late, availability: 'fresh'}]), {code: 'major'});
+  assert.deepEqual(watchState(targetForKey('ai:npm'), [], [{...late, availability: 'unavailable'}]), {code: 'unavailable'});
+  const event = {id: 'aws:one', provider: 'aws', kind: 'incident', active: true, regions: ['eu'], startedAt: new Date().toISOString()};
+  const aws = {id: 'aws', availability: 'stale', fetchedAt, incidents: [event]};
+  assert.deepEqual(watchState(targetForKey('aws'), [aws]), {code: 'active', count: 1, asOf: fetchedAt});
+  assert.deepEqual(watchState(targetForKey('event:aws:one'), [aws]), {code: 'active', count: 1, asOf: fetchedAt});
+  assert.deepEqual(watchState(targetForKey('region:eu'), [aws]), {code: 'stale'});
 });

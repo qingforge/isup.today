@@ -75,14 +75,14 @@ export async function lookupReach(target,signal,report,runProbe) {
     update();
   }));
   state.elapsed=Math.round(performance.now()-start);
-  const findings=reachFindings({host,browser:state.browser,probes:probeList(state.http),countryName});
+  const findings=reachFindings({host,browser:state.browser,probes:probeList(state.http),countryName,reasonName:t});
   report.metrics={probes:findings.counts.total,answered:findings.counts.answered,elapsed:state.elapsed};
   return render(state,findings);
 }
 
 function render(state,final) {
   const findings=final || (state.browser && (state.http || state.httpError) ?
-    reachFindings({host:state.host,browser:state.browser,probes:probeList(state.http),countryName}) : null);
+    reachFindings({host:state.host,browser:state.browser,probes:probeList(state.http),countryName,reasonName:t}) : null);
   const status=node('span',null,'probe-result-label');
   if (final) {
     status.append(node('span',t('registryFinished'),'service-status operational'),
@@ -117,10 +117,13 @@ function render(state,final) {
 
   for (const item of state.follow || []) {
     const section=node('section',null,'reach-section reach-follow');
-    const place=item.from?placeName(item.from,countryName):'';
+    // It is asked for by country, so another probe there may have run it: the heading names the one that did.
+    const probe=probeList(item.data)[0]?.probe;
+    const place=!item.from?'':probe?placeName(probe,countryName):countryName(item.from.country);
     section.append(node('h3',item.kind==='port'?t('reachFollowPort',{port:state.port,place}):
       place?t('reachFollowTrace',{place}):t('reachFollowTraceNear')));
-    section.append(node('p',t(item.kind==='port'?'reachFollowPortWhy':place?'reachFollowTraceWhy':'reachFollowTraceNearWhy'),'tool-result-note'));
+    section.append(node('p',item.kind==='port'?t('reachFollowPortWhy',{from:placeName(item.from,countryName)}):
+      t(place?'reachFollowTraceWhy':'reachFollowTraceNearWhy'),'tool-result-note'));
     if (item.running) section.append(node('p',t('probeWaiting'),'tool-result-note'));
     else if (item.error) section.append(node('p',item.error,'tool-result-note'));
     else {

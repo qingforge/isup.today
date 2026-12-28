@@ -1,11 +1,13 @@
 import {alertKinds,channelEnabled} from './alert-transports.mjs';
+import {fromCache,toCache} from './edge-cache.mjs';
 import {ipdbHealth} from './ipdb.mjs';
 import {cloudSourceHealth} from './cloud-store.mjs';
 import {probeSummary,readProbeState} from './service-probes.mjs';
 import {availability,storedServices} from './service-store.mjs';
 import {probeTargets} from '../public/service-catalog.js';
 
-const headers={'Cache-Control':'public, max-age=30','X-Content-Type-Options':'nosniff'};
+const seconds=30;
+const headers={'Cache-Control':'public, max-age='+seconds,'X-Content-Type-Options':'nosniff'};
 const minute=60000;
 const globalpingLimits='https://api.globalping.io/v1/limits';
 
@@ -76,11 +78,11 @@ export async function siteHealth(request,env,context,fetcher=fetch) {
   const key=new Request(new URL('/api/health?format=3',request.url));
   const cache=globalThis.caches?.default;
   const cached=await cache?.match(key).catch(()=>null);
-  if (cached) return cached;
+  if (cached) return fromCache(cached,seconds);
   const [probe,alerts,ipdb,cloud,checks,services]=await Promise.all([probeQuota(fetcher),alertHealth(env),ipdbHealth(env),
     env.OBSERVATIONS?cloudSourceHealth(env.OBSERVATIONS):null,
     env.OBSERVATIONS?checksHealth(env.OBSERVATIONS):null,env.OBSERVATIONS?servicesHealth(env.OBSERVATIONS):null]);
   const response=Response.json({probe,alerts,ipdb,cloud,checks,services},{headers});
-  if (cache) context.waitUntil(cache.put(key,response.clone()).catch(()=>{}));
+  if (cache) context.waitUntil(cache.put(key,toCache(response.clone(),seconds)).catch(()=>{}));
   return response;
 }

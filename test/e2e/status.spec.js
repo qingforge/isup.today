@@ -46,6 +46,58 @@ test('keyboard focus stays inside an open modal', async ({page}) => {
   }
 });
 
+test('the incident search reads the notices, not only their titles', async ({page}) => {
+  await mockApis(page);
+  await page.goto('/status/incidents');
+  await expect(page.locator('#incidentsList details').first()).toBeVisible();
+  // AWS titles this notice "Region Availability" and lists me-south-1; only its text says Bahrain.
+  await page.fill('#incidentQuery', 'bahrain');
+  await expect(page.locator('#incidentsList details')).toHaveCount(1);
+  await expect(page.locator('#incidentsList details')).toContainText('me-south-1');
+  await expect(page.locator('#incidentsList .incident-card-excerpt')).toContainText('Bahrain');
+});
+
+test.describe('a link to an incident whose official list arrives after the archive', () => {
+  // The archive has this one far down among November's incidents; the official list moves it up to the ongoing ones.
+  const open = async page => {
+    await mockApis(page, {'/api/status': {delay: 2500}});
+    await page.goto('/incidents/cloudflare/0ocqieaifg7h');
+    const card = page.locator('.incident-item[data-event-id="cloudflare:0ocqieaifg7h"]');
+    await expect(card.locator('details')).toHaveAttribute('open', '');
+    await expect(card).not.toHaveAttribute('data-chronic', 'true');
+    return {card, top: () => card.evaluate(element => Math.round(element.getBoundingClientRect().top))};
+  };
+
+  test('stays at the incident, and leaves the page alone once both are in', async ({page}) => {
+    const {card, top} = await open(page);
+    await expect(card).toHaveAttribute('data-chronic', 'true');
+    await expect.poll(top).toBeLessThan(200);
+    expect(await top()).toBeGreaterThan(0);
+    // A scrollbar, or a tap on the phone's status bar, scrolls without an event that says it was the reader.
+    await page.evaluate(() => window.scrollBy(0, 600));
+    const position = await page.evaluate(() => scrollY);
+    const before = await card.elementHandle();
+    await page.evaluate(() => {
+      document.documentElement.lang = 'en';
+      document.dispatchEvent(new Event('isup-settings'));
+    });
+    await expect.poll(() => before.evaluate(element => element.isConnected)).toBe(false);
+    await page.waitForTimeout(200);
+    expect(await page.evaluate(() => scrollY)).toBe(position);
+  });
+
+  test('does not pull back a reader who has scrolled on meanwhile', async ({page}) => {
+    const {card, top} = await open(page);
+    await expect.poll(top).toBeLessThan(200);
+    await card.locator('summary').hover();
+    await page.mouse.wheel(0, 600);
+    await expect.poll(top).toBeLessThan(0);
+    await expect(card).toHaveAttribute('data-chronic', 'true');
+    await page.waitForTimeout(200);
+    expect(await top()).toBeLessThan(0);
+  });
+});
+
 test('long-running incidents are reported separately from acute outages', async ({page}) => {
   await mockApis(page);
   await page.goto('/');
@@ -102,6 +154,31 @@ test('the services directory lists problems first, and the home page counts them
   await expect(page.locator('#cloudServiceList a.ai-component:not(.upstream-home)')).toHaveCount(3);
   await expect(page.locator('#serviceOutages')).toHaveText('另有 3 项服务报告问题 →');
   await expect(page.locator('#serviceOutages')).toHaveAttribute('href', '/status/services?problems=1');
+});
+
+test('the overview asks for votes only while there is a provider to vote for', async ({page}) => {
+  const asked = [], loaded = new Set();
+  page.on('request', request => {
+    if (request.url().endsWith('/api/provider-votes')) asked.push(request.method());
+    loaded.add(new URL(request.url()).pathname);
+  });
+  await mockApis(page, {'/api/provider-votes': {json: {totals: {example: 3}, selected: [], session: false}}});
+  await page.goto('/');
+  await expect.poll(() => loaded.has('/provider-votes.js')).toBe(true);
+  await page.waitForLoadState('networkidle');
+  await expect(page.locator('.cloud-candidates')).toBeHidden();
+  const [sources, row] = await Promise.all(['.cloud-sources', '.cloud-footer-row'].map(selector => page.locator(selector).boundingBox()));
+  expect(Math.round(sources.width)).toBe(Math.round(row.width));
+  expect(asked).toEqual([]);
+  // With a provider on the list the card is back, and a vote is sent.
+  await page.route('**/provider-candidates.js', route => route.fulfill({contentType: 'text/javascript',
+    body: "export const candidates={example:{name:'Example Cloud',url:'https://example.com/'}};export const voterFormat=/^[a-f0-9]{32}$/;"}));
+  await page.reload();
+  const card = page.locator('#cloudCandidates article');
+  await expect(card).toContainText('Example Cloud');
+  await expect(card).toContainText('3 票');
+  await card.getByRole('button').click();
+  await expect.poll(() => asked).toEqual(['GET', 'POST']);
 });
 
 test('the directory filters by category, problems and search, and deep links open a service', async ({page}) => {
@@ -164,12 +241,54 @@ test('reachability by region shows a host-by-region matrix', async ({page}) => {
   await expect(table.locator('tbody tr')).toHaveCount(11);
   const docker = table.locator('tbody tr').filter({hasText: 'registry-1.docker.io'});
   await expect(docker.locator('td[data-state=blocked]')).toHaveCount(1);
-  await expect(docker.locator('td').last()).toHaveAttribute('aria-label', '中国大陆: 无法访问');
+  await expect(docker.locator('td button').last()).toHaveAttribute('aria-label', 'registry-1.docker.io · 中国大陆: 无法访问');
   await expect(docker.locator('td[data-state=reachable]')).toHaveCount(6);
   await expect(table.locator('tbody tr').filter({hasText: 'pypi.org'}).locator('td[data-state=waiting]')).toHaveCount(7);
   // Links to the section this replaced still land on it.
   await page.goto('/#services?group=china');
   await expect(page.locator('#service-group-reach')).toBeInViewport();
+});
+
+test('a reachability cell lists the city, network and answer of each of its probes', async ({page}) => {
+  const json = JSON.parse(readFileSync(new URL('../fixtures/ai-status.json', import.meta.url), 'utf8'));
+  const cell = json.reach.find(entry => entry.host === 'registry-1.docker.io').regions.cn;
+  cell.results = [
+    {region: 'cn', city: 'Chengdu', country: 'CN', network: 'Hangzhou Alibaba Advertising', ok: false, status: null, ms: 15000, error: 'read ECONNRESET'},
+    {region: 'cn', city: 'Guangzhou', country: 'CN', network: 'Shenzhen Tencent', ok: false, status: 200, ms: 90, certificate: 'ERR_TLS_CERT_ALTNAME_INVALID'},
+  ];
+  const views = [];
+  page.on('request', request => { if (request.url().includes('/api/ai-status')) views.push(new URL(request.url()).search); });
+  await mockApis(page, {'/api/ai-status': {json}});
+  await page.goto('/status/services?group=reach&lang=en');
+  const button = page.locator('#service-group-reach [data-cell="docker:cn"]');
+  const detail = page.locator('#reachDetail');
+  await expect(button).toHaveAttribute('aria-expanded', 'false');
+  expect(views).toEqual(['?view=summary']);
+  await button.click();
+  // The probes come with the full payload, loaded now rather than with the next refresh.
+  await expect(detail.locator('li')).toHaveText([/^Chengdu · China Hangzhou Alibaba Advertising\s*read ECONNRESET$/,
+    /^Guangzhou · China Shenzhen Tencent\s*HTTP 200 · Certificate: issued for another name · 90 ms$/]);
+  await expect(detail).toContainText('Mainland China → registry-1.docker.io');
+  await expect(detail).toBeInViewport();
+  expect(views).toEqual(['?view=summary', '']);
+  // The next refresh rebuilds the table around the reader.
+  await page.clock.runFor(61000);
+  await expect.poll(() => views.length).toBe(3);
+  await expect(button).toBeFocused();
+  await expect(detail).toBeInViewport();
+  await page.locator('#service-group-reach [data-cell="github:na"]').click();
+  await expect(detail).toContainText('North America → github.com');
+  await page.keyboard.press('Enter');
+  await expect(detail).toHaveCount(0);
+});
+
+test('a reachability cell says so when the details of its probes cannot be loaded', async ({page}) => {
+  await mockApis(page);
+  await page.route(url => url.pathname === '/api/ai-status' && !url.search, route => route.fulfill({status: 503, json: {}}));
+  await page.goto('/status/services?group=reach&lang=en');
+  await page.locator('#service-group-reach [data-cell="docker:cn"]').click();
+  await expect(page.locator('#reachDetail')).toContainText('0 of 2 probes reached it');
+  await expect(page.locator('#reachDetail p')).toHaveText('Details are temporarily unavailable. Try again.');
 });
 
 test('the status menu and search cover every service group and service', async ({page}) => {
@@ -215,6 +334,31 @@ test('possible upstream links fold into one line and show on the home page', asy
   await expect(fold.locator('.upstream-services li')).toHaveText(['MongoDB Atlas通报中点名该厂商或区域', 'Oracle Cloud (OCI)同时段独立探测开始失败']);
   await page.goto('/');
   await expect(page.locator('#cloudServiceList .upstream-home')).toHaveText('可能的上游关联：AWS ← MongoDB Atlas, Oracle Cloud (OCI)');
+});
+
+test('a broken service stays broken while its status feed is late, and says when that was read', async ({page}) => {
+  const json = JSON.parse(readFileSync(new URL('../fixtures/ai-status.json', import.meta.url), 'utf8'));
+  const readAt = new Date(fixtureTime.getTime() - 40 * 60000).toISOString();
+  Object.assign(json.services.find(service => service.id === 'openai'), {state: 'critical', availability: 'stale', fetchedAt: readAt});
+  Object.assign(json.services.find(service => service.id === 'github'), {state: 'none', availability: 'stale', fetchedAt: readAt});
+  await mockApis(page, {'/api/ai-status': {json}});
+  await page.addInitScript(() => localStorage.setItem('isup-watch', '["ai:openai","ai:github"]'));
+  await page.goto('/status/services');
+  const broken = page.locator('#service-row-openai .dir-official');
+  await expect(broken.locator('.service-status')).toHaveText('严重故障');
+  await expect(broken.locator('.service-status')).toHaveClass(/degraded/);
+  await expect(broken).toContainText(/截至 .*\d\d:\d\d/);
+  await expect(page.locator('.dir-row').first()).toHaveAttribute('id', 'service-row-openai');
+  // An old "operational" is shown with its time too, but no longer in green.
+  await page.fill('#directorySearch', 'github');
+  const quiet = page.locator('#service-row-github .dir-official');
+  await expect(quiet.locator('.service-status')).toHaveClass(/unknown/);
+  await expect(quiet).toContainText(/正常.*截至/);
+  await page.goto('/');
+  await expect(page.locator('#cloudServiceList a', {hasText: 'OpenAI'})).toContainText(/严重故障.*截至/);
+  await page.goto('/watch');
+  await expect(page.locator('#watchList li', {hasText: 'OpenAI'}).locator('.service-status')).toHaveClass(/degraded/);
+  await expect(page.locator('#watchList li', {hasText: 'OpenAI'})).toContainText('截至');
 });
 
 test('the list loads the status summary and fetches details only when a service is opened', async ({page}) => {
@@ -268,6 +412,31 @@ test('a sub-region says how many of its region\'s incidents name no more specifi
   await expect(page.locator('#regionTitle')).toHaveText('East Asia');
   await expect(page.locator('#regionLocations')).toContainText('asia-northeast1');
   await expect(page.locator('#regionHistoryNote')).toContainText('1 more incident in Asia in the last 30 days names no more specific place');
+});
+
+test('a region\'s figures agree with its table, with the overview and with the incident list', async ({page}) => {
+  // Two incidents open for months and last updated long ago, one that ended this week, one that ended before it.
+  const event = (id, startedAt, endedAt) => ({id: 'aws:' + id, provider: 'aws', title: 'Issue ' + id, startedAt, endedAt, updatedAt: endedAt || startedAt,
+    active: !endedAt, kind: 'incident', dateOnly: false, regions: ['mea'], subregions: ['me'], global: false, unspecified: false, locations: ['me-central-1'], services: [], summary: ''});
+  const status = JSON.parse(readFileSync(new URL('../fixtures/status.json', import.meta.url), 'utf8'));
+  for (const provider of status.providers) provider.incidents = provider.id !== 'aws' ? [] : [event('one', '2026-03-01T00:00:00.000Z'), event('two', '2026-03-02T00:00:00.000Z'),
+    event('week', '2026-11-22T00:00:00.000Z', '2026-11-23T00:00:00.000Z'), event('month', '2026-11-10T00:00:00.000Z', '2026-11-11T00:00:00.000Z')];
+  const sampledAt = fixtureTime.getTime();
+  const archive = {region: 'mea', providers: status.providers.map(({id}) => ({id, coverageStart: Date.parse('2026-11-12T08:00:00Z'), sampledAt, events: []}))};
+  await mockApis(page, {'/api/status': {json: status}, '/api/region-history': {json: archive}});
+  await page.goto('/status/region/mea?lang=en');
+  await expect(page.locator('#regionMetrics > div')).toHaveText([/^0Ongoing/, '3Last 7 days', '4Last 30 days', /^0\/\d+Providers with ongoing incidentsPlus 1 with a long-running incident$/]);
+  const cells = page.locator('#regionTrendTable tbody tr');
+  const counts = await cells.locator('td:last-child').evaluateAll(all => all.map(cell => Number(cell.lastChild.textContent)));
+  expect(counts.reduce((sum, value) => sum + value, 0)).toBe(4);
+  // The estimate names its first possible day; a provider with incidents open for months gets none.
+  await expect(cells.filter({has: page.locator('[data-vendor=azure]')}).locator('td').nth(2)).toContainText(/from Dec 1[12]/);
+  await expect(cells.filter({has: page.locator('[data-vendor=aws]')}).locator('td').nth(2)).toContainText('—');
+  await expect(page.locator('#regionHistoryNote')).toContainText('No estimate (—) where an incident lasted more than 14 days');
+  await page.goto('/?lang=en');
+  await expect(page.locator('#cloudRegionList a[href$="/region/mea"]')).toContainText('7 days 3 · 30 days 4');
+  await page.goto('/status/incidents?region=mea&scope=week&lang=en');
+  await expect(page.locator('#incidentsTitle')).toContainText('3');
 });
 
 test('a service check page lays out each source with where it was observed, without a verdict', async ({page}) => {
@@ -342,7 +511,8 @@ test('long-running incidents are amber on the region page, the followed list and
   await expect(aws).toHaveText('2 起长期事件');
   await expect(aws).toHaveClass(/long-running/);
   await expect(page.locator('#regionMetrics > div').first()).toHaveText('0正在进行另有 2 起长期事件');
-  await expect(page.locator('#regionMetrics > div').last()).toContainText('1/');
+  // No current outage, so no affected provider either: the one with old incidents is counted apart, like the incidents.
+  await expect(page.locator('#regionMetrics > div').last()).toHaveText(/^0\/\d+有故障的厂商另有 1 家有长期事件$/);
   await page.goto('/watch');
   await expect(page.locator('#watchList .service-status')).toHaveText('2 起长期事件');
   await expect(page.locator('#watchList .service-status')).toHaveClass(/long-running/);

@@ -1,12 +1,13 @@
 import {areas} from './regions.mjs';
+import {statuspageSites,text} from './sources.mjs';
+import {cloudProviders} from '../public/registry.js';
 
-const base = 'https://www.cloudflarestatus.com/api/v2/scheduled-maintenances/';
-const target = 'https://www.cloudflarestatus.com/';
 const states = new Set(['scheduled','in_progress','verifying']);
 const clean = value => typeof value === 'string' ? value.trim().slice(0,1400) : '';
+const list = value => Array.isArray(value) ? value : [];
 
-async function feed(fetcher, scope) {
-  const response = await fetcher(base+scope+'.json',{
+async function feed(fetcher, url) {
+  const response = await fetcher(url,{
     headers:{Accept:'application/json','User-Agent':'isup.today/1.0 (+https://isup.today/about)'},
     redirect:'manual',signal:AbortSignal.timeout(9000),
   });
@@ -16,31 +17,46 @@ async function feed(fetcher, scope) {
   return payload.scheduled_maintenances;
 }
 
-function normalize(entry) {
+// Where a window takes place. Cloudflare's updates name each affected place in full; the other providers name their data
+// centres in the components or, failing that, in the title. "[Global]" in a title is the provider's word for everywhere.
+function noticePlaces(provider,{name:title,components},updates) {
+  const names=list(components).map(item=>clean(item?.name)).filter(Boolean);
+  const site=statuspageSites[provider];
+  if (!site) {
+    const affected=updates.map(update=>list(update?.affected_components)).find(items=>items.length) || [];
+    const places=affected.map(item=>clean(item?.name)).filter(Boolean);
+    return places.length?places:names;
+  }
+  const places=names.map(site.place).filter(Boolean);
+  return places.length?places:
+    site.candidates(title).map(name=>/^global$/i.test(name)?'Global':site.place(name)).filter(Boolean);
+}
+function normalize(provider,origin,entry) {
   if (!entry || typeof entry !== 'object') return null;
   const {id,status,scheduled_for:start,scheduled_until:end}=entry;
-  const title=clean(entry.name);
+  const title=text(entry.name);
   if (!/^[a-z0-9]{6,40}$/i.test(id || '') || !states.has(status) || !title ||
       !Number.isFinite(Date.parse(start)) || !Number.isFinite(Date.parse(end)) || Date.parse(end)<=Date.parse(start)) return null;
-  const updates = Array.isArray(entry.incident_updates) ? entry.incident_updates : [];
-  const affected = updates.find(item=>Array.isArray(item?.affected_components) && item.affected_components.length)?.affected_components || [];
-  const locations = affected.map(item=>clean(item?.name)).filter(Boolean);
-  const components = Array.isArray(entry.components) ? entry.components : [];
-  const descriptions = locations.length ? locations : components.map(item=>clean(item?.name));
+  // Newest first. Notes such as "Scheduled maintenance is currently in progress." say less than the text before them.
+  const updates = list(entry.incident_updates);
+  const bodies = updates.map(update=>text(update?.body));
   return {
     id,title,status,scheduledFor:new Date(start).toISOString(),scheduledUntil:new Date(end).toISOString(),
     updatedAt:Number.isFinite(Date.parse(entry.updated_at))?new Date(entry.updated_at).toISOString():null,
-    ...areas(descriptions),url:target+'incidents/'+id,
-    summary:clean(updates.find(item=>item?.status==='scheduled' && clean(item.body).length>100)?.body || updates[0]?.body),
+    ...areas(noticePlaces(provider,entry,updates)),url:origin+'incidents/'+id,
+    summary:bodies.find(body=>body.length>100) || bodies[0] || '',
   };
 }
-export async function cloudflareMaintenance(fetcher) {
-  const results=await Promise.allSettled([feed(fetcher,'upcoming'),feed(fetcher,'active')]);
+// The windows an Atlassian Statuspage publishes: announced, and under way. Two requests a provider.
+async function statuspageMaintenance(provider,fetcher) {
+  const origin=cloudProviders.find(({id})=>id===provider).url;
+  const results=await Promise.allSettled(['upcoming','active'].map(scope=>
+    feed(fetcher,origin+'api/v2/scheduled-maintenances/'+scope+'.json')));
   const received=results.filter(result=>result.status==='fulfilled');
-  if (!received.length) throw Error('Cloudflare maintenance feeds unavailable');
+  if (!received.length) throw results[0].reason;
   const rows = new Map();
   for (const entry of received.flatMap(result=>result.value)) {
-    const item = normalize(entry);
+    const item = normalize(provider,origin,entry);
     if (item) rows.set(item.id,item);
   }
   return {events:[...rows.values()].sort((a,b)=>a.scheduledFor.localeCompare(b.scheduledFor)),partial:received.length<results.length};
@@ -125,7 +141,7 @@ function normalizeAlibabaEntry(item,now) {
   return [...seen.values()];
 }
 
-export async function alibabaMaintenance(fetcher,now=Date.now()) {
+async function alibabaMaintenance(fetcher,now=Date.now()) {
   const response=await fetcher(alibabaFeed,{headers:{Accept:'application/rss+xml, application/xml, text/xml'},
     redirect:'manual',signal:AbortSignal.timeout(9000)});
   if (!response.ok) throw Error('HTTP '+response.status);
@@ -137,4 +153,12 @@ export async function alibabaMaintenance(fetcher,now=Date.now()) {
   return {events:events.sort((a,b)=>a.scheduledFor.localeCompare(b.scheduledFor))};
 }
 
-export const maintenanceAdapters={cloudflare:cloudflareMaintenance,alibaba:alibabaMaintenance};
+// The providers whose maintenance feeds this site reads. A visit to /api/maintenance or /maintenance.ics reads them all,
+// each with one read and one write of the Cache API besides its own requests: 19 subrequests when nothing is cached.
+export const maintenanceAdapters={
+  cloudflare:fetcher=>statuspageMaintenance('cloudflare',fetcher),
+  alibaba:alibabaMaintenance,
+  digitalocean:fetcher=>statuspageMaintenance('digitalocean',fetcher),
+  linode:fetcher=>statuspageMaintenance('linode',fetcher),
+  ovhcloud:fetcher=>statuspageMaintenance('ovhcloud',fetcher),
+};

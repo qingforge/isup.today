@@ -188,6 +188,39 @@ test('global DNS lists the nodes each region resolves to, with their operator an
   await expect(nodes.first()).toContainText('JP SG');
 });
 
+test('global DNS marks places only databases name, and draws no line to one that several continents were given', async ({page}) => {
+  const probes = [['Tokyo', 'JP', 'AS', '104.16.1.1'], ['Berlin', 'DE', 'EU', '104.16.1.1'], ['Paris', 'FR', 'EU', '104.16.2.2'],
+    ['Sydney', 'AU', 'OC', '104.16.3.3'], ['Montreal', 'CA', 'NA', '104.16.3.3']];
+  const geo = {
+    '104.16.1.1': {level: 'city', cc: 'US', city: 'San Francisco', lat: 37.77, lon: -122.42, rule: 'db-agree'},
+    '104.16.2.2': {level: 'city', cc: 'DE', city: 'Frankfurt', lat: 50.11, lon: 8.68, rule: 'db-agree'},
+    '104.16.3.3': {level: 'city', cc: 'US', city: 'Ashburn', lat: 39.04, lon: -77.49, rule: 'cloud-region'},
+  };
+  await page.route('**/api/tools/probes', route => route.fulfill({json: {id: 'dns1'}}));
+  await page.route('**/api/tools/probes/dns1', route => route.fulfill({json: {
+    id: 'dns1', type: 'dns', status: 'finished', target: 'example.com', createdAt: '2026-11-26T05:00:00Z', updatedAt: '2026-11-26T05:00:02Z',
+    measurementOptions: {query: {type: 'A'}},
+    results: probes.map(([city, country, continent, ip]) => ({probe: {city, country, continent, latitude: 10, longitude: 10},
+      result: {status: 'finished', statusCode: 0, timings: {total: 20}, answers: [{type: 'A', value: ip, ttl: 300}]}})),
+  }}));
+  await page.route('**/api/ip/bulk', route => {
+    const {ips} = JSON.parse(route.request().postData());
+    route.fulfill({json: {results: Object.fromEntries(ips.map(ip => [ip, {ip, geo: geo[ip], routing: null}]))}});
+  });
+  await page.goto('/#tools/gdns');
+  await page.fill('#toolTarget', 'example.com');
+  await page.click('#measureSubmit');
+  const place = ip => page.locator('.probe-nodes li').filter({hasText: ip}).locator('.probe-hop-place');
+  await expect(place('104.16.1.1')).toHaveText('San Francisco · US数据库推测', {timeout: 15000});
+  await expect(place('104.16.2.2')).toHaveText('Frankfurt · DE数据库推测');
+  await expect(place('104.16.3.3')).toHaveText('Ashburn · US');
+  await expect(page.locator('.probe-nodes .tool-result-note')).toContainText('地图不画连线');
+  // One line from Paris to Frankfurt and two to the cloud region; none to the address Tokyo and Berlin share.
+  await expect(page.locator('.probe-map .probe-route-line')).toHaveCount(3);
+  expect(await page.locator('.probe-map .probe-target').evaluateAll(list => list.map(dot => dot.dataset.ip).sort()))
+    .toEqual(['104.16.2.2', '104.16.3.3']);
+});
+
 const webProbes = [['Los Angeles', 'US', 34.05, -118.24, 'LAX', [2, 2, 6, 20, 4]], ['Tokyo', 'JP', 35.7, 139.7, 'NRT', [8, 104, 106, 110, 14]],
   ['Johannesburg', 'ZA', -26.2, 28, 'JNB', null]];
 const webMeasurement = method => ({id: 'w1', type: 'http', status: 'finished', target: 'example.com',
@@ -245,15 +278,23 @@ test('ASN distribution maps an operator\'s announced prefixes by place', async (
     {resource: '104.16.0.0/13', locations: [{country: 'US', city: 'San Francisco', latitude: 37.77, longitude: -122.4, covered_percentage: 80},
       {country: 'DE', city: 'Frankfurt', latitude: 50.1, longitude: 8.7, covered_percentage: 20}]},
     {resource: '2606:4700::/32', locations: [{country: 'US', city: 'San Francisco', latitude: 37.77, longitude: -122.4, covered_percentage: 100}]},
+    // One city, two coordinates; and a second city of the same name.
+    {resource: '5.101.96.0/20', locations: [{country: 'US', city: 'Portland', latitude: 45.52, longitude: -122.68, covered_percentage: 50},
+      {country: 'US', city: 'Portland', latitude: 45.48, longitude: -122.61, covered_percentage: 25},
+      {country: 'US', city: 'Portland', latitude: 43.66, longitude: -70.26, covered_percentage: 25}]},
     // GeoLite leaves some prefixes unplaced.
     {resource: '1.0.0.0/24', locations: [{country: '?', city: '', latitude: 0, longitude: 0, covered_percentage: 0.02}]}]}}}));
   await page.route(/stat\.ripe\.net\/data\/as-overview/, route => route.fulfill({json: {status: 'ok', data: {holder: 'CLOUDFLARENET - Cloudflare, Inc.'}}}));
   await page.goto('/#tools/asn?target=13335');
   const map = page.locator('.asn-map');
   await expect(map).toBeVisible({timeout: 15000});
-  await expect(map.locator('circle.asn-bubble')).toHaveCount(2);
+  await expect(map.locator('circle.asn-bubble')).toHaveCount(4);
   await expect(page.locator('.tool-workbench')).toContainText('CLOUDFLARENET');
   await expect(page.locator('.asn-city-list li').first()).toContainText('San Francisco');
+  const portland = page.locator('.asn-city-list li', {hasText: 'Portland'});
+  await expect(portland).toHaveCount(2);
+  await expect(portland.first()).toContainText('1 个前缀');
+  await expect(portland.first().locator('code')).toHaveText('5.101.96.0/20');
 });
 
 test('DNS lookup draws the CNAME chain to the addresses', async ({page}) => {

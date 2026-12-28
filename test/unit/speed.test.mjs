@@ -1,6 +1,50 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {implausibleUpload, uploadDuration} from '../../public/speed-measure.js';
+import {implausibleUpload, runSpeedMeasurement, uploadDuration} from '../../public/speed-measure.js';
+
+const mib = 1024 * 1024;
+// A test server that answers every transfer after a few milliseconds, except the sizes `fails` turns away.
+async function measured(fails) {
+  const saved = globalThis.fetch;
+  const sizes = {download: [], upload: []};
+  const pause = () => new Promise(resolve => setTimeout(resolve, 15));
+  globalThis.fetch = async (url, {method, body} = {}) => {
+    const phase = method === 'POST' ? 'upload' : 'download';
+    const bytes = body?.length ?? Number(new URL(url).searchParams.get('bytes'));
+    if (!bytes) return new Response('');
+    sizes[phase].push(bytes / mib);
+    await pause();
+    const failure = fails(phase, bytes);
+    if (failure) throw failure;
+    if (phase === 'upload') return new Response('', {headers: {'cf-meta-upload-bytes': String(bytes)}});
+    return new Response(new ReadableStream({async start(controller) { await pause(); controller.enqueue(new Uint8Array(bytes)); controller.close(); }}));
+  };
+  try {
+    return {sizes, result: await runSpeedMeasurement(new AbortController().signal, {onUpdate() {}, onSample() {}})};
+  } finally {
+    globalThis.fetch = saved;
+  }
+}
+
+test('a size the test server refuses is skipped, and the larger ones are still measured', async () => {
+  const {sizes, result} = await measured((phase, bytes) => phase === 'download' && bytes === 8 * mib && TypeError('Failed to fetch'));
+  assert.deepEqual(sizes.download, [0.25, 1, 4, 8, 32]);
+  assert.deepEqual(sizes.upload, [0.25, 1, 4, 12, 24]);
+  assert.deepEqual(result.cutShort, []);
+  assert.ok(result.download > 0 && result.upload > 0);
+});
+
+test('a phase that ends on failed transfers says its reading was cut short', async () => {
+  const refused = await measured((phase, bytes) => phase === 'download' && bytes > 4 * mib && TypeError('Failed to fetch'));
+  assert.deepEqual([refused.sizes.download, refused.result.cutShort], [[0.25, 1, 4, 8, 32], ['download']]);
+  assert.ok(refused.result.download > 0, 'the short reading is kept');
+  // A stalled transfer already waited its full time limit; the next, larger one would only stall again.
+  const stalled = await measured((phase, bytes) => phase === 'upload' && bytes === 4 * mib && new DOMException('Timed out', 'TimeoutError'));
+  assert.deepEqual([stalled.sizes.upload, stalled.result.cutShort], [[0.25, 1, 4], ['upload']]);
+  // Without any reading there is nothing to qualify: the test says the metric is missing.
+  const blocked = await measured(phase => phase === 'download' && TypeError('Failed to fetch'));
+  assert.deepEqual([blocked.sizes.download, blocked.result.download, blocked.result.cutShort], [[0.25, 1], null, []]);
+});
 
 test('upload duration spans request start to response headers, without subtracting server time', () => {
   // A 4 MiB upload that took 300 ms to send and acknowledge.

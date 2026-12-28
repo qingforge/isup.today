@@ -241,6 +241,22 @@ pub fn asn_names_txt(text: &str, names: &mut std::collections::HashMap<u32, (Str
     added
 }
 
+/// Published ranges whose provider documents each address as answering from many places at once, so no city is right:
+/// - Cloudflare announces all of its ranges from every location;
+/// - AWS Global Accelerator's static addresses "are anycast from the AWS edge network" (docs.aws.amazon.com/global-accelerator/
+///   latest/dg/what-is-global-accelerator.html) and are the entries of region GLOBAL (introduction-ip-ranges.html there);
+///   its entries of a named region are the edge servers' own addresses;
+/// - Google Cloud's global external addresses belong to its global load balancers (docs.cloud.google.com/compute/docs/
+///   ip-addresses), which use "a single anycast IP address" (/load-balancing/docs/load-balancing-overview there).
+fn anycast_range(provider: &str, region: Option<&str>, services: &[String]) -> bool {
+    match (provider, region) {
+        ("Cloudflare", _) => true,
+        ("AWS", Some("GLOBAL")) => services.iter().any(|s| s == "GLOBALACCELERATOR"),
+        ("Google Cloud", Some("global")) => true,
+        _ => false,
+    }
+}
+
 /// Collects (provider, prefix) -> regions and services, then emits one claim per prefix.
 #[derive(Default)]
 pub struct CloudRanges {
@@ -270,8 +286,7 @@ impl CloudRanges {
             regions.sort();
             services.sort();
             let region = if regions.len() == 1 { Some(regions[0].clone()) } else { None };
-            // Cloudflare announces all of its published ranges by anycast from every location.
-            let value = if provider == "Cloudflare" {
+            let value = if anycast_range(&provider, region.as_deref(), &services) {
                 json!({"cloud": {"provider": provider, "region": region, "services": services, "anycast": true}})
             } else {
                 json!({"cloud": {"provider": provider, "region": region, "services": services}})
@@ -447,6 +462,31 @@ mod tests {
         assert_eq!(azure(&mut cloud, &data), 2);
         let (claims, _) = cloud.claims();
         assert_eq!(claims[0].value["cloud"]["region"], "eastus");
+    }
+
+    #[test]
+    fn global_ranges_are_anycast() {
+        let mut cloud = CloudRanges::default();
+        aws(&mut cloud, &json!({"prefixes": [
+            {"ip_prefix": "75.2.0.0/17", "region": "GLOBAL", "service": "AMAZON"},
+            {"ip_prefix": "75.2.0.0/17", "region": "GLOBAL", "service": "GLOBALACCELERATOR"},
+            {"ip_prefix": "13.248.96.0/24", "region": "eu-west-1", "service": "GLOBALACCELERATOR"},
+            {"ip_prefix": "13.32.0.0/15", "region": "GLOBAL", "service": "CLOUDFRONT"}
+        ]}));
+        gcp(&mut cloud, &json!({"prefixes": [
+            {"ipv4Prefix": "34.120.0.0/16", "service": "Google Cloud", "scope": "global"},
+            {"ipv4Prefix": "34.80.0.0/15", "service": "Google Cloud", "scope": "asia-east1"}
+        ]}));
+        cloud.add("Cloudflare", "104.16.0.0/13", None, None);
+        let anycast: Vec<(u128, bool)> = cloud.claims().0.iter()
+            .map(|c| (c.keys.start, c.value["cloud"]["anycast"].as_bool() == Some(true))).collect();
+        let of = |ip: &str| anycast.iter().find(|c| c.0 == crate::addr::parse_ip(ip).unwrap().1).unwrap().1;
+        assert!(of("75.2.0.0"), "accelerator addresses");
+        assert!(!of("13.248.96.0"), "an accelerator's edge servers have a place");
+        assert!(!of("13.32.0.0"), "each CloudFront location has addresses of its own");
+        assert!(of("34.120.0.0"), "global load balancer addresses");
+        assert!(!of("34.80.0.0"));
+        assert!(of("104.16.0.0"));
     }
 
     #[test]

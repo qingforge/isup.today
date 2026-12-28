@@ -45,30 +45,36 @@ export function eventMatches(target,event) {
   return target.type==='i' && target.id===event.id;
 }
 
+// What a target's official source says: a code, its count where it has one, and `asOf` when the feed is late and this is
+// what it said then (toneOf in status-tone.js has the colour).
 export function watchState(target,cloud=[],ai=[]) {
   if (target.ai) {
     const source=ai.find(item=>item.id===target.ai);
-    if (source?.availability!=='fresh') return {code:source?.availability==='stale'?'stale':'unavailable'};
+    if (!['fresh','stale'].includes(source?.availability)) return {code:'unavailable'};
+    const late=source.availability==='stale'?{asOf:source.fetchedAt}:{};
     const component=target.type==='s' && serviceProfiles[target.id]?.component;
     const state=component ? source.components?.find(item=>item.name===component)?.status : source.state;
     const code=serviceStateCode[state] || 'unavailable';
     // Independent probes failing twice in a row outrank an official page that reports nothing.
     if (target.type==='a' && source.probe?.state==='down' && ['normal','noReports'].includes(code)) return {code:'unreachable'};
-    return code==='longRunning' ? {code,count:source.openCount || 1} : {code};
+    return code==='longRunning' ? {code,count:source.openCount || 1,...late} : code==='unavailable' ? {code} : {code,...late};
   }
   const sources=target.type==='r'?cloud:cloud.filter(item=>item.id===(target.provider || target.id));
   const fresh=sources.filter(source=>source.availability==='fresh');
-  const relevant=fresh.flatMap(source=>source.incidents.filter(event=>eventMatches(target,event)));
+  // One provider's late feed still says what was wrong. A region is every provider's current feed, so there it says nothing.
+  const old=target.type!=='r' && !fresh.length && sources.find(source=>source.availability==='stale');
+  const late=old?{asOf:old.fetchedAt}:{};
+  const relevant=(old?[old]:fresh).flatMap(source=>source.incidents.filter(event=>eventMatches(target,event)));
   // As on the overview (incident-tiers.js): a long-running incident is reported as one, never as a current outage.
   const active=relevant.filter(event=>isAcute(event)).length;
-  if (active) return {code:'active',count:active};
+  if (active) return {code:'active',count:active,...late};
   const longRunning=relevant.filter(event=>isChronic(event)).length;
-  if (longRunning) return {code:'longRunning',count:longRunning};
-  if (relevant.some(event=>event.active)) return {code:'maintenance'};
-  if (target.type==='i' && relevant.length) return {code:'resolved'};
-  if (!fresh.length) return {code:sources.some(source=>source.availability==='stale')?'stale':'unavailable'};
+  if (longRunning) return {code:'longRunning',count:longRunning,...late};
+  if (relevant.some(event=>event.active)) return {code:'maintenance',...late};
+  if (target.type==='i' && relevant.length) return {code:'resolved',...late};
+  if (!fresh.length && !old) return {code:sources.some(source=>source.availability==='stale')?'stale':'unavailable'};
   if (target.type==='i') return {code:'unavailable'};
   if (target.type==='r' && (fresh.length!==watchRegionsCoverage || fresh.some(source=>source.incidents.some(event=>event.active && event.unspecified)))) return {code:'incomplete'};
-  return {code:'noReports'};
+  return {code:'noReports',...late};
 }
 const watchRegionsCoverage=Object.keys(vendors).length;

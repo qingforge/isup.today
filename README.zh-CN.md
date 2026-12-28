@@ -43,7 +43,7 @@
 | [`/`](https://isup.today/?lang=zh) | 🌍 全球状态：急性故障、长期事件、地图、AI 状态、维护 |
 | [`/status/incidents`](https://isup.today/status/incidents?lang=zh) | 📋 事件浏览，可按时间、厂商、区域筛选 |
 | [`/status/region/asia`](https://isup.today/status/region/asia?lang=zh) | 🧭 区域历史与估算可用率。亚洲、中东与非洲再细分：[`/status/region/asia/cn`](https://isup.today/status/region/asia/cn?lang=zh)（中国大陆）、`eastasia`、`southasia`、`seasia`、`mea/me`、`mea/africa` |
-| [`/status/ai`](https://isup.today/status/ai?lang=zh) · [`/status/maintenance`](https://isup.today/status/maintenance?lang=zh) | 🤖 AI 服务状态 · 🛠️ 未来 7 天维护日历（`/maintenance.ics`） |
+| [`/status/ai`](https://isup.today/status/ai?lang=zh) · [`/status/maintenance`](https://isup.today/status/maintenance?lang=zh) | 🤖 AI 服务状态 · 🛠️ 已公布的维护：未来 7 天及以后（`/maintenance.ics`） |
 | [`/status/services`](https://isup.today/status/services?lang=zh) | 🧱 服务状态目录：所有服务一个列表，异常置顶，可搜索、按类别筛选、只看异常或只看关注（`/status/ai` 打开即筛选为 AI） |
 | [`/check`](https://isup.today/check?lang=zh) · [`/check/claude`](https://isup.today/check/claude?lang=zh) | 🛰️ 全部服务或单项服务的出口 IP 检测 |
 | [`/check/split/country`](https://isup.today/check/split/country?lang=zh) · [`/check/split/major`](https://isup.today/check/split/major?lang=zh) | 🔀 按国家和按主要服务的分流检测 |
@@ -148,7 +148,7 @@ npm run dev                # http://localhost:8787
 - **来源**：AWS Health 当前事件、Azure Status RSS 与事后复盘、Google Cloud Service Health、Cloudflare Status API、阿里云 Health Status、腾讯云 Health Dashboard、OCI Status 事件历史、华为云服务健康看板，以及 DigitalOcean、Akamai（Linode）和 OVHcloud Public Cloud 的 Statuspage。这些来源中的数据中心代码（`SFO3`、`GRA`、`ES-MAD (Madrid)`）会先补全国家名，再归入区域。
 - **新鲜度**：`*/2` 定时任务按"最久未刷新优先"轮转刷新各来源（每次最多 7 家，以符合定时任务的子请求和 CPU 限制），每家每 2–4 分钟刷新一次，最后一份成功结果存于 D1（`cloud_sources`，`worker/cloud-store.mjs`），请求用一次查询读取全部来源。页面可见时浏览器每分钟刷新。超过 10 分钟的快照标记为过期，超过 24 小时视为不可用。
 - **地图**：只定位能识别区域的通报，其余留在全球事件中。各厂商的披露范围和延迟不同。
-- **维护**：Cloudflare 计划维护 API 与阿里云国际站公告 RSS。阿里云只纳入有明确起止时间和时区的维护窗口。可订阅 `/maintenance.ics`（可加 `?region=asia`）。
+- **维护**：Cloudflare、DigitalOcean、Akamai Cloud (Linode) 与 OVHcloud 的 Statuspage 维护接口，以及阿里云国际站公告 RSS。阿里云只纳入有明确起止时间和时区的维护窗口。页面会列出未覆盖的厂商。可订阅 `/maintenance.ics`（可加 `?region=asia`）。
 - **存档**：每 15 分钟归档一次公开事件。区域页对重叠故障只计一次，只有 30 天存档和事件时长足够时才估算可用率。
 - **独立观测**（可选）：每两分钟探测固定的厂商端点，连续两轮超过 30% 异常且来自至少两个 ASN 才显示线索。未配置采集时该功能隐藏。
 - **网络工具**：Ping、DNS、路由追踪、MTR、TCP、HTTP 由 Worker 转发给 Globalping，默认使用访客所在大洲的探针。Globalping 的结果是公开数据。RDAP 和 BGP 结果在边缘缓存（1 小时／10 分钟）。

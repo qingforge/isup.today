@@ -1,5 +1,50 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {calendarDays, openSince, regionalMetrics} from '../../public/region-history.js';
+
+const now = Date.parse('2026-12-26T13:00:00Z');
+const day = 86400000;
+const days = calendarDays(now, true);
+const ago = value => new Date(now - value * day).toISOString();
+// Began and ended that many days ago; without an end it is still open.
+const incident = (began, ended, more) => ({kind: 'incident', active: ended === undefined, startedAt: ago(began), endedAt: ended === undefined ? null : ago(ended),
+  updatedAt: ago(ended ?? began), ...more});
+const unended = (began, updated) => ({...incident(began, updated), endedAt: null});
+
+test('an incident is in the last N days when it was open in them, whenever it was last updated', () => {
+  const week = days.at(-7).start;
+  assert.ok(openSince(incident(296), week, now), 'still open, last updated long ago');
+  assert.ok(openSince(incident(20, 3), week, now), 'ended inside');
+  assert.ok(!openSince(incident(20, 12, {updatedAt: ago(1)}), week, now), 'over before the week began, though its report was edited in it');
+  assert.ok(!openSince(incident(-2), week, now), 'planned for the day after tomorrow');
+  // No known end: the dates it has decide, and an archived one was open until it was last listed.
+  assert.ok(openSince(unended(9, 2), week, now));
+  assert.ok(!openSince(unended(9, 8), week, now));
+  assert.ok(openSince({...unended(30, 30), archivedActive: true, archivedSeenAt: now - 4 * day}, week, now));
+  assert.ok(openSince({...unended(30, 30), lastKnownEnd: now - 4 * day}, week, now));
+});
+
+test('availability says when it can first appear, and is never estimated from an incident that lasted for weeks', () => {
+  const kept = {coverageStart: Date.parse('2026-12-10T13:28:00Z'), sampledAt: now};
+  const pending = regionalMetrics([incident(3, 2.9)], kept, days, now);
+  assert.deepEqual([pending.availability, pending.covered, pending.estimable, pending.count], [null, false, true, 1]);
+  assert.equal(new Date(pending.readyOn).toISOString(), '2027-01-09T12:00:00.000Z');
+  // That day, and not the day before, the window lies inside the archive.
+  const covered = date => regionalMetrics([], {...kept, sampledAt: date}, calendarDays(date, true), date).covered;
+  assert.deepEqual([covered(pending.readyOn - day), covered(pending.readyOn)], [false, true]);
+  // An archive that has stopped promises nothing.
+  assert.equal(regionalMetrics([], {...kept, sampledAt: now - day}, days, now).readyOn, null);
+
+  const full = {coverageStart: 0, sampledAt: now};
+  const day30 = now - days[0].start;
+  const {availability} = regionalMetrics([incident(3, 2)], full, days, now);
+  assert.ok(Math.abs(availability - 100 * (1 - day / day30)) < 1e-9);
+  // Open for months: a notice about one part, not a provider that was down all month (it would read 0 %).
+  for (const event of [incident(296), incident(40, 5), incident(3, 2, {dateOnly: true})]) {
+    const stats = regionalMetrics([event], full, days, now);
+    assert.deepEqual([stats.availability, stats.estimable, stats.count], [null, false, 1]);
+  }
+});
 
 function memoryCache() {
   const entries = new Map();

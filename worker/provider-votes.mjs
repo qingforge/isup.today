@@ -13,7 +13,8 @@ async function countVotes(db,voter,update) {
   const [counts,own]=results.slice(-2);
   const totals=Object.fromEntries(Object.keys(candidates).map(id=>[id,0]));
   for (const {vendor,count} of counts.results) if (Object.hasOwn(candidates,vendor)) totals[vendor]=count;
-  return {totals,selected:own.results.map(item=>item.vendor)};
+  // A provider that has left the list keeps its rows, but the page knows nothing of it any more.
+  return {totals,selected:own.results.map(item=>item.vendor).filter(id=>Object.hasOwn(candidates,id))};
 }
 export async function providerVotes(request,env) {
   const method=request.method;

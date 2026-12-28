@@ -121,21 +121,26 @@ fn route_row(route: &Route, orig: u32, ups: u32) -> (u64, Vec<u8>) {
 /// Replaces the geo source layers by the fused geo id and merges neighbours that became identical.
 #[allow(clippy::too_many_arguments)]
 fn fuse_geo(intervals: Vec<Interval>, geo: &geo::GeoData, adjusts: &[geo::Adjust], reg_cc: &HashMap<u32, (Option<String>, bool)>,
-    anycast_attr: &std::collections::HashSet<u32>, cloud_attr: &HashMap<u32, geo::CloudSite>, dict: &mut DictBuilder,
-    cache: &mut HashMap<[u32; 8], u32>, levels: &mut BTreeMap<String, u64>, v6: bool,
+    anycast_attr: &std::collections::HashSet<u32>, cloud_attr: &HashMap<u32, geo::CloudSite>, routes: &[Route], dict: &mut DictBuilder,
+    cache: &mut HashMap<([u32; 8], Option<(&'static str, &'static str)>), u32>, levels: &mut BTreeMap<String, u64>, v6: bool,
     samples: &mut BTreeMap<String, Value>) -> Result<Vec<Interval>> {
     let mut out: Vec<Interval> = Vec::with_capacity(intervals.len() / 2);
     for interval in intervals {
         let ids = interval.ids;
         let src = [ids[GEO_SOURCE], ids[GEO_SOURCE + 1], ids[GEO_SOURCE + 2], ids[GEO_SOURCE + 3], ids[GEO_SOURCE + 4]];
         let anycast = anycast_attr.contains(&ids[ATTR]);
-        let key = [src[0], src[1], src[2], src[3], src[4], ids[REG], ids[ATTR], ids[ADJUST]];
+        // NONE_ROUTE is past the end of the table, so an unrouted interval has no origin.
+        let office = routes.get(ids[ROUTE] as usize).and_then(|r| r.origins.first()).and_then(|o| geo::head_office(o.0));
+        let key = ([src[0], src[1], src[2], src[3], src[4], ids[REG], ids[ATTR], ids[ADJUST]], office);
         let geo_id = match cache.get(&key) {
             Some(&id) => id,
             None => {
                 // Special-purpose addresses (private, documentation, …) have no location.
                 let (cc, special) = reg_cc.get(&ids[REG]).map_or((None, false), |(c, s)| (c.as_deref(), *s));
-                let points = [0, 1, 2, 3, 4].map(|i| geo.points[i].get(src[i]));
+                let mut points = [0, 1, 2, 3, 4].map(|i| geo.points[i].get(src[i]));
+                if let Some(office) = office {
+                    points = geo::without_head_office(points, office);
+                }
                 let adjust = ids[ADJUST].checked_sub(1).and_then(|i| adjusts.get(i as usize));
                 let value = if special { None } else { geo::adjusted(geo::fuse(points, cc, anycast, cloud_attr.get(&ids[ATTR])), adjust) };
                 // A provisional whois feed that produced a located city: a sampling candidate for its host.
@@ -308,9 +313,9 @@ pub fn assemble(claims: Claims, routing: Routing, geo_data: geo::GeoData, asns: 
     }
 
     let (mut cache, mut levels, mut samples) = (HashMap::new(), BTreeMap::new(), BTreeMap::new());
-    let iv4 = fuse_geo(overlay::flatten(&v4), &geo_data, &adjusts, &reg_cc, &anycast_attr, &cloud_attr, &mut geo, &mut cache, &mut levels, false, &mut samples)?;
+    let iv4 = fuse_geo(overlay::flatten(&v4), &geo_data, &adjusts, &reg_cc, &anycast_attr, &cloud_attr, &routing.v4, &mut geo, &mut cache, &mut levels, false, &mut samples)?;
     drop(v4);
-    let iv6 = fuse_geo(overlay::flatten(&v6), &geo_data, &adjusts, &reg_cc, &anycast_attr, &cloud_attr, &mut geo, &mut cache, &mut levels, true, &mut samples)?;
+    let iv6 = fuse_geo(overlay::flatten(&v6), &geo_data, &adjusts, &reg_cc, &anycast_attr, &cloud_attr, &routing.v6, &mut geo, &mut cache, &mut levels, true, &mut samples)?;
     drop(v6);
     let stats = json!({
         "layers": ["registry", "attributes", "routing", "geo"],
@@ -431,4 +436,46 @@ pub fn path<'a>(value: &'a Value, dotted: &str) -> &'a Value {
         (Value::Array(items), Ok(i)) => items.get(i).unwrap_or(&Value::Null),
         _ => &v[key],
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::addr::cidr;
+    use crate::geo::{GeoClaim, Point, DBIP, I2L, IPINFO};
+    use crate::routing::Rov;
+
+    fn claim(prefix: &str, value: Value) -> RawClaim {
+        let (family, start, end, _) = cidr(prefix).unwrap();
+        RawClaim { keys: to_keys(family, start, end), priority: 1, value }
+    }
+
+    // The same claims of both databases, for a network whose head office they repeat, for a neighbour that may well be in
+    // that city, and for a range its provider announces from everywhere.
+    #[test]
+    fn a_city_is_published_only_where_it_can_be_one() {
+        let claims = Claims {
+            registry: ["142.250.0.0/15", "198.18.0.0/15", "75.2.0.0/17"].map(|p| claim(p, json!({"rir": "arin", "cc": "US"}))).into(),
+            attributes: vec![claim("75.2.0.0/17", json!({"cloud": {"provider": "AWS", "region": "GLOBAL", "services": ["GLOBALACCELERATOR"], "anycast": true}}))],
+        };
+        let mut data = geo::GeoData::default();
+        for source in [DBIP, I2L, IPINFO] {
+            let city = if source == IPINFO { "" } else { "Mountain View" };
+            let at = |v: i32| (source != IPINFO).then_some(v);
+            let point = data.points[source].intern(Point { cc: "US".into(), region: "".into(), city: city.into(), lat: at(3740), lon: at(-12208), feed: None, provisional: false });
+            data.claims.extend(claims.registry.iter().map(|c| GeoClaim { keys: c.keys, source, point }));
+        }
+        let route = |prefix: &str, asn: u32| {
+            let (family, start, _, len) = cidr(prefix).unwrap();
+            Route { prefix: routing::Prefix { family, start, len }, flags: 0, visibility: 1000, parent: NO_PARENT, subtree_end: 0, origins: vec![(asn, 9, Rov::Valid)], upstreams: vec![] }
+        };
+        let routing = Routing { v4: vec![route("75.2.0.0/17", 16509), route("142.250.0.0/15", 15169), route("198.18.0.0/15", 64500)], v6: vec![] };
+        let built = format::write(assemble(claims, routing, data, &AsnData::default(), true, 0, 4096).unwrap().inputs).unwrap();
+        let reader = Reader::open(&built.bytes).unwrap();
+        let geo = |ip: &str| lookup_json(&reader, ip).unwrap()["geo"].clone();
+        let google = geo("142.251.153.119");
+        assert_eq!((google["rule"].as_str(), google["cc"].as_str(), google["city"].is_null()), (Some("registry"), Some("US"), true));
+        assert_eq!((geo("198.18.0.1")["rule"].as_str(), geo("198.18.0.1")["city"].as_str()), (Some("db-agree"), Some("Mountain View")));
+        assert_eq!((geo("75.2.60.5")["level"].as_str(), geo("75.2.60.5")["city"].is_null()), (Some("anycast"), true));
+    }
 }

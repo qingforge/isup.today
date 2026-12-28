@@ -1,14 +1,15 @@
 import {byId as $,element as node} from './dom.js';
-import {cloudName,listSeparator,localName} from './registry.js';
+import {certificateReason} from './certificate.js';
+import {cloudName,countryName,listSeparator,localName} from './registry.js';
 import {route,viewHref} from './routes.js';
 import {onRoute,setAddress} from './navigation.js';
 import {incidentPath} from './incident-path.js';
-import {t,formatTime,isFollowed,toggleFollow} from './shell.js';
+import {asOf,t,formatTime,isFollowed,toggleFollow} from './shell.js';
 import {serviceProfiles} from './service-profiles.js';
 import {vendorMark} from './logos.js';
 import {probeOnlyCatalog,reachRegions,reachTargets,serviceCatalog,serviceCategories,serviceHref,serviceNames as names} from './service-catalog.js';
 import {diagnosisRows,reachOverview} from './service-diagnosis.js';
-import {serviceStateCode,stateTone} from './status-tone.js';
+import {serviceStateCode,toneOf} from './status-tone.js';
 
 const healthy = new Set(['none','noReports']);
 const stateKeys = {none:'aiOperational',minor:'aiMinor',major:'aiMajor',critical:'aiCritical',maintenance:'aiMaintenance',reported:'watchState_reported',longRunning:'watchState_longRunning',noReports:'watchState_noReports',
@@ -22,8 +23,10 @@ let browserChecks = {service:null,records:[]};
 let request;
 let lastRequest = 0;
 // The list and the home page need only the summary; component lists and per-probe details load with the full payload
-// when a service is opened or a service check page shows its components.
+// when a service or a reachability cell is opened, or a service check page shows its components.
 let detailed = false;
+// The reachability cell whose probes are listed under its host: {id, region}, or null.
+let openCell = null;
 // The service a link opened, until its details have arrived: rows sort by state, so the first answer can move it.
 let awaited = null;
 
@@ -35,18 +38,17 @@ function providerText(tag,text,className) {
   }
   return element;
 }
-const officialTone = source=>!['stale','unavailable'].includes(source?.availability) && stateTone[serviceStateCode[source?.state]] || 'unknown';
+const officialTone = source=>source?.availability === 'unavailable' ? 'unknown' : toneOf(serviceStateCode[source?.state],source?.availability === 'stale');
 // One status scale everywhere: Operational, Degraded, Partial outage, Major outage, Maintenance. Sources that publish
 // only incidents, or no severity, say just that ("No incidents reported", "Incident reported"): they never claimed the
-// service works, or how bad an incident is.
-function badge(source) {
-  const key = !source ? (request ? 'loading' : 'unavailable') :
-    source.availability === 'stale' ? 'stale' : source.availability === 'unavailable' ? 'unavailable' : stateKeys[source.state] || 'scoreUnknown';
+// service works, or how bad an incident is. A late source keeps its last state, with the time unless it is said nearby.
+function badge(source,{time=true}={}) {
+  const key = !source ? (request ? 'loading' : 'unavailable') : source.availability === 'unavailable' ? 'unavailable' : stateKeys[source.state] || 'scoreUnknown';
   const tone = officialTone(source);
   const element = node('span',t(key,{n:source?.openCount || 1}),'service-status '+tone);
   if (source?.state === 'noReports') element.title = t('aiNoReportsHint');
   if (source?.state === 'reported') element.title = t('aiReportedHint');
-  return element;
+  return asOf(element,time && source?.availability === 'stale' ? source.fetchedAt : null);
 }
 function official(source) {
   const link = node('a',new URL(source.url).hostname+' ↗','ai-external');
@@ -108,15 +110,43 @@ function reachSummaryText(overview) {
   if (!parts.length && overview.measured.length) parts.push(t('reachAll',{n:overview.measured.length}));
   return parts.join(' · ');
 }
-// Every probe behind one cell, for its tooltip.
-function cellTitle(entry,region) {
+// What a cell adds up: this run, the runs before it, and when.
+function cellFacts(entry,region) {
   const cell = entry.regions[region];
-  return [regionLabel(region)+' · '+t('reachProbes',{n:cell.reachable,total:cell.total})+(cell.ms?' · '+t('reachAverage',{ms:cell.ms}):''),
-    ...(cell.runs > 1 ? [t('reachRate',{runs:cell.runs,pct:Math.round(cell.rate*1000)/10})] : []),
-    // The summary payload has no per-probe results; the full one, loaded when a service is opened, does.
-    ...(cell.results || []).map(result=>[result.city,result.country,result.network,result.ok?'HTTP '+result.status+(result.ms?' · '+result.ms+' ms':''):result.error]
-      .filter(Boolean).join(' · ')),
-    formatTime(entry.checkedAt,{dateStyle:'medium',timeStyle:'short'})].join('\n');
+  return [t('reachProbes',{n:cell.reachable,total:cell.total}),cell.ms && t('reachAverage',{ms:cell.ms}),
+    cell.runs > 1 && t('reachRate',{runs:cell.runs,pct:Math.round(cell.rate*1000)/10}),
+    t('aiChecked',{time:formatTime(entry.checkedAt,{dateStyle:'medium',timeStyle:'short'})})].filter(Boolean);
+}
+// One probe behind a cell: where it ran, and what it got. A 5xx answer and a failed certificate have a status too.
+function probeResult({city,country,network,ok,status,ms,certificate,error}) {
+  const line = node('li');
+  const answered = Number.isInteger(status);
+  const answer = answered || certificate ? node('span',[answered && 'HTTP '+status,certificate && t('certLabel',{reason:t(certificateReason(certificate))}),
+    answered && ms && ms+' ms'].filter(Boolean).join(' · ')) : providerText('span',error || t('probeWebFailed'));
+  answer.dataset.ok = String(Boolean(ok));
+  const place = node('span');
+  place.append(node('strong',[city,countryName(country,document.documentElement.lang)].filter(Boolean).join(' · ') || t('probeUnknownPlace')));
+  if (network) place.append(' ',node('small',network));
+  line.append(place,answer);
+  return line;
+}
+// The row under a host that lists the probes behind its open cell.
+function reachDetail(entry,region) {
+  const {results} = entry.regions[region];
+  const row = node('tr',null,'reach-detail');
+  const cell = node('td');
+  cell.colSpan = reachRegions.length+1;
+  const panel = node('div');
+  panel.id = 'reachDetail';
+  panel.append(node('strong',regionLabel(region)+' → '+entry.host),node('small',cellFacts(entry,region).join(' · ')));
+  if (results) {
+    const list = node('ul');
+    list.append(...results.map(probeResult));
+    panel.append(list);
+  } else panel.append(node('p',t(request ? 'diagnosisLoading' : 'ipLookupUnavailable')));
+  cell.append(panel);
+  row.append(cell);
+  return row;
 }
 function reachLines(id) {
   return Object.entries(reachTargets).filter(([,target])=>target.service===id).map(([key,target])=>{
@@ -209,7 +239,7 @@ function buildCards(ids,heading='h2') {
       const name=localized?localName({zh:bilingual[1],en:bilingual[2]},document.documentElement.lang):component.name;
       const label=providerText('span',name);
       if (localized) label.title=component.name;
-      row.append(label,badge({availability:source.availability,state:component.status}));
+      row.append(label,badge({availability:source.availability,state:component.status},{time:false}));
       return row;
     }
     if (source?.components?.length) {
@@ -457,9 +487,15 @@ function renderDirectory() {
     more.onclick = ()=>{directory.all=true;renderDirectory();};
     list.append(more);
   }
+  // The reachability table is rebuilt too: it keeps the focused cell and, on a phone, how far it was scrolled.
+  const table = $('service-group-reach');
+  const left = table?.querySelector('.reach-scroll').scrollLeft || 0;
+  const focused = table?.contains(document.activeElement) && document.activeElement.dataset.cell;
   $('servicesGrid').replaceChildren(list,reachSection());
+  $('service-group-reach').querySelector('.reach-scroll').scrollLeft = left;
+  if (focused) $('service-group-reach').querySelector('[data-cell="'+focused+'"]')?.focus({preventScroll:true});
 }
-// Key hosts against every region: one row per host, one cell per region, each cell's probes in its tooltip.
+// Key hosts against every region: one row per host, one cell per region. A measured cell opens the list of its probes.
 function reachSection() {
   const section = node('section',null,'service-group');
   section.id = 'service-group-reach';
@@ -479,6 +515,7 @@ function reachSection() {
     name.scope = 'row';
     const link = node('a',null,'reach-host');
     link.href = serviceHref(target.service);
+    link.dataset.cell = key;
     link.append(node('strong',target.host,'mono'),node('small',names[target.service]));
     name.append(link);
     row.append(name);
@@ -488,12 +525,32 @@ function reachSection() {
       const td = node('td',null,'reach-cell');
       td.dataset.state = state;
       const mark = {reachable:'✓',partial:'◐',blocked:'✕',stale:'…',unknown:'–',waiting:'…'}[state];
-      td.append(node('span',mark,'reach-mark'),node('small',cell?.total ? cell.reachable+'/'+cell.total+(cell.forbidden?' · 403':'') : t('reachState_'+state)));
-      td.setAttribute('aria-label',regionLabel(region)+': '+t('reachState_'+state)+(cell?.forbidden?' · HTTP 403':''));
-      if (cell?.total) td.title = cellTitle(entry,region);
+      const reading = [node('span',mark,'reach-mark'),node('small',cell?.total ? cell.reachable+'/'+cell.total+(cell.forbidden?' · 403':'') : t('reachState_'+state))];
+      const label = regionLabel(region)+': '+t('reachState_'+state)+(cell?.forbidden?' · HTTP 403':'');
+      if (cell?.total) {
+        const open = openCell?.id===key && openCell.region===region;
+        const button = node('button');
+        button.type = 'button';
+        button.dataset.cell = key+':'+region;
+        button.title = cellFacts(entry,region).join('\n');
+        button.setAttribute('aria-label',target.host+' · '+label);
+        button.setAttribute('aria-expanded',String(open));
+        if (open) button.setAttribute('aria-controls','reachDetail');
+        button.onclick = ()=>{
+          openCell = open ? null : {id:key,region};
+          if (openCell && !detailed) void refresh({force:true});
+          renderDirectory();
+        };
+        button.append(...reading);
+        td.append(button);
+      } else {
+        td.setAttribute('aria-label',label);
+        td.append(...reading);
+      }
       row.append(td);
     }
     body.append(row);
+    if (openCell?.id===key && entry?.regions?.[openCell.region]?.total) body.append(reachDetail(entry,openCell.region));
   }
   table.append(thead,body);
   const scroller = node('div',null,'reading reach-scroll');
@@ -570,7 +627,7 @@ function diagnosisReading(row) {
   const add = (...items)=>reading.append(...items.filter(Boolean));
   if (row.id==='official') {
     if (row.state==='none') add(noData());
-    else add(badge(row.status),row.stale ? node('small',t('stale'),'diagnosis-detail') : null,observedAt(row.time));
+    else add(badge(row.status,{time:false}),row.stale ? node('small',t('stale'),'diagnosis-detail') : null,observedAt(row.time));
   } else if (row.id==='edge') {
     if (row.state==='none') add(noData());
     else add(probeBadge(row.probe),node('small',probeSentence(row.probe),'diagnosis-detail'),observedAt(row.time));
@@ -683,7 +740,7 @@ function relevant() {
 }
 function needsDetails() {
   const [page,service] = route().parts;
-  return expanded.size>0 || page==='network' && Object.hasOwn(serviceProfiles,service);
+  return expanded.size>0 || Boolean(openCell) || page==='network' && Object.hasOwn(serviceProfiles,service);
 }
 async function refresh({force=false}={}) {
   if (!navigator.onLine || !relevant() || request || !force && Date.now()-lastRequest<55000) return;
@@ -691,6 +748,7 @@ async function refresh({force=false}={}) {
   request=controller;
   lastRequest = Date.now();
   if (!sources) render();
+  let received = false;
   try {
     const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(22000)]);
     const full = needsDetails();
@@ -706,11 +764,14 @@ async function refresh({force=false}={}) {
     upstream = body.upstream && Array.isArray(body.upstream.clusters) && Array.isArray(body.upstream.unmatched) ? body.upstream : null;
     reach = new Map((Array.isArray(body.reach) ? body.reach : [])
       .filter(entry=>Object.hasOwn(reachTargets,entry?.id) && entry.regions && typeof entry.regions==='object').map(entry=>[entry.id,entry]));
+    received = true;
   } catch {
     if (request===controller) retainSources();
   } finally {
     if (request===controller) {
       request=null;
+      // Something opened while the summary was on its way still needs its details.
+      if (received && !detailed && needsDetails()) void refresh({force:true});
       render();
       if (awaited && detailed) {showProvider(awaited);awaited=null;}
     }

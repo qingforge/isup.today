@@ -1,7 +1,4 @@
-export const candidates={
-  volcengine:{name:'Volcengine',names:{zh:'火山引擎'},url:'https://www.volcengine.com/'},
-  fastly:{name:'Fastly',url:'https://www.fastlystatus.com/'},
-  datadog:{name:'Datadog',url:'https://status.datadoghq.com/'},
-  stripe:{name:'Stripe',url:'https://status.stripe.com/'},
-};
+// Providers the overview asks visitors to vote for, as id:{name,names,url}. One leaves the list when the service directory
+// has it (test/unit/provider-votes.test.mjs checks). While the list is empty the card stays hidden and asks for nothing.
+export const candidates={};
 export const voterFormat=/^[a-f0-9]{32}$/;

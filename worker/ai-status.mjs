@@ -219,20 +219,28 @@ export const slack = {
   },
 };
 
-// Feeds without a machine-readable severity report "reported" / "maintenance" / "noReports", like cloudNotice below.
-function noticeState(events) {
-  const active = events.filter(event=>event.active);
-  const outage = active.find(event=>event.kind!=='maintenance');
-  const maintenance = active.find(event=>event.kind==='maintenance' && Date.parse(event.startedAt)<=Date.now());
-  return {state:outage ? 'reported' : maintenance ? 'maintenance' : 'noReports',description:'',
-    headline:txt((outage || maintenance)?.title),components:[]};
+// The open incident a feed without a machine-readable severity is described by: a recent one first. An incident open
+// for weeks is reported as long-running, as everywhere else on the site, not as a current problem.
+function openIncident(events) {
+  const open = events.filter(event=>event.active && event.kind!=='maintenance');
+  const event = open.find(item=>!isChronic(item)) || open[0];
+  if (!event) return null;
+  return {headline:txt(event.title),...(isChronic(event) ? {state:'longRunning',openCount:open.length} : {state:'reported'})};
 }
-const noticeFeed = (name,url,readIncidents)=>({
-  name,url,readIncidents,
-  async read(fetcher) {
-    return noticeState(await readIncidents(fetcher));
-  },
-});
+// Such a feed reports "reported" / "longRunning" / "maintenance" / "noReports", like cloudNotice below. One document
+// holds both the state and the incidents.
+function noticeState(events) {
+  const maintenance = events.find(event=>event.active && event.kind==='maintenance' && Date.parse(event.startedAt)<=Date.now());
+  return {description:'',components:[],
+    ...(openIncident(events) || {state:maintenance ? 'maintenance' : 'noReports',headline:txt(maintenance?.title)})};
+}
+const noticeFeed = (name,url,readIncidents)=>{
+  const readAll = async fetcher=>{
+    const incidents = await readIncidents(fetcher);
+    return {status:noticeState(incidents),incidents};
+  };
+  return {name,url,readAll,readIncidents,read:async fetcher=>(await readAll(fetcher)).status};
+};
 const cdata = value=>value.replace(/^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/,'$1');
 const tag = (item,name)=>cdata(new RegExp('<'+name+'(?:\\s[^>]*)?>([\\s\\S]*?)</'+name+'>','i').exec(item)?.[1] || '');
 
@@ -259,30 +267,32 @@ export function ibmEvents(xml,now=Date.now()) {
   }
   return events;
 }
-// Hetzner's feed lists current and upcoming notices; each has "Start:" and, for planned work, "Ends on:".
-// Open-ended notices older than 30 days are standing announcements, not outages.
-export function hetznerEvents(xml,now=Date.now()) {
-  const events = [];
-  for (const [,entry] of xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)) {
-    const title = plain(tag(entry,'title'));
-    const id = txt(tag(entry,'id'));
-    const link = /<link[^>]*href="(https:\/\/status\.hetzner\.com\/[^"]*)"/.exec(entry)?.[1];
-    const start = iso(/Start:\s*([^<\s]+)/.exec(entry)?.[1]);
-    const end = iso(/Ends on:\s*([^<\s]+)/.exec(entry)?.[1]);
-    if (!title || !id) continue;
-    const begun = start ? Date.parse(start) : now;
-    const planned = Boolean(end) || /maintenance|wartung/i.test(title);
-    const active = end ? Date.parse(end)>now : now-begun<30*86400000;
-    const category = /<category term="([^"]*)"/.exec(entry)?.[1];
-    events.push({
-      id,title,startedAt:start,updatedAt:iso(tag(entry,'updated')) || start,status:active ? (begun>now ? 'scheduled' : 'ongoing') : 'resolved',
-      active,kind:planned?'maintenance':'incident',
-      summary:plain(tag(entry,'content').replace(/<p>\s*(Start|Ends on):[^<]*<\/p>/g,'')),
-      services:category ? [txt(category)] : [],url:link || 'https://status.hetzner.com/',
-    });
-    if (events.length>=35) break;
-  }
-  return events;
+
+// Hetzner's Atom feed does not say what a notice is, so shorter support hours or a limit that starts next month would
+// read as outages. The status page does: its own data types every notice as outage, warning, maintenance or other
+// ("Information"). Information is not an incident and is left out.
+const hetznerKinds = {outage:'incident',warning:'incident',maintenance:'maintenance'};
+export function hetznerEvents(html,now=Date.now()) {
+  let page;
+  try { page = JSON.parse(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/.exec(html)?.[1] ?? 'null')?.props?.pageProps; } catch {}
+  const lists = ['topNotification','maintenanceList','incidentHistory'].map(key=>page?.incidents?.[key]);
+  if (!lists.every(Array.isArray)) throw Error('Unexpected Hetzner status page');
+  const systems = new Map((page.systems || []).map(system=>[system?.['@id'],txt(system?.titleEn)]));
+  return lists.flat().filter(item=>Object.hasOwn(hetznerKinds,item?.incidentType) && txt(item.uuid) && txt(item.titleEn) && iso(item.startTime)).slice(0,35).map(item=>{
+    const kind = hetznerKinds[item.incidentType];
+    const update = (item.incidentUpdates || []).filter(entry=>entry?.visible && iso(entry.updatedAt))
+      .sort((a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt))[0];
+    // Planned work ends at its fixed time; an incident ends when Hetzner says so.
+    const over = ['resolved','post_mortem'].includes(item.incidentState) || Boolean(item.endTimeFixed) && Date.parse(item.endTime)<=now;
+    return {
+      // The id the feed gave a notice before its first update: it stays the same, and the site's records already use it.
+      id:'https://status.hetzner.com/'+txt(item.uuid)+'/0',title:txt(item.titleEn),startedAt:iso(item.startTime),
+      ...(iso(item.createdAt) ? {postedAt:iso(item.createdAt)} : {}),updatedAt:iso(update?.updatedAt) || iso(item.updatedAt) || iso(item.startTime),
+      status:txt(item.incidentState),active:!over && (kind==='maintenance' || Date.parse(item.startTime)<=now),kind,
+      summary:plain(update?.descriptionEn || item.descriptionEn),services:[systems.get(item.system)].filter(Boolean),
+      url:'https://status.hetzner.com/incident/'+encodeURIComponent(txt(item.uuid)),
+    };
+  });
 }
 
 // A service whose official status is (part of) a cloud provider's feed: the events naming a matching product, or every
@@ -291,15 +301,7 @@ function cloudNotice(name,url,source,match) {
   const forService=events=>match ? events.filter(event=>event.services?.some(service=>match.test(service))) : events;
   return {name,url,source,forService,fromEvents(events) {
     const active = forService(events).filter(event=>event.active);
-    const open = active.filter(event=>event.kind !== 'maintenance');
-    // An incident open for weeks is reported as long-running, as everywhere else on the site, not as a current problem.
-    const outage = open.find(event=>!isChronic(event)) || open[0];
-    return {
-      state:outage ? isChronic(outage) ? 'longRunning' : 'reported' : active.length ? 'maintenance' : 'noReports',
-      headline:txt((outage || active[0])?.title),
-      ...(outage && isChronic(outage) ? {openCount:open.length} : {}),
-      components:[],
-    };
+    return {components:[],...(openIncident(active) || {state:active.length ? 'maintenance' : 'noReports',headline:txt(active[0]?.title)})};
   }};
 }
 
@@ -325,7 +327,7 @@ const special = {
   heroku:()=>heroku,
   slack:()=>slack,
   ibm:url=>noticeFeed('IBM Cloud',url,async fetcher=>ibmEvents(await getText(fetcher,'https://cloud.ibm.com/status/api/notifications/feed.rss'))),
-  hetzner:url=>noticeFeed('Hetzner',url,async fetcher=>hetznerEvents(await getText(fetcher,'https://status.hetzner.com/en.atom'))),
+  hetzner:url=>noticeFeed('Hetzner',url,async fetcher=>hetznerEvents(await getText(fetcher,'https://status.hetzner.com/'))),
 };
 
 // Every other catalogued service runs an Atlassian Statuspage (or incident.io's compatible API) at its status URL.

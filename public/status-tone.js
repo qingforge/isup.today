@@ -11,3 +11,10 @@ export const stateTone = {
   minor:'minor',reported:'minor',longRunning:'long-running',maintenance:'maintenance',
   stale:'unknown',incomplete:'unknown',unavailable:'unknown',
 };
+// A feed that is late keeps the state it last gave, shown with the time of that reading. A problem keeps its colour until
+// a newer reading clears it; an old "operational" is no evidence that the service works now, so it goes grey.
+const problems = new Set(['degraded','minor','long-running']);
+export function toneOf(code,late=false) {
+  const tone = stateTone[code] || 'unknown';
+  return late && !problems.has(tone) ? 'unknown' : tone;
+}

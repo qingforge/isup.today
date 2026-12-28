@@ -29,7 +29,7 @@ const dashboards = {
   ovhcloud: 'https://public-cloud.status-ovhcloud.com/',
 };
 
-function text(value) {
+export function text(value) {
   if (typeof value !== 'string') return '';
   return value.replace(/<br\s*\/?\s*>|<\/p>/gi, '\n').replace(/<[^>]+>/g, '')
     .replace(/&(amp|lt|gt|quot|apos|nbsp|#39);/gi, (_, key) =>
@@ -307,10 +307,12 @@ function placeIn(place, code) {
 }
 const finished = new Set(['resolved', 'postmortem', 'completed']);
 
-// Atlassian Statuspage providers whose components are data centres. place() turns a component name into a location
-// label, or null for a component that is a product; candidates() finds data-centre names in an incident title, used
-// when no component names one. serviceOf() gives the product inside a data-centre component name, if any.
-async function statuspage(provider, fetcher, {place, candidates, serviceOf = () => ''}) {
+// Atlassian Statuspage providers whose components are data centres (statuspageSites below). place() turns a component
+// name into a location label, or null for a component that is a product; candidates() finds data-centre names in an
+// incident title, used when no component names one. serviceOf() gives the product inside a data-centre component name,
+// if any.
+async function statuspage(provider, fetcher) {
+  const {place, candidates, serviceOf = () => ''} = statuspageSites[provider];
   const [history, current] = await Promise.all([
     json(fetcher, sources[provider] + 'incidents.json'),
     json(fetcher, sources[provider] + 'incidents/unresolved.json'),
@@ -339,9 +341,6 @@ function digitalOceanPlace(name) {
   const scope = areas([name]);
   return scope.global || scope.regions.length ? name : null;
 }
-const digitalocean = fetcher => statuspage('digitalocean', fetcher, {
-  place: digitalOceanPlace, candidates: title => title.match(/\b[A-Z]{3}\d\b/g) || [],
-});
 
 // Akamai Cloud (Linode) regions: "US-East (Newark)", "ES-MAD (Madrid)", optionally followed by a product. Newer
 // regions start with a country code; the original ones with a direction that names one.
@@ -354,14 +353,11 @@ function linodePlace(name) {
   const country = linodeLegacy.find(([prefix]) => key.startsWith(prefix))?.[1] || region.slice(0, 2).toUpperCase();
   return placeIn(region.replace(/\s+/g, ' '), country);
 }
-const linode = fetcher => statuspage('linode', fetcher, {
-  place: linodePlace, serviceOf: name => name.replace(linodeRegion, '').trim(),
-  candidates: title => title.match(/[A-Z]{2}(?:-[A-Za-z0-9]+)+\s*\([^)]+\)/g) || [],
-});
 
-// OVHcloud locations: site codes ("GRA", "BHS5", "SBG3") and region codes ("EU-WEST-PAR-A", "US-EAST-VA-1").
+// OVHcloud locations: site codes ("GRA", "BHS5", "SBG3") and region codes ("EU-WEST-PAR-A", "US-EAST-VA-1"). Its
+// Managed Private Registry calls US-EAST-VA just "VA".
 const ovhCountries = [[/^(?:GRA|RBX|SBG|EU-WEST-PAR)/, 'FR'], [/^EU-SOUTH-MIL/, 'IT'], [/^WAW/, 'PL'], [/^(?:DE|LIM|EU-CENTRAL)/, 'DE'],
-  [/^(?:UK|ERI|EU-WEST-LON)/, 'GB'], [/^(?:BHS|CA-)/, 'CA'], [/^US-/, 'US'], [/^(?:SGP|AP-SOUTHEAST-SGP)/, 'SG'],
+  [/^(?:UK|ERI|EU-WEST-LON)/, 'GB'], [/^(?:BHS|CA-)/, 'CA'], [/^(?:US-|VA$)/, 'US'], [/^(?:SGP|AP-SOUTHEAST-SGP)/, 'SG'],
   [/^(?:SYD|AP-SOUTHEAST-SYD)/, 'AU'], [/^(?:AP-SOUTH-MUM|YNM)/, 'IN']];
 function ovhPlace(name) {
   if (/^[A-Z][A-Z0-9-]*$/.test(name)) {
@@ -371,10 +367,17 @@ function ovhPlace(name) {
   // Region codes of sites not listed above ("EU-NORTH-LZ-HEL-A") still name their continent.
   return areas([name]).regions.length ? name : null;
 }
-const ovhcloud = fetcher => statuspage('ovhcloud', fetcher, {
+
+export const statuspageSites = {
+  digitalocean: {place: digitalOceanPlace, candidates: title => title.match(/\b[A-Z]{3}\d\b/g) || []},
+  linode: {
+    place: linodePlace, serviceOf: name => name.replace(linodeRegion, '').trim(),
+    candidates: title => title.match(/[A-Z]{2}(?:-[A-Za-z0-9]+)+\s*\([^)]+\)/g) || [],
+  },
   // Titles start with the affected sites: "[US-EAST-VA/US-WEST-OR/BHS5][Containers & Orchestration] - …".
-  place: ovhPlace, candidates: title => /^\[([^\]]+)\]/.exec(title)?.[1].split(/\s*\/\s*/) || [],
-});
+  ovhcloud: {place: ovhPlace, candidates: title => /^\[([^\]]+)\]/.exec(title)?.[1].split(/\s*\/\s*/) || []},
+};
+const [digitalocean, linode, ovhcloud] = ['digitalocean', 'linode', 'ovhcloud'].map(id => fetcher => statuspage(id, fetcher));
 
 // Oracle Cloud Infrastructure: the incident history feed. Titles read "Service | Region (City) | reference"; each item
 // holds its posts newest first, each starting with its status, and the start and end times. Oracle writes midnight as

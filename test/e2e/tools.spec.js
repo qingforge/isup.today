@@ -35,6 +35,96 @@ test('a DNS link runs the lookup in the browser', async ({page}) => {
   await expect(page.locator('#measureResult ul')).not.toContainText('c2lnbmF0dXJl');
 });
 
+test('a DNS lookup of an address asks for its PTR record', async ({page}) => {
+  const asked = [];
+  const names = {'1.1.1.1.in-addr.arpa': 'one.one.one.one.',
+    '1.1.1.1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.7.4.0.0.7.4.6.0.6.2.ip6.arpa': 'six.one.one.one.'};
+  await page.route(/cloudflare-dns\.com/, route => {
+    const query = new URL(route.request().url()).searchParams;
+    asked.push(query.get('type') + ' ' + query.get('name'));
+    const name = names[query.get('name')];
+    route.fulfill({json: name ? {Status: 0, Answer: [{name: query.get('name'), type: 12, TTL: 300, data: name}]} : {Status: 3}});
+  });
+  const result = page.locator('#measureResult');
+  await page.goto('/#tools/dns?target=1.1.1.1');
+  await expect(result).toContainText('one.one.one.one.');
+  await expect(result).toContainText('1.1.1.1.in-addr.arpa');
+  await page.fill('#toolTarget', '2606:4700:4700::1111');
+  await page.click('#measureSubmit');
+  await expect(result).toContainText('six.one.one.one.');
+  await page.fill('#toolTarget', '9.9.9.7');
+  await page.click('#measureSubmit');
+  await expect(result).toContainText('没有 PTR 记录');
+  expect(asked).toEqual([...Object.keys(names), '7.9.9.9.in-addr.arpa'].map(name => 'PTR ' + name));
+  // A public resolver cannot know a private address, so it is not asked.
+  await page.fill('#toolTarget', '192.168.1.1');
+  await page.click('#measureSubmit');
+  await expect(page.locator('#measureStatus')).toContainText('内网或保留地址');
+  expect(asked.length).toBe(3);
+});
+
+test('WHOIS shows the registered domain for a name below it, and where to look for a registry without RDAP', async ({page}) => {
+  const answers = {
+    'www.github.com': {status: 200, json: {asked: 'www.github.com', source: 'https://rdap.verisign.com', target: 'https://rdap.verisign.com/com/v1/domain/github.com',
+      record: {objectClassName: 'domain', ldhName: 'GITHUB.COM', status: ['active'], nameservers: [{ldhName: 'DNS1.P08.NSONE.NET.'}]}}},
+    'www.web.de': {status: 404, json: {error: 'registryNotFound', parent: 'web.de'}},
+    'example.jp': {status: 404, json: {error: 'registryUnsupported'}},
+  };
+  await page.route('**/api/tools/rdap?*', route => route.fulfill(answers[new URL(route.request().url()).searchParams.get('target')]));
+  const status = page.locator('#measureStatus'), result = page.locator('#measureResult');
+  await page.goto('/#tools/whois?target=www.github.com');
+  await expect(result.locator('h3')).toHaveText('github.com');
+  await expect(result).toContainText('注册局没有 www.github.com 的单独记录');
+  await expect(page.locator('#toolShare')).toBeVisible();
+  await expect(result.locator('.registry-rows')).toContainText('dns1.p08.nsone.net');
+  await expect(result.locator('.registry-rows')).not.toContainText('nsone.net.');
+  await expect(result.locator('.registry-rows > div').first()).toContainText('注册局未提供');
+  await page.fill('#toolTarget', 'www.web.de');
+  await page.click('#measureSubmit');
+  await expect(status).toContainText('登记来源未返回此域名');
+  await expect(result.locator('a')).toHaveAttribute('href', '/tools/whois#target=web.de');
+  // Without a source the page does not say that the domain is free, and there is no result to share.
+  await page.fill('#toolTarget', 'example.jp');
+  await page.click('#measureSubmit');
+  await expect(status).toContainText('.jp 的注册局没有提供');
+  await expect(result.locator('a').first()).toHaveAttribute('href', 'https://www.iana.org/domains/root/db/jp.html');
+  await expect(result.locator('a').last()).toHaveAttribute('href', '/tools/dns#target=example.jp');
+  await expect(page.locator('#toolShare')).toBeHidden();
+});
+
+test('ASN distribution places a selection of the prefixes itself when RIPEstat cannot', async ({page}) => {
+  let resolution;
+  const batches = [];
+  const prefixes = (count, name) => Array.from({length: count}, (_, i) => name(i));
+  await page.route('**/api/asn/*', route => route.fulfill({status: 404, json: {}}));
+  await page.route(/stat\.ripe\.net\/data\/as-overview\//, route => route.fulfill({json: {status: 'ok', data: {holder: 'BIG-NET'}}}));
+  await page.route(/stat\.ripe\.net\/data\/maxmind-geo-lite-announced-by-as\//, route => {
+    resolution = new URL(route.request().url()).searchParams.get('resolution');
+    route.fulfill({status: 500, json: {status: 'error'}});
+  });
+  await page.route(/stat\.ripe\.net\/data\/ris-prefixes\//, route => route.fulfill({json: {status: 'ok', data: {prefixes: {
+    v4: {originating: prefixes(180, i => `8.${i}.0.0/16`)}, v6: {originating: prefixes(20, i => `2606:${(i + 16).toString(16)}::/32`)}}}}}));
+  await page.route('**/api/ip/bulk', route => {
+    const {ips} = route.request().postDataJSON();
+    batches.push(ips);
+    const place = ip => ip.includes(':') ? {level: 'country', cc: 'US', city: null, lat: null, lon: null} : Number(ip.split('.')[1]) < 120
+      ? {level: 'anycast', anycast: true} : {level: 'city', cc: 'DE', city: 'Falkenstein', lat: 50.48, lon: 12.37};
+    route.fulfill({json: {build: {version: 'v1'}, results: Object.fromEntries(ips.map(ip => [ip, {ip, geo: place(ip)}]))}});
+  });
+  await page.goto('/#tools/asn?target=AS64500');
+  const result = page.locator('#measureResult');
+  await expect(result).toContainText('200 个前缀中均匀选取并定位了 50 个', {timeout: 15000});
+  // 180 of the 200 are IPv4 and two thirds of those anycast: an even selection keeps the proportions.
+  await expect(result).toContainText('30 个是 Anycast');
+  await expect(result).toContainText('5 个只能确定国家或地区');
+  await expect(result.locator('.asn-city-list li')).toHaveText([/没有单一位置.*30 个前缀/, /Falkenstein.*15 个前缀/]);
+  await expect(result.locator('circle.asn-bubble')).toHaveCount(1);
+  await expect(result.locator('.probe-stats')).toContainText('180');
+  expect(resolution).toBe('city');
+  expect(batches.flat().length).toBe(50);
+  expect(batches.every(ips => ips.length <= 10)).toBe(true);
+});
+
 test('an ASN lookup keeps the known facts and says the city view failed', async ({page}) => {
   await page.route('**/api/asn/13335', route => route.fulfill({json: {asn: 13335, name: 'CLOUDFLARENET', prefixes: {v4: 2735, v6: 3000}, upstreams: []}}));
   await page.route(/stat\.ripe\.net/, async route => { await new Promise(resolve => setTimeout(resolve, 1500)); await route.fulfill({status: 500, json: {}}); });
@@ -314,8 +404,8 @@ test('is it just me: a region without an answer gets a TCP check and a route fro
     {probe: where('DE', 'Frankfurt', 'EU'), result: {status: 'failed', statusCode: null, timings: {}}},
     {probe: where('CN', 'Shanghai', 'AS'), result: {status: 'finished', statusCode: 403, timings: {total: 300}}},
   ]} : input.kind === 'port' ? {type: 'ping', target: 'example.com', measurementOptions: {protocol: 'TCP', port: 443}, results: [
-    {probe: where('DE', 'Frankfurt', 'EU'), result: {status: 'finished', stats: {rcv: 0, total: 3}, timings: []}}]}
-    : {type: 'mtr', target: 'example.com', results: [{probe: where('DE', 'Frankfurt', 'EU'), result: {status: 'finished', resolvedAddress: '192.0.2.10', hops: []}}]});
+    {probe: where('DE', 'Berlin', 'EU'), result: {status: 'finished', stats: {rcv: 0, total: 3}, timings: []}}]}
+    : {type: 'mtr', target: 'example.com', results: [{probe: where('DE', 'Munich', 'EU'), result: {status: 'finished', resolvedAddress: '192.0.2.10', hops: []}}]});
   await page.goto('/tools/reach?target=https://example.com/');
   await expect(page.locator('#toolTarget')).toHaveValue('https://example.com/');
   // A link fills the form but never spends probe credits by itself.
@@ -328,7 +418,9 @@ test('is it just me: a region without an answer gets a TCP check and a route fro
   await expect(summary).toContainText('HTTP 403');
   await expect(page.locator('.reach-rows')).toContainText('192.0.2.10');
   await expect(page.locator('#measureStatus')).toContainText('查询完成');
-  await expect(page.locator('.reach-follow > h3')).toHaveText(['从 Frankfurt · 德国 连接 TCP 443 端口', '从 Frankfurt · 德国 的路由']);
+  // Asked for by country, each was run by another probe there; the headings name the ones that ran them.
+  await expect(page.locator('.reach-follow > h3')).toHaveText(['从 Berlin · 德国 连接 TCP 443 端口', '从 Munich · 德国 的路由']);
+  await expect(page.locator('.reach-follow').first()).toContainText('Frankfurt · 德国 的探针没有收到 HTTP 应答');
   expect(created.map(({kind, scope}) => [kind, scope ?? ''])).toEqual([['ghttp', 'world'], ['port', 'DE'], ['trace', 'DE']]);
   expect(created[1].port).toBe(443);
 });
@@ -346,6 +438,38 @@ test('is it just me: when every probe answers and the browser does too, nothing 
   await expect(page.locator('.reach-summary')).toHaveAttribute('data-tone', 'good');
   await expect(page.locator('#measureResult')).toContainText('所有探针都有应答，无需后续测量。');
   expect(created).toHaveLength(1);
+});
+
+test('an expired certificate is named as the site\'s fault, and never shown as a good answer', async ({page}) => {
+  await page.route('https://expired.example/', route => route.abort('failed'));
+  await page.route(/cloudflare-dns\.com/, route => route.fulfill({json: {Status: 0, Answer: [{name: 'expired.example.', type: 1, TTL: 60, data: '192.0.2.10'}]}}));
+  // Globalping goes on past a certificate it cannot verify, so the status alone looks fine.
+  const result = {status: 'finished', statusCode: 200, statusCodeName: 'OK', timings: {total: 80}, headers: {},
+    tls: {authorized: false, error: 'CERT_HAS_EXPIRED', expiresAt: '2015-04-12T23:59:59.000Z'}};
+  const created = await mockProbes(page, ({kind}) => ({type: 'http', target: 'expired.example', results: [
+    {probe: where('US', 'Ashburn', 'NA'), result}, ...(kind === 'http' ? [] : [{probe: where('DE', 'Frankfurt', 'EU'), result}])]}));
+  await page.goto('/tools/reach#target=https://expired.example/');
+  await page.click('#measureSubmit');
+  const summary = page.locator('.reach-summary');
+  await expect(summary.locator('p')).toHaveText([
+    '连到 expired.example 的探针（2 个中的 2 个）都不信任它的证书：已过期。浏览器通常也会拒绝打开这样的页面，所以问题出在网站。',
+    '这足以解释你的浏览器为什么没有收到应答；没有迹象表明是你的网络问题。']);
+  await expect(summary).toHaveAttribute('data-tone', 'bad');
+  await expect(page.locator('#measureStatus')).toContainText('查询完成');
+  await expect(page.locator('.reach-follow')).toHaveCount(0);
+  expect(created).toHaveLength(1);
+
+  await page.goto('/tools/ghttp#target=https://expired.example/');
+  await page.click('#measureSubmit');
+  await expect(page.locator('.probe-web-certificate')).toHaveText(['证书：已过期', '证书：已过期']);
+  await expect(page.locator('.probe-web-code').first()).toHaveAttribute('data-state', 'error');
+  await expect(page.locator('.probe-stats dd').first()).toHaveText('0 / 2');
+
+  await page.goto('/tools/http#target=https://expired.example/');
+  await page.click('#measureSubmit');
+  const badges = page.locator('.http-result-title .service-status');
+  await expect(badges.filter({hasText: '200 OK'})).toHaveClass(/unknown/);
+  await expect(badges.filter({hasText: '证书：已过期'})).toHaveClass(/degraded/);
 });
 
 test('a pasted URL is looked up by its host, and an unusable target says why on the page', async ({page}) => {
@@ -371,6 +495,24 @@ test('search offers the tools for an ASN and for a prefix', async ({page}) => {
   await expect(page.locator('#paletteResults .palette-option').first()).toContainText('ASN 分布：AS13335');
   await page.fill('#paletteQuery', '1.1.1.0/24');
   await expect(page.locator('#paletteResults .palette-option').first()).toHaveAttribute('href', '/tools/bgp#target=1.1.1.0%2F24');
+});
+
+test('search puts the best match first, and finds a service in a question about it', async ({page}) => {
+  await mockApis(page);
+  await page.goto('/');
+  await expect(page.locator('#subNav a').first()).toBeVisible();
+  await page.keyboard.press('Control+k');
+  const first = page.locator('#paletteResults .palette-option').first();
+  // "Payments & shopping" is no match for ping, and support.xbox.com a poor one for port.
+  for (const [query, href] of [['ping', '/tools/gping'], ['ip', '/tools/ip'], ['port', '/tools/port'], ['is it down', '/tools/reach'],
+    ['打不开', '/tools/reach'], ['is github down?', '/status/services?provider=github'], ['github 挂了吗', '/status/services?provider=github']]) {
+    await page.fill('#paletteQuery', query);
+    await expect(first, query).toHaveAttribute('href', href);
+  }
+  await page.fill('#paletteQuery', 'ping');
+  await expect(page.locator('#paletteResults .palette-option')).toHaveCount(1);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/tools\/gping$/);
 });
 
 test('search finds the visitor\'s own address and leak check by the words people type', async ({page}) => {

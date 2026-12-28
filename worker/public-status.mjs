@@ -1,7 +1,7 @@
 import {baseLanguage,cloudName,defaultLanguage,regionName} from '../public/registry.js';
 import {message} from './messages.mjs';
 import {eventMatches,feedFilterLimit,feedTokenLimit,targetForToken,vendors,watchBadgeStyles,watchState} from '../public/watch-targets.js';
-import {stateTone} from '../public/status-tone.js';
+import {toneOf} from '../public/status-tone.js';
 import {matchesServiceIncident,serviceProfiles} from '../public/service-profiles.js';
 
 const clean = value=>String(value ?? '').replace(/[^\u0009\u000a\u000d\u0020-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/gu,'');
@@ -93,6 +93,13 @@ export async function statusFeed(url,cloud,aiIncidents) {
 // strings, in the badge's language.
 const colors = {operational:'#10604a', degraded:'#ac303a', minor:'#7b5200', 'long-running':'#7b5200', maintenance:'#0b56ab', unknown:'#41495c'};
 
+// A README is read anywhere, so its times are in UTC; the date is left out on the day itself.
+function badgeTime(time,lang) {
+  const today=new Date(time).toISOString().slice(0,10)===new Date().toISOString().slice(0,10);
+  return new Intl.DateTimeFormat(lang,{...(today?{}:{month:'short',day:'numeric'}),hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'UTC'})
+    .format(new Date(time))+' UTC';
+}
+
 export async function statusBadge(url,cloud,ai) {
   const match=url.pathname.match(/^\/badge\/([vrsai])\/([^/]+)\.svg$/);
   let target;
@@ -103,11 +110,11 @@ export async function statusBadge(url,cloud,ai) {
     Promise.all([...cloudIds([target])].map(cloud)),target.ai?[await ai(target.ai)]:[],
   ]);
   const lang=baseLanguage(url.searchParams.get('lang')) || defaultLanguage;
-  const {code,count}=watchState(target,cloudSources,aiSources);
+  const {code,count,asOf}=watchState(target,cloudSources,aiSources);
   const actual=target.type==='i'?cloudSources[0]?.incidents.find(event=>event.id===target.id)?.title:label(target,lang);
   const name=Array.from(actual || message(lang,'watchTypeIncident')).slice(0,35).join('');
-  const color=colors[stateTone[code]];
-  const value=message(lang,'watchState_'+code,{n:count});
+  const color=colors[toneOf(code,Boolean(asOf))];
+  const value=message(lang,'watchState_'+code,{n:count})+(asOf?' · '+message(lang,'statusAsOf',{time:badgeTime(asOf,lang)}):'');
   const measure=text=>Array.from(text).reduce((length,char)=>length+(char.codePointAt(0)>255?12:7),0)+16;
   const left=measure(name), right=measure(value)+(style==='dot'?10:0), width=left+right, radius=style==='flat'?2:11;
   const dot=style==='dot'?'<circle cx="'+(left+10)+'" cy="11" r="3" fill="'+color+'"/>':'';
