@@ -3,6 +3,7 @@
   "services": [
     {"name": "Cloudflare DNS", "source": "https://adguard-dns.io/kb/general/dns-providers/#public-anycast-resolvers", "addresses": ["1.1.1.1", "1.0.0.1", "2606:4700:4700::1111"]},
     {"name": "Google Public DNS", "source": "https://developers.google.com/speed/public-dns/faq", "addresses": ["8.8.8.8", "8.8.4.4", "2001:4860:4860::8888"]},
+    {"name": "Google Cloud DNS", "source": "https://docs.cloud.google.com/dns/docs/overview", "addresses": ["216.239.32.106", "216.239.34.106", "216.239.36.106", "216.239.38.106", "2001:4860:4802:32::6a"]},
     {"name": "Quad9", "source": "https://quad9.net/support/faq/", "addresses": ["9.9.9.9", "149.112.112.112", "2620:fe::fe"]},
     {"name": "Cisco OpenDNS", "source": "https://adguard-dns.io/kb/general/dns-providers/#public-anycast-resolvers", "addresses": ["208.67.222.222", "208.67.220.220", "2620:119:35::35", "2620:119:53::53"]},
     {"name": "AdGuard DNS", "source": "https://adguard-dns.io/kb/general/dns-providers/#public-anycast-resolvers", "addresses": ["94.140.14.14", "94.140.15.15", "2a10:50c0::ad1:ff"]},

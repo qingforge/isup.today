@@ -627,7 +627,8 @@ mod tests {
             list.iter().find(|(keys, _)| keys.family == family && keys.start <= key && key <= keys.end).map(|(_, a)| a)
         };
         let city = json!({"level": "city", "cc": "US", "city": "Mountain View", "lat": 37.4, "lon": -122.1, "rule": "db-agree"});
-        for ip in ["8.8.8.8", "8.8.8.200", "1.1.1.1", "2001:4860:4860::8844", "2620:fe::9", "199.7.83.42"] {
+        // The last two are ns4.google.com, in the same block as a Cloud DNS name server, and a Cloud DNS name server itself.
+        for ip in ["8.8.8.8", "8.8.8.200", "1.1.1.1", "2001:4860:4860::8844", "2620:fe::9", "199.7.83.42", "216.239.38.10", "2001:4860:4802:38::6a"] {
             let v = adjusted(Some(city.clone()), find(ip)).unwrap();
             assert_eq!((v["level"].as_str(), v["cc"].is_null()), (Some("anycast"), true), "{ip}");
         }
