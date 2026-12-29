@@ -398,22 +398,30 @@ fn same_name(a: &str, b: &str) -> bool {
 /// were 1 to 5 ms from San Jose, so there the city is right.
 const HEAD_OFFICES: [(&[u32], &str, &str); 1] = [(&[15169, 396982, 36040, 43515, 19527], "US", "Mountain View")];
 
+/// Where DB-IP puts many other ranges of the same networks. In the regions Google publishes that is right (27 of 27);
+/// elsewhere it is a guess: of 66 such addresses pinged in December 2026 23 answered and none was there. 19 of them
+/// answered from Singapore and Ashburn at once.
+const DBIP_GUESS: (&str, &str) = ("CA", "Montreal");
+
 /// (country, city) of the head office the databases repeat for this network.
 pub fn head_office(asn: u32) -> Option<(&'static str, &'static str)> {
     HEAD_OFFICES.iter().find(|o| o.0.contains(&asn)).map(|o| (o.1, o.2))
 }
 
 /// Leaves out the claims that only repeat the head office. A source without a city that names the head office's country
-/// goes with them: measured against the same addresses, its answer was as wrong. Whatever is left decides as usual, down to
-/// the registry's country.
+/// goes with them: measured against the same addresses, its answer was as wrong. So does DB-IP's guess. Whatever is left
+/// decides as usual, down to the registry's country: for 55 ranges of AS15169 left with one database's place, Google's own
+/// server names confirm 46.
 pub fn without_head_office<'a>(points: [Option<&'a Point>; 5], office: (&str, &str)) -> [Option<&'a Point>; 5] {
     let [feed, dbip, i2l, ipinfo, province] = points;
     // DB-IP can add a district: "San Francisco (South of Market)".
-    let repeats = |p: &Point| p.cc == office.0 && same_name(p.city.split(" (").next().unwrap_or(""), office.1);
+    let at = |p: &Point, place: (&str, &str)| p.cc == place.0 && same_name(p.city.split(" (").next().unwrap_or(""), place.1);
+    let repeats = |p: &Point| at(p, office);
     if ![dbip, i2l].into_iter().flatten().any(repeats) {
         return points;
     }
-    [feed, dbip.filter(|p| !repeats(p)), i2l.filter(|p| !repeats(p)), ipinfo.filter(|p| p.cc != office.0), province]
+    let dbip = dbip.filter(|p| !repeats(p) && !at(p, DBIP_GUESS));
+    [feed, dbip, i2l.filter(|p| !repeats(p)), ipinfo.filter(|p| p.cc != office.0), province]
 }
 
 /// Country votes: each database 2, registry 1. A country wins with at least 2 points (one database) and at least
@@ -688,6 +696,12 @@ mod tests {
         // Another country is evidence of its own.
         let v = decide([None, Some(&a), Some(&b), Some(&be), None]);
         assert_eq!((v["rule"].as_str(), v["cc"].as_str(), v["city"].is_null()), (Some("country-vote"), Some("BE"), true));
+        // DB-IP's Montreal is not, unless the other database says so too. From that one it is.
+        let montreal = p("CA", "Quebec", "Montreal", 45.50, -73.57);
+        let v = decide([None, Some(&montreal), Some(&a), Some(&us), None]);
+        assert_eq!((v["rule"].as_str(), v["cc"].as_str(), v["city"].is_null()), (Some("registry"), Some("US"), true));
+        assert_eq!(decide([None, Some(&montreal), Some(&montreal), Some(&us), None])["city"], "Montreal");
+        assert_eq!(decide([None, Some(&a), Some(&montreal), Some(&us), None])["cc"], "CA");
         // So is another city, and an operator's own feed.
         let london = p("GB", "England", "London", 51.51, -0.13);
         let v = decide([None, Some(&london), Some(&london), Some(&us), None]);
