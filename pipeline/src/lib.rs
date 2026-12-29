@@ -450,15 +450,21 @@ mod tests {
         RawClaim { keys: to_keys(family, start, end), priority: 1, value }
     }
 
-    // The same claims of both databases, for a network whose head office they repeat, for a neighbour that may well be in
-    // that city, and for a range its provider announces from everywhere.
+    // The same claims of both databases, for the networks whose head office they repeat, for a neighbour that may well be in
+    // that city, and for ranges whose provider says where they are: in one of its regions, or everywhere.
     #[test]
     fn a_city_is_published_only_where_it_can_be_one() {
         let claims = Claims {
-            registry: ["142.250.0.0/15", "198.18.0.0/15", "75.2.0.0/17"].map(|p| claim(p, json!({"rir": "arin", "cc": "US"}))).into(),
-            attributes: vec![claim("75.2.0.0/17", json!({"cloud": {"provider": "AWS", "region": "GLOBAL", "services": ["GLOBALACCELERATOR"], "anycast": true}}))],
+            registry: ["142.250.0.0/15", "198.18.0.0/15", "75.2.0.0/17", "34.104.8.0/24", "34.80.0.0/15"]
+                .map(|p| claim(p, json!({"rir": "arin", "cc": "US"}))).into(),
+            attributes: vec![
+                claim("75.2.0.0/17", json!({"cloud": {"provider": "AWS", "region": "GLOBAL", "services": ["GLOBALACCELERATOR"], "anycast": true}})),
+                claim("34.80.0.0/15", json!({"cloud": {"provider": "Google Cloud", "region": "asia-east1", "services": ["Google Cloud"]}})),
+            ],
         };
         let mut data = geo::GeoData::default();
+        let taiwan = geo::CloudSite { city: "Changhua".into(), cc: "TW".into(), lat: 24.08, lon: 120.54 };
+        data.cloud_regions.insert(("Google Cloud".into(), "asia-east1".into()), taiwan);
         for source in [DBIP, I2L, IPINFO] {
             let city = if source == IPINFO { "" } else { "Mountain View" };
             let at = |v: i32| (source != IPINFO).then_some(v);
@@ -469,12 +475,16 @@ mod tests {
             let (family, start, _, len) = cidr(prefix).unwrap();
             Route { prefix: routing::Prefix { family, start, len }, flags: 0, visibility: 1000, parent: NO_PARENT, subtree_end: 0, origins: vec![(asn, 9, Rov::Valid)], upstreams: vec![] }
         };
-        let routing = Routing { v4: vec![route("75.2.0.0/17", 16509), route("142.250.0.0/15", 15169), route("198.18.0.0/15", 64500)], v6: vec![] };
+        let v4 = [("34.80.0.0/15", 396982), ("34.104.8.0/24", 396982), ("75.2.0.0/17", 16509), ("142.250.0.0/15", 15169), ("198.18.0.0/15", 64500)];
+        let routing = Routing { v4: v4.map(|(prefix, asn)| route(prefix, asn)).into(), v6: vec![] };
         let built = format::write(assemble(claims, routing, data, &AsnData::default(), true, 0, 4096).unwrap().inputs).unwrap();
         let reader = Reader::open(&built.bytes).unwrap();
         let geo = |ip: &str| lookup_json(&reader, ip).unwrap()["geo"].clone();
-        let google = geo("142.251.153.119");
-        assert_eq!((google["rule"].as_str(), google["cc"].as_str(), google["city"].is_null()), (Some("registry"), Some("US"), true));
+        for ip in ["142.251.153.119", "34.104.8.1"] {
+            let google = geo(ip);
+            assert_eq!((google["rule"].as_str(), google["cc"].as_str(), google["city"].is_null()), (Some("registry"), Some("US"), true), "{ip}");
+        }
+        assert_eq!((geo("34.80.0.1")["rule"].as_str(), geo("34.80.0.1")["city"].as_str()), (Some("cloud-region"), Some("Changhua")));
         assert_eq!((geo("198.18.0.1")["rule"].as_str(), geo("198.18.0.1")["city"].as_str()), (Some("db-agree"), Some("Mountain View")));
         assert_eq!((geo("75.2.60.5")["level"].as_str(), geo("75.2.60.5")["city"].is_null()), (Some("anycast"), true));
     }
