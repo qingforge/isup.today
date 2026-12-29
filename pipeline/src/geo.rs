@@ -382,10 +382,15 @@ fn same_name(a: &str, b: &str) -> bool {
 }
 
 /// Networks for which the city databases repeat the operator's head office: that city says who owns a range, not where it
-/// answers. Add one only after measuring it. AS15169, December 2026: both databases put 57 of 88 sampled ranges in
-/// Mountain View, and of the 11 such addresses that answered a ping none was there (three were in Singapore, three in
-/// western Europe, one on the US east coast, and four answered within 2 ms on three continents at once).
-const HEAD_OFFICES: [(u32, &str, &str); 1] = [(15169, "US", "Mountain View")];
+/// answers. Add one only after measuring it. Both of Google's, in December 2026:
+/// - AS15169: both databases put 57 of 88 sampled ranges in Mountain View, and of the 11 such addresses that answered a
+///   ping none was there (three were in Singapore, three in western Europe, one on the US east coast, and four answered
+///   within 2 ms on three continents at once).
+/// - AS396982, Google Cloud: 24 of 393 sampled IPv4 ranges and 2 of 80 IPv6 ranges, though none of its regions is there.
+///   Of the seven such addresses that answered a ping none was either: six answered Ashburn or Singapore sooner than
+///   fibre from Mountain View allows, and one answered within 2 ms on three continents at once. A range in a region
+///   Google publishes keeps that region's city.
+const HEAD_OFFICES: [(u32, &str, &str); 2] = [(15169, "US", "Mountain View"), (396982, "US", "Mountain View")];
 
 /// (country, city) of the head office the databases repeat for this network.
 pub fn head_office(asn: u32) -> Option<(&'static str, &'static str)> {
@@ -660,6 +665,7 @@ mod tests {
     #[test]
     fn a_head_office_is_not_a_place() {
         let office = head_office(15169).unwrap();
+        assert_eq!(head_office(396982), Some(office));
         assert!(head_office(13335).is_none());
         let a = p("US", "California", "Mountain View", 37.42, -122.08);
         let b = p("US", "California", "Mountain View (Shoreline)", 37.40, -122.07);
