@@ -382,32 +382,46 @@ fn same_name(a: &str, b: &str) -> bool {
 }
 
 /// Networks for which the city databases repeat the operator's head office: that city says who owns a range, not where it
-/// answers. Add one only after measuring it. Both of Google's, in December 2026:
-/// - AS15169: both databases put 57 of 88 sampled ranges in Mountain View, and of the 11 such addresses that answered a
-///   ping none was there (three were in Singapore, three in western Europe, one on the US east coast, and four answered
-///   within 2 ms on three continents at once).
-/// - AS396982, Google Cloud: 24 of 393 sampled IPv4 ranges and 2 of 80 IPv6 ranges, though none of its regions is there.
-///   Of the seven such addresses that answered a ping none was either: six answered Ashburn or Singapore sooner than
-///   fibre from Mountain View allows, and one answered within 2 ms on three continents at once. A range in a region
-///   Google publishes keeps that region's city.
-const HEAD_OFFICES: [(u32, &str, &str); 2] = [(15169, "US", "Mountain View"), (396982, "US", "Mountain View")];
+/// answers. Add one only after measuring it. Google's, in December 2026, with how many of their ranges both databases put
+/// in Mountain View:
+/// - AS15169: 57 of 88 sampled. Of the 11 such addresses that answered a ping none was there (three were in Singapore,
+///   three in western Europe, one on the US east coast, and four answered within 2 ms on three continents at once).
+/// - AS396982, Google Cloud: 24 of 393 sampled, and 2 of 80 in IPv6, though none of its regions is there. Seven answered
+///   and none was there: six answered Ashburn or Singapore sooner than fibre from Mountain View allows, and one answered
+///   within 2 ms on three continents at once. A range in a region Google publishes keeps that region's city.
+/// - AS36040, YouTube: 19 of 84, and 32 of 57 in IPv6. Of 43 pinged 41 answered and none was there; 24 were within 3 ms
+///   of São Paulo, Frankfurt or Los Angeles.
+/// - AS43515, YouTube, and AS19527, which announce many ranges together: 11 of 196. Only two of those ranges answered,
+///   both about 14 ms from Ashburn.
+///
+/// Not AS36492, Google's Wi-Fi network: the databases put all 18 of its IPv4 ranges there too, but the eight that answered
+/// were 1 to 5 ms from San Jose, so there the city is right.
+const HEAD_OFFICES: [(&[u32], &str, &str); 1] = [(&[15169, 396982, 36040, 43515, 19527], "US", "Mountain View")];
+
+/// Where DB-IP puts many other ranges of the same networks. In the regions Google publishes that is right (27 of 27);
+/// elsewhere it is a guess: of 66 such addresses pinged in December 2026 23 answered and none was there. 19 of them
+/// answered from Singapore and Ashburn at once.
+const DBIP_GUESS: (&str, &str) = ("CA", "Montreal");
 
 /// (country, city) of the head office the databases repeat for this network.
 pub fn head_office(asn: u32) -> Option<(&'static str, &'static str)> {
-    HEAD_OFFICES.iter().find(|o| o.0 == asn).map(|o| (o.1, o.2))
+    HEAD_OFFICES.iter().find(|o| o.0.contains(&asn)).map(|o| (o.1, o.2))
 }
 
 /// Leaves out the claims that only repeat the head office. A source without a city that names the head office's country
-/// goes with them: measured against the same addresses, its answer was as wrong. Whatever is left decides as usual, down to
-/// the registry's country.
+/// goes with them: measured against the same addresses, its answer was as wrong. So does DB-IP's guess. Whatever is left
+/// decides as usual, down to the registry's country: for 55 ranges of AS15169 left with one database's place, Google's own
+/// server names confirm 46.
 pub fn without_head_office<'a>(points: [Option<&'a Point>; 5], office: (&str, &str)) -> [Option<&'a Point>; 5] {
     let [feed, dbip, i2l, ipinfo, province] = points;
     // DB-IP can add a district: "San Francisco (South of Market)".
-    let repeats = |p: &Point| p.cc == office.0 && same_name(p.city.split(" (").next().unwrap_or(""), office.1);
+    let at = |p: &Point, place: (&str, &str)| p.cc == place.0 && same_name(p.city.split(" (").next().unwrap_or(""), place.1);
+    let repeats = |p: &Point| at(p, office);
     if ![dbip, i2l].into_iter().flatten().any(repeats) {
         return points;
     }
-    [feed, dbip.filter(|p| !repeats(p)), i2l.filter(|p| !repeats(p)), ipinfo.filter(|p| p.cc != office.0), province]
+    let dbip = dbip.filter(|p| !repeats(p) && !at(p, DBIP_GUESS));
+    [feed, dbip, i2l.filter(|p| !repeats(p)), ipinfo.filter(|p| p.cc != office.0), province]
 }
 
 /// Country votes: each database 2, registry 1. A country wins with at least 2 points (one database) and at least
@@ -666,7 +680,10 @@ mod tests {
     #[test]
     fn a_head_office_is_not_a_place() {
         let office = head_office(15169).unwrap();
-        assert_eq!(head_office(396982), Some(office));
+        for google in [396982, 36040, 43515, 19527] {
+            assert_eq!(head_office(google), Some(office), "AS{google}");
+        }
+        assert!(head_office(36492).is_none(), "Google's Wi-Fi network does answer from there");
         assert!(head_office(13335).is_none());
         let a = p("US", "California", "Mountain View", 37.42, -122.08);
         let b = p("US", "California", "Mountain View (Shoreline)", 37.40, -122.07);
@@ -679,6 +696,12 @@ mod tests {
         // Another country is evidence of its own.
         let v = decide([None, Some(&a), Some(&b), Some(&be), None]);
         assert_eq!((v["rule"].as_str(), v["cc"].as_str(), v["city"].is_null()), (Some("country-vote"), Some("BE"), true));
+        // DB-IP's Montreal is not, unless the other database says so too. From that one it is.
+        let montreal = p("CA", "Quebec", "Montreal", 45.50, -73.57);
+        let v = decide([None, Some(&montreal), Some(&a), Some(&us), None]);
+        assert_eq!((v["rule"].as_str(), v["cc"].as_str(), v["city"].is_null()), (Some("registry"), Some("US"), true));
+        assert_eq!(decide([None, Some(&montreal), Some(&montreal), Some(&us), None])["city"], "Montreal");
+        assert_eq!(decide([None, Some(&a), Some(&montreal), Some(&us), None])["cc"], "CA");
         // So is another city, and an operator's own feed.
         let london = p("GB", "England", "London", 51.51, -0.13);
         let v = decide([None, Some(&london), Some(&london), Some(&us), None]);
