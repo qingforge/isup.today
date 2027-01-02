@@ -411,16 +411,18 @@ pub fn head_office(asn: u32) -> Option<(&'static str, &'static str)> {
 /// may not: it needs another source that names the same country. In December 2026 118 ranges were placed on its word alone
 /// and 56 of them answered pings: 28 faster than possible from there, five from there or nearby, and 23 left it open. Where
 /// ipinfo named another country, on YouTube's networks, 13 answered: all fitted ipinfo's, and 12 ruled DB-IP's place out.
+/// The same goes for a build without IP2Location, like those from 1 January 2027 on.
 pub fn without_head_office<'a>(points: [Option<&'a Point>; 5], office: (&str, &str)) -> [Option<&'a Point>; 5] {
     let [feed, dbip, i2l, ipinfo, province] = points;
     // DB-IP can add a district: "San Francisco (South of Market)".
     let repeats = |p: &Point| p.cc == office.0 && same_name(p.city.split(" (").next().unwrap_or(""), office.1);
-    if ![dbip, i2l].into_iter().flatten().any(repeats) {
+    let i2l = i2l.filter(|p| !repeats(p));
+    if i2l.is_some() && !dbip.is_some_and(repeats) {
         return points;
     }
     let ipinfo = ipinfo.filter(|p| p.cc != office.0);
     let dbip = dbip.filter(|d| !repeats(d) && [feed, ipinfo].into_iter().flatten().any(|p| p.cc == d.cc));
-    [feed, dbip, i2l.filter(|p| !repeats(p)), ipinfo, province]
+    [feed, dbip, i2l, ipinfo, province]
 }
 
 /// Country votes: each database 2, registry 1. A country wins with at least 2 points (one database) and at least
@@ -695,14 +697,14 @@ mod tests {
         // Another country is evidence of its own.
         let v = decide([None, Some(&a), Some(&b), Some(&be), None]);
         assert_eq!((v["rule"].as_str(), v["cc"].as_str(), v["city"].is_null()), (Some("country-vote"), Some("BE"), true));
-        // While IP2Location repeats the office, a place only DB-IP names is not, whatever the country. It does not cancel
-        // out ipinfo's country either.
+        // While IP2Location repeats the office, or is missing from the build, a place only DB-IP names is not, whatever the
+        // country. It does not cancel out ipinfo's country either.
         let chicago = p("US", "Illinois", "Chicago", 41.88, -87.63);
         let toronto = p("CA", "Ontario", "Toronto", 43.65, -79.38);
-        for alone in [&chicago, &toronto] {
-            let v = decide([None, Some(alone), Some(&a), Some(&us), None]);
+        for (alone, other) in [(&chicago, Some(&a)), (&toronto, Some(&a)), (&chicago, None), (&toronto, None)] {
+            let v = decide([None, Some(alone), other, Some(&us), None]);
             assert_eq!((v["rule"].as_str(), v["cc"].as_str(), v["city"].is_null()), (Some("registry"), Some("US"), true), "{}", alone.city);
-            assert_eq!(decide([None, Some(alone), Some(&a), Some(&be), None])["cc"], "BE", "{}", alone.city);
+            assert_eq!(decide([None, Some(alone), other, Some(&be), None])["cc"], "BE", "{}", alone.city);
         }
         // It counts once another source names its country. IP2Location's place always counts.
         let canada = p("CA", "", "", 0.0, 0.0);
