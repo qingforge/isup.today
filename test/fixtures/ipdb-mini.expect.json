@@ -109,7 +109,7 @@
       "info": null
     }
   ],
-  "bytes": 31086,
+  "bytes": 31107,
   "indexRegionLen": 3560,
   "lookups": [
     {
@@ -228,17 +228,16 @@
     {
       "geo": {
         "cc": "US",
-        "city": "Ashburn",
-        "confidence": 0.45,
-        "lat": 39.04,
-        "level": "city",
-        "lon": -77.49,
-        "radiusKm": 100,
-        "region": "Virginia",
-        "rule": "db-single",
+        "city": null,
+        "confidence": 0.3,
+        "conflict": false,
+        "lat": null,
+        "level": "country",
+        "lon": null,
+        "radiusKm": null,
+        "region": null,
+        "rule": "registry",
         "sources": [
-          "dbip",
-          "ipinfo",
           "registry"
         ]
       },
@@ -350,17 +349,16 @@
     {
       "geo": {
         "cc": "US",
-        "city": "Ashburn",
-        "confidence": 0.45,
-        "lat": 39.04,
-        "level": "city",
-        "lon": -77.49,
-        "radiusKm": 100,
-        "region": "Virginia",
-        "rule": "db-single",
+        "city": null,
+        "confidence": 0.3,
+        "conflict": false,
+        "lat": null,
+        "level": "country",
+        "lon": null,
+        "radiusKm": null,
+        "region": null,
+        "rule": "registry",
         "sources": [
-          "dbip",
-          "ipinfo",
           "registry"
         ]
       },
@@ -761,16 +759,16 @@
     {
       "geo": {
         "cc": "DE",
-        "city": "Frankfurt",
-        "confidence": 0.45,
-        "lat": 50.11,
-        "level": "city",
-        "lon": 8.68,
-        "radiusKm": 100,
-        "region": "Hesse",
-        "rule": "db-single",
+        "city": null,
+        "confidence": 0.3,
+        "conflict": false,
+        "lat": null,
+        "level": "country",
+        "lon": null,
+        "radiusKm": null,
+        "region": null,
+        "rule": "registry",
         "sources": [
-          "dbip",
           "registry"
         ]
       },

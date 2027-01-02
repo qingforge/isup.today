@@ -416,13 +416,13 @@ pub fn without_head_office<'a>(points: [Option<&'a Point>; 5], office: (&str, &s
     let [feed, dbip, i2l, ipinfo, province] = points;
     // DB-IP can add a district: "San Francisco (South of Market)".
     let repeats = |p: &Point| p.cc == office.0 && same_name(p.city.split(" (").next().unwrap_or(""), office.1);
-    let i2l = i2l.filter(|p| !repeats(p));
-    if i2l.is_some() && !dbip.is_some_and(repeats) {
+    let alone = dbip.is_some() && i2l.is_none();
+    if !alone && ![dbip, i2l].into_iter().flatten().any(repeats) {
         return points;
     }
     let ipinfo = ipinfo.filter(|p| p.cc != office.0);
     let dbip = dbip.filter(|d| !repeats(d) && [feed, ipinfo].into_iter().flatten().any(|p| p.cc == d.cc));
-    [feed, dbip, i2l, ipinfo, province]
+    [feed, dbip, i2l.filter(|p| !repeats(p)), ipinfo, province]
 }
 
 /// Country votes: each database 2, registry 1. A country wins with at least 2 points (one database) and at least
@@ -714,6 +714,8 @@ mod tests {
         whois.provisional = true;
         assert_eq!(decide([Some(&whois), Some(&toronto), Some(&a), Some(&us), None])["city"], "Toronto");
         assert_eq!(decide([None, Some(&a), Some(&chicago), Some(&us), None])["city"], "Chicago");
+        // Where neither database names a place, nothing repeats the office and ipinfo's country stands.
+        assert_eq!(decide([None, None, None, Some(&us), None])["rule"], "country-vote");
         // So is another city, and an operator's own feed.
         let london = p("GB", "England", "London", 51.51, -0.13);
         let v = decide([None, Some(&london), Some(&london), Some(&us), None]);
