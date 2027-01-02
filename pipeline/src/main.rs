@@ -56,7 +56,8 @@ const fn opt(name: &'static str, file: &'static str, license: &'static str) -> S
     Source { name, file, license, required: false }
 }
 
-// A missing required file fails the build so a partial database is never published. Optional sources only add names.
+// A missing required file fails the build so a partial database is never published. Optional sources only add names,
+// except IP2Location and IPinfo, which are optional only for forks without their tokens (pipeline/fetch-light.sh).
 const SOURCES: &[Source] = &[
     req("iana-ipv4-special", "iana-ipv4-special-registry.csv", "IANA, public"),
     req("iana-ipv6-special", "iana-ipv6-special-registry.csv", "IANA, public"),
@@ -172,6 +173,7 @@ fn load_geo(src: &Path, cloud_regions: Option<&Path>, anycast: Option<&Path>) ->
     ensure!(geo.rows[ipdb::geo::DBIP] > 1_000_000, "DB-IP has only {} rows", geo.rows[ipdb::geo::DBIP]);
     if src.join("ip2location-lite-db11.csv").exists() {
         geo.ip2location(BufReader::new(std::fs::File::open(src.join("ip2location-lite-db11.csv"))?))?;
+        ensure!(geo.rows[ipdb::geo::I2L] > 1_000_000, "IP2Location has only {} rows", geo.rows[ipdb::geo::I2L]);
     }
     if src.join("ipinfo-lite.csv.gz").exists() {
         geo.ipinfo(gz("ipinfo-lite.csv.gz")?)?;

@@ -127,6 +127,9 @@ the private R2 bucket. It is built daily by `.github/workflows/ipdb.yml` from `p
 - **Building your own:** `ipdb.yml` uploads only when `DEPLOY_ENABLED` is `true` (or in the upstream repository). It
   needs the secrets it names (R2 keys, a Cloudflare token for the D1 sync, and optional enrichment tokens), and you are
   responsible for accepting each data source's terms. The format is documented in `pipeline/src/format.rs`.
+- **IP2Location and IPinfo** are used when `IP2LOCATION_TOKEN` and `IPINFO_TOKEN` are set. From then on no version is
+  published without them: while a download fails, the build uses the last copy it has and shows a warning; with no copy it
+  stops, and the published version stays. Remove the token to build without that database.
 
 ### What stays empty without it
 

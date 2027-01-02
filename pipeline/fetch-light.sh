@@ -77,37 +77,57 @@ if [ -n "${PEERINGDB_API_KEY:-}" ]; then extra_headers=(--header "Authorization:
 optional peeringdb-net.json 'https://www.peeringdb.com/api/net?fields=asn,name,info_type'
 extra_headers=()
 
-# Geolocation. Large monthly databases are cached across runs in $GEO_CACHE (restored by actions/cache).
+# Geolocation databases are large and change slowly, so each is downloaded once a month. $GEO_CACHE keeps the copies
+# between runs (.github/workflows/ipdb.yml), each with the month it was downloaded in. While a download fails, the build
+# uses the copy it has and the next run asks again.
 cache_dir=${GEO_CACHE:-}
 cache_dir=${cache_dir/#\~/$HOME}
+month=$(date -u +%Y-%m)
+last_month=$(date -u -d "$month-01 -1 month" +%Y-%m)
+# cached NAME COMMAND...: fails only when the download does and there is no copy.
 cached() {
-  local name=$1; shift
-  if [ -n "$cache_dir" ] && [ -s "$cache_dir/$name" ]; then cp "$cache_dir/$name" "$dir/$name"; echo "cached $name"; return 0; fi
-  "$@" || return 1
-  if [ -n "$cache_dir" ]; then mkdir -p "$cache_dir" && cp "$dir/$name" "$cache_dir/$name"; fi
+  local name=$1 copy=$cache_dir/$1 from; shift
+  if [ -z "$cache_dir" ]; then "$@"; return; fi
+  from=$(cat "$copy.month" 2>/dev/null || true)
+  if [ -s "$copy" ] && [ "$from" = "$month" ]; then
+    echo "cached $name"
+  elif "$@"; then
+    mkdir -p "$cache_dir" && cp "$dir/$name" "$copy.new" && mv "$copy.new" "$copy" && echo "$month" > "$copy.month"
+    return
+  elif [ -s "$copy" ]; then
+    echo "::warning::$name could not be downloaded; this build uses the copy from ${from:-an earlier month}"
+  else
+    return 1
+  fi
+  cp "$copy" "$dir/$name"
 }
-dbip() {
-  fetch dbip-city-lite.csv.gz "https://download.db-ip.com/free/dbip-city-lite-$(date -u +%Y-%m).csv.gz" \
-    "https://download.db-ip.com/free/dbip-city-lite-$(date -u -d '-1 month' +%Y-%m).csv.gz"
+# with_token VARIABLE NAME COMMAND...: a database whose token is not set (forks) is left out. Where it is set, a build
+# without the database would place many addresses worse, so it stops here and the published version stays.
+with_token() {
+  local variable=$1 name=$2; shift
+  if [ -z "${!variable:-}" ]; then echo "optional source $name skipped ($variable not set)" >&2; return; fi
+  cached "$@" || { echo "::error::$name could not be downloaded, and there is no earlier copy to build with" >&2; exit 1; }
 }
-cached dbip-city-lite.csv.gz dbip
+
+dbip() { fetch dbip-city-lite.csv.gz "https://download.db-ip.com/free/dbip-city-lite-$1.csv.gz"; }
+# On the 1st this month's file may not be out yet.
+cached dbip-city-lite.csv.gz dbip "$month" || dbip "$last_month"
 
 ip2location() {
-  [ -n "${IP2LOCATION_TOKEN:-}" ] || { echo "IP2LOCATION_TOKEN not set" >&2; return 1; }
-  fetch ip2location.zip "https://www.ip2location.com/download/?token=${IP2LOCATION_TOKEN}&file=DB11LITECSVIPV6" || return 1
+  # No slash before the "?": the service answers 404 to "/download/?".
+  fetch ip2location.zip "https://www.ip2location.com/download?token=${IP2LOCATION_TOKEN}&file=DB11LITECSVIPV6" || return 1
   # The service answers errors as a short text body; only a real archive with the CSV is accepted.
   unzip -p "$dir/ip2location.zip" '*.CSV' > "$dir/ip2location-lite-db11.csv" 2>/dev/null && [ -s "$dir/ip2location-lite-db11.csv" ] \
     || { echo "IP2Location download is not a database archive: $(head -c 120 "$dir/ip2location.zip")" >&2; rm -f "$dir/ip2location-lite-db11.csv"; return 1; }
   rm -f "$dir/ip2location.zip"
 }
-cached ip2location-lite-db11.csv ip2location || echo "optional source ip2location-lite-db11.csv skipped" >&2
+with_token IP2LOCATION_TOKEN ip2location-lite-db11.csv ip2location
 
 ipinfo() {
-  [ -n "${IPINFO_TOKEN:-}" ] || { echo "IPINFO_TOKEN not set" >&2; return 1; }
   fetch ipinfo-lite.csv.gz "https://ipinfo.io/data/ipinfo_lite.csv.gz?token=${IPINFO_TOKEN}" || return 1
   gzip -t "$dir/ipinfo-lite.csv.gz" 2>/dev/null || { echo "IPinfo download is not gzip" >&2; rm -f "$dir/ipinfo-lite.csv.gz"; return 1; }
 }
-cached ipinfo-lite.csv.gz ipinfo || echo "optional source ipinfo-lite.csv.gz skipped" >&2
+with_token IPINFO_TOKEN ipinfo-lite.csv.gz ipinfo
 
 # Operator geofeeds (RFC 8805), published by the networks themselves.
 optional geofeed-starlink.csv https://geoip.starlinkisp.net/feed.csv

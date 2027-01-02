@@ -55,17 +55,24 @@ jobs:
           cmp "$RUNNER_TEMP/fixture/ipdb-mini.bin" test/fixtures/ipdb-mini.bin
           cmp "$RUNNER_TEMP/fixture/ipdb-mini.expect.json" test/fixtures/ipdb-mini.expect.json
 
-      # Monthly city databases are kept between runs; the key changes each month.
-      - name: Restore the geolocation cache
+      # Every build keeps its geolocation databases for the next one, which needs them when a download fails
+      # (pipeline/fetch-light.sh). It starts from the newest ones of this month or, before there are any, of last month.
+      - name: Name the geolocation cache
         if: env.PUBLISH == 'true'
         id: geo-month
-        run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+        run: |
+          month=$(date -u +%Y-%m)
+          echo "this=$month" >> "$GITHUB_OUTPUT"
+          echo "last=$(date -u -d "$month-01 -1 month" +%Y-%m)" >> "$GITHUB_OUTPUT"
       - name: Cache geolocation databases
         if: env.PUBLISH == 'true'
         uses: actions/cache@v6
         with:
           path: ~/.cache/ipdb-geo
-          key: ipdb-geo-${{ steps.geo-month.outputs.month }}
+          key: ipdb-geo-${{ steps.geo-month.outputs.this }}-${{ github.run_id }}
+          restore-keys: |
+            ipdb-geo-${{ steps.geo-month.outputs.this }}-
+            ipdb-geo-${{ steps.geo-month.outputs.last }}
 
       - name: Download sources
         if: env.PUBLISH == 'true'
